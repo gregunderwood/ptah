@@ -121,6 +121,12 @@ const DEMO_COMMAND_KEYS = ['folder', 'suffix', 'record', 'recordingsFolder'];
 const IPV4_ADDRESS = /^\d{1,3}(\.\d{1,3}){3}$/;
 const IPV6_MARK = ':';
 export const LOCAL_DOMAIN_SUFFIX = '.local';
+const LOOPBACK_NAMES = [
+  'localhost',
+  'localhost.localdomain',
+  'ip6-localhost',
+  'ip6-loopback',
+];
 
 export async function loadProjectConfig(projectRoot = findProjectRoot()) {
   const configFile = findConfigFile(projectRoot);
@@ -361,35 +367,43 @@ function checkRequiredKeys(section, label, requiredKeys) {
     .map((requiredKey) => `${label}.${requiredKey} is missing`);
 }
 
-// A demo records on a real box, so the box it may use must never also be one the adapter calls production.
+// A demo or a typed session records on a real box, so the box it may use must never also be one the adapter calls production.
 function checkDemos(demos, refusedHosts) {
   if (demos === undefined) return [];
   if (!isPlainObject(demos)) return ['demos must be an object'];
-  const filesFolderProblems =
-    demos.filesFolder === undefined || isFilledString(demos.filesFolder)
-      ? []
-      : ['demos.filesFolder must name the folder that holds the demo files'];
-  if (isOnlyJoiningDemos(demos)) return filesFolderProblems;
-  return [...filesFolderProblems, ...checkDemoRecording(demos, refusedHosts)];
+  return [
+    ...checkDemoFilesFolder(demos.filesFolder),
+    ...(isRecordingDemoScripts(demos) ? checkDemoCommands(demos) : []),
+    ...checkDevBoxes(demos, refusedHosts),
+  ];
 }
 
-// A project may join recorded clips into demos without recording any demo on a box itself.
-function isOnlyJoiningDemos(demos) {
-  return Object.keys(demos).every((key) => key === 'filesFolder');
+function checkDemoFilesFolder(filesFolder) {
+  return filesFolder === undefined || isFilledString(filesFolder)
+    ? []
+    : ['demos.filesFolder must name the folder that holds the demo files'];
 }
 
-function checkDemoRecording(demos, refusedHosts) {
-  const missing = DEMO_COMMAND_KEYS.filter(
-    (key) => !isFilledString(demos[key]),
-  ).map((key) => `demos.${key} is missing`);
+// A project may join recorded clips into demos, or list dev boxes for typed sessions, without recording any demo script itself.
+function isRecordingDemoScripts(demos) {
+  return DEMO_COMMAND_KEYS.some((key) => demos[key] !== undefined);
+}
+
+function checkDemoCommands(demos) {
+  return DEMO_COMMAND_KEYS.filter((key) => !isFilledString(demos[key])).map(
+    (key) => `demos.${key} is missing`,
+  );
+}
+
+function checkDevBoxes(demos, refusedHosts) {
+  if (demos.devBoxes === undefined && !isRecordingDemoScripts(demos)) return [];
   if (!isListOfFilledStrings(demos.devBoxes)) {
     return [
-      ...missing,
       'demos.devBoxes must list the dev boxes a demo may record on, by name',
     ];
   }
   const productionNames = listLowerCaseNames(refusedHosts);
-  const boxProblems = demos.devBoxes.flatMap((box) => {
+  return demos.devBoxes.flatMap((box) => {
     if (isGivenByNumber(normalizeHostname(box))) {
       return [`demos.devBoxes: ${box} is a number; name the box instead`];
     }
@@ -405,7 +419,6 @@ function checkDemoRecording(demos, refusedHosts) {
     }
     return [];
   });
-  return [...missing, ...boxProblems];
 }
 
 function listLowerCaseNames(list) {
@@ -635,6 +648,15 @@ function findUnexpectedKeys(object, allowedKeys, label) {
 }
 
 // A browser reads 1234 or 127.1 as an address by number, so the adapter's list is read the same way.
+// A loopback name is this machine, which a PR recording against the local stack reaches by design, so it is never a dev box a terminal recording must keep local.
+export function listRemoteDevBoxes(config) {
+  return (config.demos?.devBoxes ?? []).filter((box) => !isLoopbackName(box));
+}
+
+export function isLoopbackName(hostname) {
+  return LOOPBACK_NAMES.includes(hostname.toLowerCase());
+}
+
 function normalizeHostname(box) {
   try {
     return new URL(`http://${box}`).hostname;

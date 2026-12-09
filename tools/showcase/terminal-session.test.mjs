@@ -1,6 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { REDACTED } from './api-examples.mjs';
+import { findHostsNamed } from './recording-rules.mjs';
 import {
   PAUSE_SECONDS_AT_MOST,
   PROMPT_SECONDS,
@@ -10,8 +14,8 @@ import {
   describeMasking,
   describeRefusals,
   describeTerminalMarker,
-  findRealHostsNamed,
   findSecretVariables,
+  findTypedSession,
   formatCommandLine,
   formatMaskedCommandLine,
   maskSecrets,
@@ -49,30 +53,41 @@ function recordChunks(chunks, exitCode) {
 }
 
 const REFUSED_HOSTS = ['host-one', 'host-two'];
+const DEV_BOXES = ['bench-box'];
+const HOST_RULES = { refusedHosts: REFUSED_HOSTS, devBoxes: DEV_BOXES };
 
 describe('refusing a command that names a real host', () => {
   it("refuses each of the project's real hosts, in any case and inside an address", () => {
     for (const host of REFUSED_HOSTS) {
       assert.deepEqual(
-        findRealHostsNamed(
-          ['ssh', `deploy@${host.toUpperCase()}.local`],
+        findHostsNamed(
+          [`ssh deploy@${host.toUpperCase()}.local`],
           REFUSED_HOSTS,
         ),
         [host],
       );
+      for (const isLocal of [false, true]) {
+        assert.match(
+          describeRefusals({}, ['ssh', `deploy@${host}.local`], {
+            ...HOST_RULES,
+            isLocal,
+          }).join(' '),
+          new RegExp(`names the real host ${host}`),
+        );
+      }
     }
   });
 
   it('lets a command that names no real host through', () => {
     assert.deepEqual(
-      findRealHostsNamed(
-        ['tools/emulator/up.sh', '--name', 'sample-node'],
+      findHostsNamed(
+        ['tools/emulator/up.sh --name sample-node'],
         REFUSED_HOSTS,
       ),
       [],
     );
     assert.deepEqual(
-      describeRefusals({}, ['printenv', 'HOME'], REFUSED_HOSTS),
+      describeRefusals({}, ['printenv', 'HOME'], HOST_RULES),
       [],
     );
   });
@@ -83,12 +98,29 @@ describe('refusing a command that names a real host', () => {
 
   it('says why it refuses', () => {
     assert.match(
-      describeRefusals(
-        {},
-        ['mosquitto_sub', '-h', 'host-one'],
-        REFUSED_HOSTS,
-      )[0],
-      /names the real host host-one/,
+      describeRefusals({}, ['mosquitto_sub', '-h', 'host-one'], HOST_RULES)[0],
+      /names the real host host-one. Record against the local stack/,
+    );
+  });
+});
+
+describe('a command that names a dev box', () => {
+  it('records it under --local, which posts nothing', () => {
+    assert.deepEqual(
+      describeRefusals({}, ['ssh', 'bench-box', 'uptime'], {
+        ...HOST_RULES,
+        isLocal: true,
+      }),
+      [],
+    );
+  });
+
+  it('refuses it for a PR recording, saying why', () => {
+    assert.deepEqual(
+      describeRefusals({}, ['ssh', 'Bench-Box', 'uptime'], HOST_RULES),
+      [
+        'the command names the dev box bench-box, which a recording reaches only under --local, which uploads and posts nothing.',
+      ],
     );
   });
 });
@@ -526,5 +558,317 @@ describe('quoting the command line', () => {
     );
     assert.equal(masked.commandLine, `echo 'two ${REDACTED}'`);
     assert.deepEqual(masked.maskedVariables, ['DEMO_TOKEN']);
+  });
+});
+
+describe('a command that runs env -S', () => {
+  const FORGED_DIGEST_FILE = [
+    'env',
+    'A=PTAH_TERMINAL_MASKED_VARIABLES',
+    'B=_FILE',
+    'env',
+    '-S',
+    '${A}${B}=/path/forged',
+    'ptah',
+    'typed-session',
+    'sign-in.steps',
+  ];
+
+  it('refuses it, since the variables it builds are hidden from the check', () => {
+    assert.match(
+      describeRefusals({}, FORGED_DIGEST_FILE, {
+        readStepsFile: () => 'type ls\n',
+      }).join(' '),
+      /runs env -S, which sets variables the check cannot see/,
+    );
+  });
+
+  for (const commandWords of [
+    ['env', '--split-string=A=1 printenv'],
+    ['/usr/bin/env', '-u', 'HOME', '-iS', 'A=1 printenv'],
+    ['env', '--split-string', 'A=1 printenv'],
+  ]) {
+    it(`refuses ${commandWords.join(' ')}`, () => {
+      assert.match(describeRefusals({}, commandWords).join(' '), /runs env -S/);
+    });
+  }
+
+  it('lets env run a command whose own words include -S', () => {
+    assert.deepEqual(
+      describeRefusals({}, ['env', 'A=1', 'grep', '-S', 'notes']),
+      [],
+    );
+  });
+});
+
+describe('masking the digests ptah terminal passes on', () => {
+  it('masks a digest of a secret wherever it is printed, as it masks the value', () => {
+    const digest = createHash('sha256').update('hunter2x').digest('hex');
+    const session = buildSession({
+      id: 'printenv',
+      commandWords: ['printenv'],
+      recording: recordChunks([
+        { delay: 0.1, text: 'DEMO_PASSWORD=hunter2x\r\n' },
+        { delay: 0.1, text: `DEMO_PASSWORD:${digest}\r\n` },
+      ]),
+      environment: { DEMO_PASSWORD: 'hunter2x' },
+      startedAt: '2026-12-08T00:00:00Z',
+    });
+    assert.doesNotMatch(JSON.stringify(session), /hunter2x/);
+    assert.doesNotMatch(JSON.stringify(session), new RegExp(digest));
+    assert.deepEqual(session.maskedVariables, ['DEMO_PASSWORD']);
+  });
+});
+
+describe('the command line of a typed session', () => {
+  it('opens on its own prompt, masking what it typed', () => {
+    const typedSession = buildSession({
+      id: 'typed-session',
+      commandWords: ['ptah', 'typed-session', 'x.steps'],
+      recording: recordChunks([
+        { delay: 0.5, text: 'deploy@bench-box:~$ ' },
+        { delay: 0.1, text: `${MADE_UP_TOKEN}\r\n` },
+      ]),
+      environment: { SHOWCASE_DEMO_TOKEN: MADE_UP_TOKEN },
+      startedAt: '2026-12-08T00:00:00Z',
+    });
+    assert.equal(typedSession.events[0].seconds, 0.5);
+    assert.equal(typedSession.transcript, `deploy@bench-box:~$ ${REDACTED}`);
+  });
+
+  for (const commandWords of [
+    ['ptah', 'typed-session', 'install.steps'],
+    ['bin/ptah', 'typed-session', 'install.steps'],
+    ['node', 'tools/showcase/typed-session.mjs', 'install.steps'],
+  ]) {
+    it(`finds the steps file in ${commandWords.join(' ')}`, () => {
+      assert.equal(findTypedSession(commandWords).stepsFile, 'install.steps');
+    });
+  }
+
+  it('finds no typed session in an ordinary command', () => {
+    assert.equal(findTypedSession(['node', 'app/list-notes.mjs']), null);
+  });
+});
+
+describe('the host rule for a typed session', () => {
+  const TYPED_COMMAND = ['ptah', 'typed-session', 'install.steps'];
+
+  function describeTypedRefusals(
+    steps,
+    { isLocal = true, environment = {} } = {},
+  ) {
+    return describeRefusals(environment, TYPED_COMMAND, {
+      ...HOST_RULES,
+      isLocal,
+      readStepsFile: () => steps,
+    });
+  }
+
+  it('records a session on a dev box under --local', () => {
+    assert.deepEqual(
+      describeTypedRefusals('host bench-box\ntype hostname\n'),
+      [],
+    );
+  });
+
+  it('refuses a dev box without --local', () => {
+    assert.deepEqual(
+      describeTypedRefusals('host bench-box\n', { isLocal: false }),
+      [
+        'the typed session opens on bench-box, a dev box, so it records only under --local, which uploads and posts nothing.',
+      ],
+    );
+  });
+
+  for (const host of REFUSED_HOSTS) {
+    it(`refuses a session on ${host}, a refused host, even under --local`, () => {
+      assert.deepEqual(describeTypedRefusals(`host ${host}\n`), [
+        `the typed session opens on ${host}, which terminal.refusedHosts refuses for every recording.`,
+      ]);
+    });
+  }
+
+  it('refuses a host the adapter does not list as a dev box, naming the ones it does', () => {
+    assert.deepEqual(describeTypedRefusals('host other-box\n'), [
+      'the typed session opens on other-box, which is not a dev box the adapter lists in demos.devBoxes: bench-box.',
+    ]);
+  });
+
+  it('refuses every host when the adapter lists no dev box', () => {
+    assert.deepEqual(
+      describeRefusals({}, TYPED_COMMAND, {
+        isLocal: true,
+        readStepsFile: () => 'host bench-box\n',
+      }),
+      [
+        'the typed session opens on bench-box, which is not a dev box the adapter lists in demos.devBoxes, which lists none.',
+      ],
+    );
+  });
+
+  it('refuses a loopback host, saying a local session needs no host line', () => {
+    assert.deepEqual(describeTypedRefusals('host localhost\n'), [
+      'the typed session opens on localhost, a loopback name, which a terminal recording never counts as a dev box. A session on this machine needs no host line: leave it out for a local shell.',
+    ]);
+  });
+
+  it('refuses typing the name of another host', () => {
+    assert.match(
+      describeTypedRefusals('host bench-box\ntype ssh host-one\n').join(' '),
+      /types the host host-one. A session stays on its own host/,
+    );
+  });
+
+  it('refuses a local session that types its way to a dev box', () => {
+    assert.match(
+      describeTypedRefusals('type ssh bench-box\n', { isLocal: false }).join(
+        ' ',
+      ),
+      /types the host bench-box/,
+    );
+  });
+
+  it('records a local session anywhere', () => {
+    assert.deepEqual(
+      describeTypedRefusals('type ls\n', { isLocal: false }),
+      [],
+    );
+  });
+
+  it('lets the steps file be named after the host it opens on', () => {
+    assert.deepEqual(
+      describeRefusals(
+        {},
+        ['ptah', 'typed-session', 'bench-box-install.steps'],
+        {
+          ...HOST_RULES,
+          isLocal: true,
+          readStepsFile: () => 'host bench-box\n',
+        },
+      ),
+      [],
+    );
+  });
+
+  it('refuses a credential typed in clear', () => {
+    assert.match(
+      describeTypedRefusals('type export DEMO_PASSWORD=made-up\n').join(' '),
+      /types a value for DEMO_PASSWORD, where it cannot be masked/,
+    );
+  });
+
+  it('refuses a typed secret whose name would not be masked', () => {
+    assert.match(
+      describeTypedRefusals('type-secret GREETING\n', {
+        environment: { GREETING: 'hello there' },
+      }).join(' '),
+      /GREETING, which does not look like a credential/,
+    );
+  });
+
+  it('refuses a typed secret that is not set', () => {
+    assert.match(
+      describeTypedRefusals('type-secret DEMO_PASSWORD\n').join(' '),
+      /DEMO_PASSWORD, which is not set/,
+    );
+  });
+
+  it('records a typed secret given as env NAME=value before the command', () => {
+    assert.deepEqual(
+      describeRefusals(
+        {},
+        ['env', 'DEMO_PASSWORD=made-up-password', ...TYPED_COMMAND],
+        {
+          ...HOST_RULES,
+          isLocal: true,
+          readStepsFile: () => 'type-secret DEMO_PASSWORD\n',
+        },
+      ),
+      [],
+    );
+  });
+
+  it('records a typed secret that will be masked', () => {
+    assert.deepEqual(
+      describeTypedRefusals('type-secret DEMO_PASSWORD\n', {
+        environment: { DEMO_PASSWORD: 'made-up-password' },
+      }),
+      [],
+    );
+  });
+
+  it('refuses a typed secret whose value names a host', () => {
+    assert.match(
+      describeTypedRefusals('type-secret DEMO_PASSWORD\n', {
+        environment: { DEMO_PASSWORD: 'ssh-to-host-two' },
+      }).join(' '),
+      /DEMO_PASSWORD, whose value names the host host-two/,
+    );
+  });
+
+  it('refuses a steps file it cannot read, naming it', () => {
+    assert.deepEqual(
+      describeRefusals({}, TYPED_COMMAND, {
+        readStepsFile: () => {
+          throw Object.assign(new Error('gone'), { code: 'ENOENT' });
+        },
+      }),
+      ['cannot read the steps file install.steps (ENOENT).'],
+    );
+  });
+
+  it('refuses a command that sets where the recording goes', () => {
+    assert.match(
+      describeRefusals(
+        {},
+        ['env', 'PTAH_TERMINAL_RECORDING=local', ...TYPED_COMMAND],
+        { ...HOST_RULES, readStepsFile: () => 'host bench-box\n' },
+      ).join(' '),
+      /sets PTAH_TERMINAL_RECORDING, which only ptah terminal sets/,
+    );
+    assert.match(
+      describeRefusals({}, [
+        'env',
+        'PTAH_TERMINAL_MASKED_VARIABLES_FILE=/tmp/masked',
+        'true',
+      ]).join(' '),
+      /sets PTAH_TERMINAL_MASKED_VARIABLES_FILE, which only ptah terminal sets/,
+    );
+  });
+
+  it('refuses a typed session that names no steps file', () => {
+    assert.deepEqual(describeRefusals({}, ['ptah', 'typed-session']), [
+      'the typed session names no steps file.',
+    ]);
+  });
+});
+
+describe("checking a command against the fixture's adapter", () => {
+  const SESSION_SCRIPT = fileURLToPath(
+    new URL('./terminal-session.mjs', import.meta.url),
+  );
+  const FIXTURE_ROOT = fileURLToPath(new URL('../../fixture', import.meta.url));
+
+  function checkInFixture(commandWords) {
+    return spawnSync('node', [SESSION_SCRIPT, 'check', '--', ...commandWords], {
+      encoding: 'utf8',
+      env: { ...process.env, PTAH_PROJECT_ROOT: FIXTURE_ROOT },
+    });
+  }
+
+  it('records a PR session against the local stack, though localhost is a dev box for demos', () => {
+    const check = checkInFixture([
+      'curl',
+      '-s',
+      'http://localhost:3000/health',
+    ]);
+    assert.equal(check.status, 0, check.stderr);
+  });
+
+  it("refuses a PR session that names the fixture's remote dev box", () => {
+    const check = checkInFixture(['ssh', 'bench-box', 'uptime']);
+    assert.equal(check.status, 1);
+    assert.match(check.stderr, /names the dev box bench-box/);
   });
 });

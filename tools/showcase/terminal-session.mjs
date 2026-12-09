@@ -1,7 +1,7 @@
 // Turns a command recorded by script(1) into a masked asciicast, its transcript, the Terminal comment and the manifest item, for ptah terminal.
 
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import {
@@ -14,7 +14,20 @@ import {
 import { readCapturePlan, selectEvidence } from './capture-plan.mjs';
 import { capitalize } from './markdown-text.mjs';
 import { TerminalScreen } from './terminal-screen.mjs';
-import { loadProjectConfig } from '../config/project-config.mjs';
+import {
+  ASSIGNMENT_INSIDE_WORD,
+  RECORDER_VARIABLES,
+  describeHostRefusals,
+  describeMaskedVariableDigests,
+  describeTypedScriptRefusals,
+  listWithDigests,
+  parseMaskedVariableDigests,
+} from './recording-rules.mjs';
+import { parseTypedSteps } from './typed-steps.mjs';
+import {
+  listRemoteDevBoxes,
+  loadProjectConfig,
+} from '../config/project-config.mjs';
 
 export const TERMINAL_KIND = 'terminal';
 export const TERMINAL_MARKER_PREFIX = '<!-- showcase-terminal:';
@@ -47,13 +60,14 @@ const EXIT_CODE_ENTRY = /^H \S+ EXIT_CODE (-?\d+)$/;
 const SHELL_SAFE_WORD = /^[\w@%+=:,./-]+$/;
 const SHELL_SAFE_STAND_IN = 'x';
 const ASSIGNMENT_WORD = /^([A-Za-z_][A-Za-z0-9_]*)=(.+)$/;
-const ASSIGNMENT_INSIDE_WORD = /(?:^|[^\w-])([A-Za-z_][A-Za-z0-9_]*)=/g;
 const ENV_COMMAND = 'env';
 const ENV_OPTION = /^-/;
+const SPLIT_STRING_OPTION = /^(?:-[A-Za-z0-9]*S|--split-string)/;
 const ENV_OPTIONS_TAKING_A_WORD = new Set(['-u', '--unset', '-C', '--chdir']);
 const BACKTICK_RUN = /`+/g;
 const SHORTEST_FENCE = 3;
 const STREAM_TYPES = { O: 'o', I: 'i' };
+const TYPED_SESSION_RUNNER = /(?:^|\/)typed-session(?:\.mjs)?$/;
 // Each pattern masks only its secret part, so a URL keeps its user and host as the API examples do.
 const CREDENTIAL_PATTERNS = [
   {
@@ -72,7 +86,8 @@ const CREDENTIAL_PATTERNS = [
 ];
 
 const USAGE = `Usage, from ptah terminal:
-  terminal-session.mjs check -- <command>...
+  terminal-session.mjs check [--local] -- <command>...
+  terminal-session.mjs masked-variables -- <command>...
   terminal-session.mjs plan-item (--pull-request <pr> | --plan <file>) --id <id> --out <item.json>
   terminal-session.mjs convert --timing <file> --io <file> --id <id> --out-dir <dir> -- <command>...
   terminal-session.mjs report --item <item.json> --out-dir <dir> --pull-request <pr> --commit <sha> --media-url <url>`;
@@ -107,14 +122,6 @@ export function formatMaskedCommandLine(commandWords, secretVariables) {
       maskedWords.flatMap((maskedWord) => maskedWord.maskedPatterns),
     ),
   };
-}
-
-// The project's adapter names the real hosts, so a recording made for a public PR never reaches one.
-export function findRealHostsNamed(commandWords, refusedHosts) {
-  const commandLine = commandWords.join(' ');
-  return refusedHosts.filter((host) =>
-    new RegExp(`\\b${host}\\b`, 'i').test(commandLine),
-  );
 }
 
 // The environment's secret-looking variables, plus any NAME=value the command line itself sets.
@@ -165,29 +172,150 @@ export function findUnmaskableVariables(secretVariables) {
   );
 }
 
-export function describeRefusals(environment, commandWords, refusedHosts = []) {
-  const refusals = [];
-  const hosts = findRealHostsNamed(commandWords, refusedHosts);
-  if (hosts.length > 0) {
-    refusals.push(
-      `the command names the real host ${hosts.join(', ')}. Record against the local stack or a virtual environment instead.`,
-    );
-  }
+// The adapter names the real hosts and the dev boxes; a typed session's steps file is read here, so the host it opens on and the text it types are held to the same rules as a command.
+export function describeRefusals(
+  environment,
+  commandWords,
+  {
+    refusedHosts = [],
+    devBoxes = [],
+    isLocal = false,
+    readStepsFile = readUtf8,
+  } = {},
+) {
+  const hostRules = { refusedHosts, devBoxes, isLocal };
+  const typedSession = findTypedSession(commandWords);
+  const typedSessionRefusals = typedSession
+    ? describeTypedSessionRefusals(typedSession, {
+        ...hostRules,
+        ...describeSessionEnvironment(environment, commandWords),
+        readStepsFile,
+      })
+    : [];
+  return [
+    ...describeHostRefusals(
+      typedSession ? typedSession.wordsAroundIt : commandWords,
+      hostRules,
+    ),
+    ...describeCredentialsTypedInCommand(commandWords),
+    ...describeUnmaskableVariables(environment, commandWords),
+    ...describeRecorderVariablesSet(commandWords),
+    ...describeEnvSplitString(commandWords),
+    ...typedSessionRefusals,
+  ];
+}
+
+function describeCredentialsTypedInCommand(commandWords) {
   const typedInCommand = findCredentialsTypedInCommand(commandWords);
-  if (typedInCommand.length > 0) {
-    refusals.push(
-      `${typedInCommand.join(', ')} is set inside the command, where its value cannot be masked. Pass it as env NAME=value before the command, or through the environment.`,
-    );
-  }
+  if (typedInCommand.length === 0) return [];
+  return [
+    `${typedInCommand.join(', ')} is set inside the command, where its value cannot be masked. Pass it as env NAME=value before the command, or through the environment.`,
+  ];
+}
+
+function describeUnmaskableVariables(environment, commandWords) {
   const unmaskable = findUnmaskableVariables(
     findSecretVariables(environment, commandWords),
   );
-  if (unmaskable.length > 0) {
-    refusals.push(
-      `${unmaskable.map((variable) => variable.name).join(', ')} looks like a credential but is shorter than ${SHORTEST_MASKABLE_VALUE} characters, too short to mask. Unset it for the recording.`,
-    );
+  if (unmaskable.length === 0) return [];
+  return [
+    `${unmaskable.map((variable) => variable.name).join(', ')} looks like a credential but is shorter than ${SHORTEST_MASKABLE_VALUE} characters, too short to mask. Unset it for the recording.`,
+  ];
+}
+
+function describeRecorderVariablesSet(commandWords) {
+  const variablesSet = RECORDER_VARIABLES.filter((variable) =>
+    commandWords.some((word) => word.includes(variable)),
+  );
+  if (variablesSet.length === 0) return [];
+  return [
+    `the command sets ${variablesSet.join(', ')}, which only ptah terminal sets.`,
+  ];
+}
+
+// env -S builds variables from text the check cannot read, so it counts as a wrapper the recording refuses rather than trusts.
+function describeEnvSplitString(commandWords) {
+  if (!isSplittingStringWithEnv(commandWords)) return [];
+  return [
+    'the command runs env -S, which sets variables the check cannot see. Give each as NAME=value before the command instead.',
+  ];
+}
+
+function isSplittingStringWithEnv(commandWords) {
+  return commandWords.some(
+    (word, position) =>
+      basename(word) === ENV_COMMAND &&
+      listOptionsAfter(commandWords, position).some(isSplitStringOption),
+  );
+}
+
+function listOptionsAfter(commandWords, position) {
+  const options = [];
+  let index = position + 1;
+  while (index < commandWords.length && ENV_OPTION.test(commandWords[index])) {
+    options.push(commandWords[index]);
+    index += ENV_OPTIONS_TAKING_A_WORD.has(commandWords[index]) ? 2 : 1;
   }
-  return refusals;
+  return options;
+}
+
+function isSplitStringOption(word) {
+  return SPLIT_STRING_OPTION.test(word);
+}
+
+// What the typed session will see: ptah terminal's environment with the command's leading NAME=value words, and the variables it will mask.
+function describeSessionEnvironment(environment, commandWords) {
+  const { assignments } = splitLeadingAssignments(commandWords);
+  return {
+    environment: {
+      ...environment,
+      ...Object.fromEntries(
+        assignments.map((assignment) => [assignment.name, assignment.value]),
+      ),
+    },
+    maskedVariables: parseMaskedVariableDigests(
+      describeMaskedVariableDigests(
+        findSecretVariables(environment, commandWords),
+      ),
+    ),
+  };
+}
+
+// The steps file is left out of the words checked for hosts, so it may be named after the dev box it opens on.
+export function findTypedSession(commandWords) {
+  const runnerPosition = commandWords.findIndex((word) =>
+    TYPED_SESSION_RUNNER.test(word),
+  );
+  if (runnerPosition === -1) return null;
+  const stepsPosition = runnerPosition + 1;
+  return {
+    stepsFile: commandWords[stepsPosition],
+    wordsAroundIt: commandWords.filter(
+      (word, position) => position !== stepsPosition,
+    ),
+  };
+}
+
+function describeTypedSessionRefusals(
+  typedSession,
+  { readStepsFile, ...rules },
+) {
+  if (!typedSession.stepsFile) {
+    return ['the typed session names no steps file.'];
+  }
+  let stepsText;
+  try {
+    stepsText = readStepsFile(typedSession.stepsFile);
+  } catch (error) {
+    return [
+      `cannot read the steps file ${typedSession.stepsFile} (${error.code ?? error.message}).`,
+    ];
+  }
+  return describeTypedScriptRefusals(parseTypedSteps(stepsText), rules);
+}
+
+function readUtf8(file) {
+  return readFileSync(file, 'utf8');
 }
 
 // script(1)'s advanced timing log gives each chunk's delay since the one before and its length in bytes of the I/O log.
@@ -327,19 +455,26 @@ export function buildSession({
   environment,
   startedAt,
 }) {
-  const secretVariables = findSecretVariables(environment, commandWords);
+  const secretVariables = listWithDigests(
+    findSecretVariables(environment, commandWords),
+  );
   const maskedCommand = formatMaskedCommandLine(commandWords, secretVariables);
   const commandLine = maskedCommand.commandLine;
   const outputEvents = shortenPauses(recording.events);
+  const commandShown = findTypedSession(commandWords)
+    ? []
+    : [{ seconds: 0, type: 'o', text: `${PROMPT}${commandLine}${LINE_END}` }];
+  const outputStartsAt = commandShown.length > 0 ? PROMPT_SECONDS : 0;
   const maskedOutput = maskSecrets(
     outputEvents.map((event) => event.text),
     secretVariables,
   );
+  // A typed session shows its own prompt, so the command that runs it is not shown above it.
   const events = [
-    { seconds: 0, type: 'o', text: `${PROMPT}${commandLine}${LINE_END}` },
+    ...commandShown,
     ...outputEvents.map((event, index) => ({
       ...event,
-      seconds: roundToMilliseconds(event.seconds + PROMPT_SECONDS),
+      seconds: roundToMilliseconds(event.seconds + outputStartsAt),
       text: maskedOutput.texts[index],
     })),
   ];
@@ -557,11 +692,11 @@ export function roundToMilliseconds(seconds) {
 // Prints the command as it will be recorded, masked, so the console never shows a credential typed on it.
 async function checkCommand(options, commandWords) {
   const config = await loadProjectConfig();
-  const refusals = describeRefusals(
-    process.env,
-    commandWords,
-    config.terminal.refusedHosts,
-  );
+  const refusals = describeRefusals(process.env, commandWords, {
+    refusedHosts: config.terminal.refusedHosts,
+    devBoxes: listRemoteDevBoxes(config),
+    isLocal: options.local,
+  });
   if (refusals.length > 0) {
     throw new Error(`refusing to record: ${refusals.join(' Also, ')}`);
   }
@@ -570,6 +705,15 @@ async function checkCommand(options, commandWords) {
     findSecretVariables(process.env, commandWords),
   );
   console.log(commandLine);
+}
+
+// The names and value digests of what the recording will mask, for the typed session runner to check its type-secret steps against.
+function printMaskedVariables(options, commandWords) {
+  process.stdout.write(
+    describeMaskedVariableDigests(
+      findSecretVariables(process.env, commandWords),
+    ),
+  );
 }
 
 async function writePlanItem(options) {
@@ -647,6 +791,7 @@ function writeReport(options) {
 
 const COMMANDS = {
   check: checkCommand,
+  'masked-variables': printMaskedVariables,
   'plan-item': writePlanItem,
   convert: convertRecording,
   report: writeReport,
@@ -663,6 +808,7 @@ const OPTIONS = {
   item: { type: 'string' },
   commit: { type: 'string' },
   'media-url': { type: 'string' },
+  local: { type: 'boolean', default: false },
 };
 
 function readJson(file) {

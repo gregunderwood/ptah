@@ -11,6 +11,7 @@ declare -A NODE_COMMANDS=(
   [config]="tools/config/config-command.mjs"
   [statusline]="tools/statusline/statusline-command.mjs"
   [doctor]="tools/doctor/doctor.mjs"
+  [typed-session]="tools/showcase/typed-session.mjs"
 )
 
 declare -A SHELL_COMMANDS=(
@@ -61,6 +62,7 @@ fail_with_usage() {
     echo "  api-examples <pr>               the plan's API requests on base and head"
     echo "  red-green <pr> [spec...]        regression specs red at base, green at head"
     echo "  terminal <pr> <id> -- <command> a recorded terminal session"
+    echo "  typed-session <steps>           a step script typed into a shell, for ptah terminal to record"
     echo "  present <pr> | publish | stale  the PR's deck"
     echo "  reel <pr>                       the PR's reel"
     echo "  demo [--local] <name>           a demo file's recorded clips as one narrated video"

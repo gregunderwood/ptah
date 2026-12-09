@@ -32,6 +32,7 @@ PLAN_FILE=""
 IS_LOCAL=false
 COMMAND_WORDS=()
 MASKED_COMMAND_LINE=""
+MASKED_VARIABLES_FILE=""
 WORK_DIR=""
 SESSION_DIR=""
 FFMPEG_PATH=""
@@ -40,7 +41,7 @@ COMMAND_STATUS=0
 main() {
   parse_arguments "$@"
   cd "$PROJECT_ROOT"
-  MASKED_COMMAND_LINE="$(node "$SESSION_SCRIPT" check -- "${COMMAND_WORDS[@]}")" || exit 1
+  check_command
   if ! $IS_LOCAL; then
     require_pull_request_checked_out
     require_media_storage
@@ -51,6 +52,7 @@ main() {
   mkdir -p "$SESSION_DIR"
   trap tear_down EXIT
 
+  write_masked_variables
   $IS_LOCAL || read_plan_item
   record_session
   convert_recording
@@ -84,6 +86,19 @@ parse_arguments() {
   COMMAND_WORDS=("${@:3}")
 }
 
+# Under --local a recording may reach a dev box, since nothing it records leaves this machine.
+check_command() {
+  local check_options=()
+  ! $IS_LOCAL || check_options=(--local)
+  MASKED_COMMAND_LINE="$(node "$SESSION_SCRIPT" check "${check_options[@]}" -- "${COMMAND_WORDS[@]}")" || exit 1
+}
+
+# Only the file's path reaches the recorded command, so its environment holds nothing derived from a secret.
+write_masked_variables() {
+  MASKED_VARIABLES_FILE="$WORK_DIR/masked-variables"
+  (umask 077 && node "$SESSION_SCRIPT" masked-variables -- "${COMMAND_WORDS[@]}" >"$MASKED_VARIABLES_FILE") || exit 1
+}
+
 fail_with_usage() {
   echo "$USAGE" >&2
   exit 2
@@ -101,7 +116,9 @@ record_session() {
   say "Recording: $MASKED_COMMAND_LINE"
   local sized_command
   sized_command="stty cols $TERMINAL_COLUMNS rows $TERMINAL_ROWS 2>/dev/null; exec env -- $(printf '%q ' "${COMMAND_WORDS[@]}")"
-  TERM="$TERMINAL_TYPE" script --quiet --return \
+  local recording_mode="pull-request"
+  ! $IS_LOCAL || recording_mode="local"
+  PTAH_TERMINAL_RECORDING="$recording_mode" PTAH_TERMINAL_MASKED_VARIABLES_FILE="$MASKED_VARIABLES_FILE" TERM="$TERMINAL_TYPE" script --quiet --return \
     --log-io "$WORK_DIR/io.log" --log-timing "$WORK_DIR/timing.log" --logging-format advanced \
     --command "$sized_command" </dev/null >/dev/null || COMMAND_STATUS=$?
 }

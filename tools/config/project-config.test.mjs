@@ -11,6 +11,7 @@ import {
   findApp,
   findConfigFile,
   listAppNames,
+  listRemoteDevBoxes,
   loadProjectConfig,
   resolveMediaPrefix,
   validateProjectConfig,
@@ -235,6 +236,42 @@ describe('validating a project config', () => {
         demos: { ...EVERY_KEY_CONFIG.demos, devBoxes: [] },
       }),
       ['demos.devBoxes must list the dev boxes a demo may record on, by name'],
+    );
+  });
+
+  it('lists dev boxes for typed sessions without recording any demo script', () => {
+    assert.deepEqual(
+      validateProjectConfig({
+        ...MINIMAL_CONFIG,
+        demos: { devBoxes: ['bench-box'] },
+        terminal: { refusedHosts: ['production-box'] },
+      }),
+      [],
+    );
+    assert.deepEqual(
+      validateProjectConfig({
+        ...MINIMAL_CONFIG,
+        demos: { devBoxes: ['production-box'] },
+        terminal: { refusedHosts: ['production-box'] },
+      }),
+      [
+        'demos.devBoxes: production-box is also in terminal.refusedHosts, so it is a production box',
+      ],
+    );
+  });
+
+  it('lists no dev box when the adapter has no demos section', () => {
+    assert.deepEqual(listRemoteDevBoxes({ demos: null }), []);
+  });
+
+  it('leaves loopback names out of the dev boxes a terminal recording keeps local', () => {
+    assert.deepEqual(
+      listRemoteDevBoxes({
+        demos: {
+          devBoxes: ['localhost', 'LocalHost', 'ip6-localhost', 'bench-box'],
+        },
+      }),
+      ['bench-box'],
     );
   });
 
