@@ -55,6 +55,7 @@ import {
   readFfprobePath,
 } from './video-encoding.mjs';
 import { findProjectRoot } from '../config/project-root.mjs';
+import { setTimeout as pause } from 'node:timers/promises';
 
 export const REEL_KIND = 'reel';
 export const REEL_ITEM_ID = 'reel';
@@ -601,10 +602,6 @@ function runFfmpeg(ffmpegArguments) {
   execFileSync(readFfmpegPath(), ffmpegArguments, {
     stdio: ['ignore', 'inherit', 'inherit'],
   });
-}
-
-function pause(milliseconds) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
 function readJson(file) {

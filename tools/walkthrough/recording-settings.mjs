@@ -19,7 +19,7 @@ export const RECORDING_USE = {
 };
 
 export function describeRecordingSettings() {
-  return `a ${RECORDING_VIEWPORT.width} × ${RECORDING_VIEWPORT.height} viewport, deviceScaleFactor ${RECORDING_DEVICE_SCALE} and the launch argument --force-device-scale-factor=${RECORDING_DEVICE_SCALE}, which RECORDING_USE from ptah/walkthrough sets`;
+  return `a ${RECORDING_VIEWPORT.width} × ${RECORDING_VIEWPORT.height} viewport, deviceScaleFactor ${RECORDING_DEVICE_SCALE} and the launch argument --force-device-scale-factor=${RECORDING_DEVICE_SCALE}, which RECORDING_USE from ptah/walkthrough/settings sets`;
 }
 
 function describeSize(size) {

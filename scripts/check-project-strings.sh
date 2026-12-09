@@ -12,7 +12,7 @@ readonly CHECK_FILES="check-project-strings.*"
 readonly PROJECT_STRINGS=(
   'tempestas'
   'elantris' 'patji' 'braize' 'taldain'
-  'sim-pi' 'north-pi'
+  'sim[-_]pi' 'north[-_]pi'
   'greenhouse' 'propane' 'burner'
   'heater' 'heat tape' 'thermostat' 'pumphouse' 'cold-snap' 'simulator'
   '\bco2\b' 'scd4x' 'ds18b20' 'mqtt' 'micropython' '\bsensors?\b' '\brelays?\b' '\bzones?\b'

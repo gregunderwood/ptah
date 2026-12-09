@@ -17,13 +17,10 @@ import {
 import { CaptionStage } from './caption-stage.mjs';
 import { renderCursor, renderSpotlight } from './overlays.mjs';
 import { scrollIntoViewSmoothly } from './smooth-scroll.mjs';
+import { setTimeout as pause } from 'node:timers/promises';
 
 const SETTLE_CHECK_MILLISECONDS = 50;
 const SETTLE_AT_MOST_MILLISECONDS = 2000;
-
-function pause(milliseconds) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
 
 function distanceBetween(from, to) {
   return Math.hypot(to.x - from.x, to.y - from.y);

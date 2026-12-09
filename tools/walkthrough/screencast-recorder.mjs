@@ -16,10 +16,7 @@ import {
   readFfmpegPath,
 } from '../showcase/video-encoding.mjs';
 import { describeWrongFrameSize } from './recording-settings.mjs';
-
-function pause(milliseconds) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
+import { setTimeout as pause } from 'node:timers/promises';
 
 const JPEG_QUALITY = 92;
 const FIRST_FRAME_WITHIN_MILLISECONDS = 5000;

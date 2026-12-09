@@ -18,12 +18,12 @@ import {
 
 const BASE_COMMIT = 'aaaaaaa1111111';
 const HEAD_COMMIT = 'bbbbbbb2222222';
-const SIM_PI_ID = '05171b5d-2951-46c5-bf30-f00774cffa14';
+const SAMPLE_NODE_ID = '05171b5d-2951-46c5-bf30-f00774cffa14';
 
 function buildExchange(status, response, errorCode = null) {
   return {
-    resolvedPath: `/api/nodes/${SIM_PI_ID}/configuration`,
-    curl: `curl -s -X POST http://localhost:3000/api/nodes/${SIM_PI_ID}/configuration`,
+    resolvedPath: `/api/nodes/${SAMPLE_NODE_ID}/configuration`,
+    curl: `curl -s -X POST http://localhost:3000/api/nodes/${SAMPLE_NODE_ID}/configuration`,
     status,
     errorCode,
     response,
@@ -58,7 +58,7 @@ function buildCapture(beforeExchange, afterExchange, expectStatus = 202) {
 describe('resolving braces in a path', () => {
   const collectionsByName = {
     nodes: [
-      { id: SIM_PI_ID, slug: 'sample-node' },
+      { id: SAMPLE_NODE_ID, slug: 'sample-node' },
       { id: 'esp-id', slug: 'sim-esp32' },
     ],
     devices: [{ id: 'printer-id', name: 'printer' }],
@@ -77,7 +77,7 @@ describe('resolving braces in a path', () => {
         '/api/nodes/{sample-node}/configuration',
         collectionsByName,
       ),
-      `/api/nodes/${SIM_PI_ID}/configuration`,
+      `/api/nodes/${SAMPLE_NODE_ID}/configuration`,
     );
   });
 
@@ -161,7 +161,7 @@ describe('redacting secrets', () => {
 
   it('keeps ids, slugs and timestamps', () => {
     const ordinary = {
-      id: SIM_PI_ID,
+      id: SAMPLE_NODE_ID,
       slug: 'sample-node',
       lastSeenAt: '2026-12-02T06:42:10.593Z',
     };
@@ -224,8 +224,8 @@ describe('redacting a path', () => {
 
   it('leaves an ordinary path alone', () => {
     assert.equal(
-      redactPath(`/api/nodes/${SIM_PI_ID}`),
-      `/api/nodes/${SIM_PI_ID}`,
+      redactPath(`/api/nodes/${SAMPLE_NODE_ID}`),
+      `/api/nodes/${SAMPLE_NODE_ID}`,
     );
   });
 
