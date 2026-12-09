@@ -89,7 +89,7 @@ is_report_postable() {
 
 tear_down() {
   local exit_status=$?
-  remove_worktree "$BASE_CHECKOUT"
+  remove_worktree "$BASE_WORKTREE"
   rm -rf "$WORK_DIR"
   exit "$exit_status"
 }

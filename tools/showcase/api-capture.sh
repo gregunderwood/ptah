@@ -91,7 +91,7 @@ tear_down() {
   local exit_status=$?
   say "Tearing down"
   tear_down_app
-  remove_worktree "$BASE_CHECKOUT"
+  remove_worktree "$BASE_WORKTREE"
   rm -rf "$WORK_DIR"
   forget_stack_leftovers
   exit "$exit_status"
