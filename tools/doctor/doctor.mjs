@@ -22,7 +22,8 @@ const DEPENDENCY_FIELDS = [
 ];
 const CONTINUOUS_INTEGRATION_FOLDERS = ['.github/workflows', '.github/actions'];
 const WORKFLOW_FILE = /\.ya?ml$/;
-const YAML_COMMENT = /(?:^|\s)#.*$/;
+const COMMENT_MARK = '#';
+const QUOTE_MARKS = new Set(["'", '"']);
 const NAMES_PTAH = /\bptah\b/i;
 const KEEP_PTAH_PER_MACHINE =
   "ptah is installed once per machine and runs only in the project's local gate, never in CI, as ptah's README shows";
@@ -208,11 +209,29 @@ function describeLines(lineNumbers) {
   return `line${lineNumbers.length === 1 ? '' : 's'} ${lineNumbers.join(', ')}`;
 }
 
+// A # starts a comment only outside quotes and at a line's start or after a space.
+function removeYamlComment(line) {
+  let openQuote = null;
+  for (const [index, character] of [...line].entries()) {
+    if (openQuote) {
+      if (character === openQuote) openQuote = null;
+    } else if (QUOTE_MARKS.has(character)) {
+      openQuote = character;
+    } else if (
+      character === COMMENT_MARK &&
+      (index === 0 || /\s/.test(line[index - 1]))
+    ) {
+      return line.slice(0, index);
+    }
+  }
+  return line;
+}
+
 function findLinesNamingPtah(workflowPath) {
   return readFileSync(workflowPath, 'utf8')
     .split('\n')
     .map((line, index) => ({ line, lineNumber: index + 1 }))
-    .filter(({ line }) => NAMES_PTAH.test(line.replace(YAML_COMMENT, '')))
+    .filter(({ line }) => NAMES_PTAH.test(removeYamlComment(line)))
     .map(({ lineNumber }) => lineNumber);
 }
 
