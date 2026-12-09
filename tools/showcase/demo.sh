@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ptah demo <name>           join the clips the demo file <name> names into one narrated video, and publish it with a player page under the media bucket's demo folder
+# ptah demo <name>           join the clips the demo file <name> names into one narrated video, and publish it with a player page in the repository's demo folder in the media bucket
 # ptah demo --local <name>   render it only, into dist/showcase/demos/<name>, uploading nothing
 # A demo file lives in the adapter's demoFiles.folder as <name>.demo.json; its clips are recordings under dist/showcase/local. When and how: the showcase reference in the ptah plugin.
 
@@ -40,6 +40,7 @@ main() {
   publish_replaceable_folder "$(demo_folder)" --exclude 'work/*'
   say "The demo's player, posted nowhere:"
   echo "  $(media_url_base)/index.html"
+  echo "The bucket deletes it on $(date -u -d "+$MEDIA_RETENTION_DAYS days" +%Y-%m-%d), $MEDIA_RETENTION_DAYS days from now; publishing it again renews it."
 }
 
 parse_arguments() {

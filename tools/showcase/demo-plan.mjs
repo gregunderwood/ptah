@@ -9,7 +9,7 @@ import {
 
 export const TITLE_SEGMENT_ID = 'title';
 
-export function chapterId(chapterIndex) {
+export function nameChapter(chapterIndex) {
   return `chapter-${chapterIndex + 1}`;
 }
 
@@ -17,7 +17,7 @@ export function chapterId(chapterIndex) {
 export function listNarratedChapters(demo) {
   return {
     scenes: demo.chapters.map((chapter, chapterIndex) => ({
-      id: chapterId(chapterIndex),
+      id: nameChapter(chapterIndex),
       narration: chapter.narration ?? '',
     })),
   };
@@ -57,14 +57,14 @@ export function planDemo({
   footer,
 }) {
   const parts = [
-    cardPart(TITLE_SEGMENT_ID, describeDemoTitleCard(demo, footer)),
+    buildCardPart(TITLE_SEGMENT_ID, describeDemoTitleCard(demo, footer)),
     ...demo.chapters.flatMap((chapter, chapterIndex) =>
       planChapter({
-        id: chapterId(chapterIndex),
+        id: nameChapter(chapterIndex),
         card: describeChapterCard(demo, chapterIndex, footer),
         videos: clipVideos[chapterIndex],
         recordedSeconds: clipSeconds[chapterIndex],
-        narrationClip: narrationClips[chapterId(chapterIndex)],
+        narrationClip: narrationClips[nameChapter(chapterIndex)],
       }),
     ),
   ];
@@ -80,7 +80,7 @@ export function planDemo({
   };
 }
 
-function cardPart(id, card) {
+function buildCardPart(id, card) {
   return {
     id,
     title: card.heading,
@@ -93,7 +93,7 @@ function cardPart(id, card) {
 // The narration starts on the chapter's card and runs on over its clips; the last clip's final frame holds if the narration outlasts them.
 function planChapter({ id, card, videos, recordedSeconds, narrationClip }) {
   const cardSegment = {
-    ...cardPart(id, card),
+    ...buildCardPart(id, card),
     ...(narrationClip
       ? {
           narration: {

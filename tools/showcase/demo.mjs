@@ -93,45 +93,62 @@ async function renderDemo(name, target) {
   const { paths, config } = await readDemoSetting(name);
   const demo = readDemoFile(paths);
   const clipVideos = requireEveryClip(demo, paths.recordingsDir);
-  const isLocal = target === LOCAL_OPTION;
   prepareFolders(paths);
-  const narratedChapters = listNarratedChapters(demo);
+  await voiceDemoNarration({ demo, name, paths, config, target });
+  const plan = planDemoFromRecordings({
+    demo,
+    name,
+    clipVideos,
+    paths,
+    config,
+  });
+  writeJson(paths.plan, plan);
+  console.log(`Rendering the ${name} demo`);
+  await renderPictures(plan, paths);
+  joinUnderNarration({
+    segmentFiles: plan.segments.map((segment, index) =>
+      encodeSegment(segment, index, paths),
+    ),
+    segmentsDir: paths.segmentsDir,
+    placements: listNarrationPlacements(plan),
+    output: paths.video,
+  });
+  writeDemoPlayer(plan, paths);
+  reportDemo(plan, paths);
+}
+
+// A local render may stay muted where Polly cannot be reached; a published one reuses the clips already published.
+async function voiceDemoNarration({ demo, name, paths, config, target }) {
+  const isLocal = target === LOCAL_OPTION;
   console.log(`Voicing the narration of the ${name} demo`);
   const outcome = await voiceNarration({
-    storyboard: narratedChapters,
+    storyboard: listNarratedChapters(demo),
     deckDir: paths.demoDir,
     deckUrlBase: isLocal ? null : target,
     voice: config.narration,
     isSilenceAllowed: isLocal,
   });
   console.log(describeVoicing(outcome));
-  const plan = planDemo({
+}
+
+function planDemoFromRecordings({ demo, name, clipVideos, paths, config }) {
+  return planDemo({
     demo,
     name,
     clipVideos,
     clipSeconds: clipVideos.map((videos) => videos.map(measureMediaSeconds)),
     narrationClips: describeNarrationClips(
-      narratedChapters,
+      listNarratedChapters(demo),
       paths.demoDir,
       config.narration,
     ),
     footer: describeFooter(config),
   });
-  writeJson(paths.plan, plan);
-  console.log(`Rendering the ${name} demo`);
-  await renderPictures(plan, paths);
-  const segmentFiles = plan.segments.map((segment, index) =>
-    encodeSegment(segment, index, paths),
-  );
-  joinUnderNarration({
-    segmentFiles,
-    segmentsDir: paths.segmentsDir,
-    placements: listNarrationPlacements(plan),
-    output: paths.video,
-  });
+}
+
+function writeDemoPlayer(plan, paths) {
   copyFileSync(PLAYER_TEMPLATE, join(paths.demoDir, PLAYER_PAGE));
   writeJson(join(paths.demoDir, PLAYER_DATA), buildDemoPlayerData(plan));
-  reportDemo(plan, paths);
 }
 
 async function readDemoSetting(name) {

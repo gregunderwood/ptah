@@ -51,10 +51,10 @@ use_replaceable_media_folder() {
   MEDIA_FOLDER="$MEDIA_PREFIX/$PULL_REQUEST/$folder_name"
 }
 
-# A demo belongs to no PR, so it keeps one replaceable folder per repository and name, under the media root the bucket already serves.
+# A demo belongs to no PR, so it keeps one replaceable folder per name beside the repository's PR folders, which are always numbers.
 use_demo_media_folder() {
   local demo_name=$1
-  MEDIA_FOLDER="$(media_root)/demo/$PTAH_REPOSITORY/$demo_name"
+  MEDIA_FOLDER="$MEDIA_PREFIX/demo/$demo_name"
 }
 
 # The top folder of the media prefix, which the media stack serves and lets the publisher write to.

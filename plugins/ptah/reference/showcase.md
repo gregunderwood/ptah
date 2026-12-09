@@ -463,7 +463,8 @@ looks and sounds like a reel.
   `narration` voice. When it outlasts them, the last clip's final frame holds until it ends. A
   clip is named by a hash of its words and voice and kept in the demo's `narration/` folder, so a
   rerun voices only words that changed. With `--local`, narration Polly cannot voice stays muted.
-- **Publishing replaces the demo's folder** in the media bucket,
-  `<media root>/demo/<repository>/<name>/` with `no-cache`, where `<media root>` is the first
-  folder of the media prefix. The link stays the same across reruns and is printed, and nothing
-  is posted on GitHub. The bucket's `media.retentionDays` applies to demos too.
+- **Publishing replaces the demo's folder** in the media bucket, `<prefix>/demo/<name>/` with
+  `no-cache`, beside the repository's PR folders, such as `pr/notes-app/demo/getting-started/`.
+  The link stays the same across reruns and is printed, and nothing is posted on GitHub.
+- **The bucket deletes a demo `media.retentionDays` days after it is published**, as it does PR
+  media. `ptah demo` prints the date; publishing it again renews it.
