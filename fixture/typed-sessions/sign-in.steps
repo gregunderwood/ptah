@@ -1,0 +1,9 @@
+# Signs in with a password typed from FIXTURE_PASSWORD, which the recording masks as it is echoed.
+wait $
+type read -r -p 'Password: ' password; [ "$password" = "$FIXTURE_PASSWORD" ] && echo 'Signed in.'
+wait Password:
+pause 1
+type-secret FIXTURE_PASSWORD
+wait Signed in.
+pause 1
+type exit

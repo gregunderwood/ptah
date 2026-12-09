@@ -1,0 +1,6 @@
+# Opens over ssh on bench-box, a dev box the adapter lists, so it records only under --local.
+host bench-box
+wait $
+type uptime
+wait load average
+type exit

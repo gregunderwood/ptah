@@ -361,35 +361,43 @@ function checkRequiredKeys(section, label, requiredKeys) {
     .map((requiredKey) => `${label}.${requiredKey} is missing`);
 }
 
-// A demo records on a real box, so the box it may use must never also be one the adapter calls production.
+// A demo or a typed session records on a real box, so the box it may use must never also be one the adapter calls production.
 function checkDemos(demos, refusedHosts) {
   if (demos === undefined) return [];
   if (!isPlainObject(demos)) return ['demos must be an object'];
-  const filesFolderProblems =
-    demos.filesFolder === undefined || isFilledString(demos.filesFolder)
-      ? []
-      : ['demos.filesFolder must name the folder that holds the demo files'];
-  if (isOnlyJoiningDemos(demos)) return filesFolderProblems;
-  return [...filesFolderProblems, ...checkDemoRecording(demos, refusedHosts)];
+  return [
+    ...checkDemoFilesFolder(demos.filesFolder),
+    ...(isRecordingDemoScripts(demos) ? checkDemoCommands(demos) : []),
+    ...checkDevBoxes(demos, refusedHosts),
+  ];
 }
 
-// A project may join recorded clips into demos without recording any demo on a box itself.
-function isOnlyJoiningDemos(demos) {
-  return Object.keys(demos).every((key) => key === 'filesFolder');
+function checkDemoFilesFolder(filesFolder) {
+  return filesFolder === undefined || isFilledString(filesFolder)
+    ? []
+    : ['demos.filesFolder must name the folder that holds the demo files'];
 }
 
-function checkDemoRecording(demos, refusedHosts) {
-  const missing = DEMO_COMMAND_KEYS.filter(
-    (key) => !isFilledString(demos[key]),
-  ).map((key) => `demos.${key} is missing`);
+// A project may join recorded clips into demos, or list dev boxes for typed sessions, without recording any demo script itself.
+function isRecordingDemoScripts(demos) {
+  return DEMO_COMMAND_KEYS.some((key) => demos[key] !== undefined);
+}
+
+function checkDemoCommands(demos) {
+  return DEMO_COMMAND_KEYS.filter((key) => !isFilledString(demos[key])).map(
+    (key) => `demos.${key} is missing`,
+  );
+}
+
+function checkDevBoxes(demos, refusedHosts) {
+  if (demos.devBoxes === undefined && !isRecordingDemoScripts(demos)) return [];
   if (!isListOfFilledStrings(demos.devBoxes)) {
     return [
-      ...missing,
       'demos.devBoxes must list the dev boxes a demo may record on, by name',
     ];
   }
   const productionNames = listLowerCaseNames(refusedHosts);
-  const boxProblems = demos.devBoxes.flatMap((box) => {
+  return demos.devBoxes.flatMap((box) => {
     if (isGivenByNumber(normalizeHostname(box))) {
       return [`demos.devBoxes: ${box} is a number; name the box instead`];
     }
@@ -405,7 +413,6 @@ function checkDemoRecording(demos, refusedHosts) {
     }
     return [];
   });
-  return [...missing, ...boxProblems];
 }
 
 function listLowerCaseNames(list) {
@@ -530,6 +537,10 @@ export function describeUnknownApp(config, appName) {
 }
 
 // Demo files sit beside the demo scripts unless the adapter names a folder of their own.
+export function listDevBoxes(config) {
+  return config.demos?.devBoxes ?? [];
+}
+
 export function resolveDemoFilesFolder(config) {
   return (
     config.demos?.filesFolder ??

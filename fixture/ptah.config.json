@@ -40,7 +40,7 @@
     "suffix": ".demo.mjs",
     "record": "npx playwright test --config demos/playwright.config.mjs",
     "recordingsFolder": "dist/showcase/local/demos",
-    "devBoxes": ["localhost"]
+    "devBoxes": ["localhost", "bench-box"]
   },
   "terminal": {
     "refusedHosts": ["production-box"]

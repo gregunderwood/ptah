@@ -307,7 +307,7 @@ config>` with the app started by the config's `webServer` or by the project's ow
   `await requireDevBox(process.env.PTAH_BOX_URL)` from `ptah/showcase/dev-box-rule.mjs` returns
   the address or throws the refusal. The fixture's
   [demos](https://github.com/gregunderwood/ptah/tree/main/fixture/demos) record against
-  `localhost`, its one dev box, with the fixture app started by hand.
+  `localhost`, a dev box it lists beside `bench-box`, with the fixture app started by hand.
 - **The adapter's `video.record` records the specs** with `PTAH_VIDEOS_FOLDER` set, writing each
   test's webm in run order. `ptah video` joins each spec's tests into one mp4 and posts them with a
   player. It needs ffmpeg: `$FFMPEG`, or `ffmpeg` on the `PATH`.
@@ -370,11 +370,65 @@ ptah terminal --local <id> -- <command>...                 # into dist/showcase/
   password in a URL. A credential under 4 characters is refused instead. One set inside an
   `sh -c` script is refused, since it could not be masked.
 - **A command that names a host in the adapter's `terminal.refusedHosts` is refused**, in any case
-  and inside an address.
+  and inside an address, even under `--local`.
+- **A dev box, one the adapter lists in `demos.devBoxes`, is reached only under `--local`**, which
+  uploads and posts nothing. A PR recording that names one is refused. ptah terminal sets
+  `PTAH_TERMINAL_RECORDING` to `local` or `pull-request` for the command, so a typed session
+  wrapped in another command still knows where its recording goes; a command that sets it itself
+  is refused.
 - **A command that fails is still posted**, with its exit code, since a refusal can be the point.
 - **The comment**, marked `<!-- showcase-terminal:<id> -->`, one per item, gives the plan's proof,
   the command, how long it ran and how it exited, what was masked, the GIF, the player, the mp4,
   the asciicast and the transcript's end.
+
+### Typed sessions
+
+```bash
+ptah terminal --local <id> -- ptah typed-session <steps file>   # on a dev box, or locally
+ptah terminal <pr> <id> -- ptah typed-session <steps file>      # a local shell only
+```
+
+A typed session plays a step script in a pty of its own, 100 × 28 like the recording, so an
+interactive setup with prompts and menus can be recorded and re-recorded on demand. It opens a
+plain local `bash`, or, with a `host` line, `ssh -tt` with `BatchMode` to that host, which must be
+a dev box. It types at the review tempo, a key at a time, pasting a line too long to type, and
+prints everything the session shows, which `ptah terminal` records like any command. The command
+that runs it is not shown above it, since the session shows its own prompt.
+
+A step script, `<name>.steps`, has one step a line; `#` starts a comment:
+
+| Step                 | What it does                                                                                                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `host <name>`        | Opens over ssh on that dev box. At most one, before the first step; without it the shell is local.                                      |
+| `type <text>`        | Types the text as written, then presses Enter.                                                                                          |
+| `type-secret <NAME>` | Types the value of the environment variable `NAME`, then presses Enter.                                                                 |
+| `wait <text>`        | Waits until the text is printed after the last key pressed, colour codes aside.                                                         |
+| `key <key> [count]`  | Presses a key, such as `key Down 2`: `Enter`, `Tab`, `Space`, `Escape`, `Backspace`, `Up`, `Down`, `Left`, `Right`, `Ctrl-C`, `Ctrl-D`. |
+| `pause <seconds>`    | Waits that long, such as `pause 1.5`.                                                                                                   |
+| `timeout <seconds>`  | How long each later `wait` waits, 30 s until set.                                                                                       |
+
+- **A wait that never sees its text fails the session**, naming the step's line and the screen's
+  last lines, and so does a step after the session has ended. Once every step is done, the runner
+  exits with the session's own exit code.
+- **Where it opens is checked twice**, by `ptah terminal` before anything records and by the
+  runner itself, since a session wrapped in another command reaches the runner unseen. A session
+  on a host in `terminal.refusedHosts` is refused everywhere, one on a host `demos.devBoxes` does
+  not list is refused, and one on a dev box records only under `--local`. Typing the name of any
+  other listed host is refused, so a session stays on its own host. The steps file may be named
+  after the box it opens on.
+- **A credential is typed with `type-secret`** from a variable whose name looks like one, such as
+  `DEMO_PASSWORD`, so the recording masks it wherever it is echoed. A `type` that sets one, such
+  as `export DEMO_PASSWORD=…`, is refused, and so is a `type-secret` whose variable is unset, does
+  not look like a credential, or whose value names a listed host.
+- **A full-screen program is drawn as it was seen.** The terminal screen keeps the alternate screen
+  (CSI `?47`, `?1047` and `?1049` `h` and `l`), so a menu draws over the shell and the shell comes
+  back as it was when the menu leaves; the transcript keeps the lines above a full-screen program
+  that never left. It also follows scrolling regions and cursor saves, as `apt` draws its
+  progress bar.
+
+The fixture's
+[typed-sessions](https://github.com/gregunderwood/ptah/tree/main/fixture/typed-sessions) answer a
+`whiptail` menu, sign in with a masked password, and open on its dev box and its refused host.
 
 ## Waiting for a stack
 

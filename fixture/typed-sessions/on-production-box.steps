@@ -1,0 +1,5 @@
+# Opens on production-box, which terminal.refusedHosts refuses for every recording.
+host production-box
+wait $
+type uptime
+type exit

@@ -1,0 +1,4 @@
+# Types the password in plain text, where it could not be masked, so it is refused before anything is typed.
+wait $
+type export FIXTURE_PASSWORD=correct-horse-battery
+type exit
