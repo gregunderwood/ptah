@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { REDACTED } from './api-examples.mjs';
 import { findHostsNamed } from './recording-rules.mjs';
@@ -560,6 +561,25 @@ describe('quoting the command line', () => {
   });
 });
 
+describe('masking the digests ptah terminal passes on', () => {
+  it('masks a digest of a secret wherever it is printed, as it masks the value', () => {
+    const digest = createHash('sha256').update('hunter2x').digest('hex');
+    const session = buildSession({
+      id: 'printenv',
+      commandWords: ['printenv'],
+      recording: recordChunks([
+        { delay: 0.1, text: 'DEMO_PASSWORD=hunter2x\r\n' },
+        { delay: 0.1, text: `DEMO_PASSWORD:${digest}\r\n` },
+      ]),
+      environment: { DEMO_PASSWORD: 'hunter2x' },
+      startedAt: '2026-12-08T00:00:00Z',
+    });
+    assert.doesNotMatch(JSON.stringify(session), /hunter2x/);
+    assert.doesNotMatch(JSON.stringify(session), new RegExp(digest));
+    assert.deepEqual(session.maskedVariables, ['DEMO_PASSWORD']);
+  });
+});
+
 describe('the command line of a typed session', () => {
   it('opens on its own prompt, masking what it typed', () => {
     const typedSession = buildSession({
@@ -645,6 +665,12 @@ describe('the host rule for a typed session', () => {
         'the typed session opens on bench-box, which is not a dev box the adapter lists in demos.devBoxes, which lists none.',
       ],
     );
+  });
+
+  it('refuses a loopback host, saying a local session needs no host line', () => {
+    assert.deepEqual(describeTypedRefusals('host localhost\n'), [
+      'the typed session opens on localhost, a loopback name, which a terminal recording never counts as a dev box. A session on this machine needs no host line: leave it out for a local shell.',
+    ]);
   });
 
   it('refuses typing the name of another host', () => {
@@ -764,10 +790,10 @@ describe('the host rule for a typed session', () => {
     assert.match(
       describeRefusals({}, [
         'env',
-        'PTAH_TERMINAL_MASKED_VARIABLES=DEMO_PASSWORD:0',
+        'PTAH_TERMINAL_MASKED_VARIABLES_FILE=/tmp/masked',
         'true',
       ]).join(' '),
-      /sets PTAH_TERMINAL_MASKED_VARIABLES, which only ptah terminal sets/,
+      /sets PTAH_TERMINAL_MASKED_VARIABLES_FILE, which only ptah terminal sets/,
     );
   });
 

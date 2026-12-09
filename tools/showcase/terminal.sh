@@ -32,7 +32,7 @@ PLAN_FILE=""
 IS_LOCAL=false
 COMMAND_WORDS=()
 MASKED_COMMAND_LINE=""
-MASKED_VARIABLES=""
+MASKED_VARIABLES_FILE=""
 WORK_DIR=""
 SESSION_DIR=""
 FFMPEG_PATH=""
@@ -52,6 +52,7 @@ main() {
   mkdir -p "$SESSION_DIR"
   trap tear_down EXIT
 
+  write_masked_variables
   $IS_LOCAL || read_plan_item
   record_session
   convert_recording
@@ -90,7 +91,12 @@ check_command() {
   local check_options=()
   ! $IS_LOCAL || check_options=(--local)
   MASKED_COMMAND_LINE="$(node "$SESSION_SCRIPT" check "${check_options[@]}" -- "${COMMAND_WORDS[@]}")" || exit 1
-  MASKED_VARIABLES="$(node "$SESSION_SCRIPT" masked-variables -- "${COMMAND_WORDS[@]}")" || exit 1
+}
+
+# Only the file's path reaches the recorded command, so its environment holds nothing derived from a secret.
+write_masked_variables() {
+  MASKED_VARIABLES_FILE="$WORK_DIR/masked-variables"
+  (umask 077 && node "$SESSION_SCRIPT" masked-variables -- "${COMMAND_WORDS[@]}" >"$MASKED_VARIABLES_FILE") || exit 1
 }
 
 fail_with_usage() {
@@ -112,7 +118,7 @@ record_session() {
   sized_command="stty cols $TERMINAL_COLUMNS rows $TERMINAL_ROWS 2>/dev/null; exec env -- $(printf '%q ' "${COMMAND_WORDS[@]}")"
   local recording_mode="pull-request"
   ! $IS_LOCAL || recording_mode="local"
-  PTAH_TERMINAL_RECORDING="$recording_mode" PTAH_TERMINAL_MASKED_VARIABLES="$MASKED_VARIABLES" TERM="$TERMINAL_TYPE" script --quiet --return \
+  PTAH_TERMINAL_RECORDING="$recording_mode" PTAH_TERMINAL_MASKED_VARIABLES_FILE="$MASKED_VARIABLES_FILE" TERM="$TERMINAL_TYPE" script --quiet --return \
     --log-io "$WORK_DIR/io.log" --log-timing "$WORK_DIR/timing.log" --logging-format advanced \
     --command "$sized_command" </dev/null >/dev/null || COMMAND_STATUS=$?
 }

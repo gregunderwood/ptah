@@ -16,12 +16,12 @@ import { capitalize } from './markdown-text.mjs';
 import { TerminalScreen } from './terminal-screen.mjs';
 import {
   ASSIGNMENT_INSIDE_WORD,
-  MASKED_VARIABLES_VARIABLE,
   RECORDER_VARIABLES,
   describeHostRefusals,
   describeMaskedVariableDigests,
   describeTypedScriptRefusals,
-  readMaskedVariables,
+  listWithDigests,
+  parseMaskedVariableDigests,
 } from './recording-rules.mjs';
 import { parseTypedSteps } from './typed-steps.mjs';
 import {
@@ -241,11 +241,11 @@ function describeSessionEnvironment(environment, commandWords) {
         assignments.map((assignment) => [assignment.name, assignment.value]),
       ),
     },
-    maskedVariables: readMaskedVariables({
-      [MASKED_VARIABLES_VARIABLE]: describeMaskedVariableDigests(
+    maskedVariables: parseMaskedVariableDigests(
+      describeMaskedVariableDigests(
         findSecretVariables(environment, commandWords),
       ),
-    }),
+    ),
   };
 }
 
@@ -423,7 +423,9 @@ export function buildSession({
   environment,
   startedAt,
 }) {
-  const secretVariables = findSecretVariables(environment, commandWords);
+  const secretVariables = listWithDigests(
+    findSecretVariables(environment, commandWords),
+  );
   const maskedCommand = formatMaskedCommandLine(commandWords, secretVariables);
   const commandLine = maskedCommand.commandLine;
   const outputEvents = shortenPauses(recording.events);
@@ -675,7 +677,7 @@ async function checkCommand(options, commandWords) {
 
 // The names and value digests of what the recording will mask, for the typed session runner to check its type-secret steps against.
 function printMaskedVariables(options, commandWords) {
-  console.log(
+  process.stdout.write(
     describeMaskedVariableDigests(
       findSecretVariables(process.env, commandWords),
     ),

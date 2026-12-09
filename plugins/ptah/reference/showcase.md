@@ -376,9 +376,11 @@ ptah terminal --local <id> -- <command>...                 # into dist/showcase/
   `localhost` is this machine, never a dev box for this rule, so a PR recording against the local
   stack still works where the adapter lists `localhost` for demos.
 - **ptah terminal tells the command how it is recorded.** It sets `PTAH_TERMINAL_RECORDING` to
-  `local` or `pull-request`, and `PTAH_TERMINAL_MASKED_VARIABLES` to the names of the variables it
-  will mask, each with a digest of its value, never the value. A command whose words set either is
-  refused.
+  `local` or `pull-request`. It writes the names of the variables it will mask, each with a
+  digest of its value, to a file only you can read in its own work folder, removed when it ends,
+  and sets `PTAH_TERMINAL_MASKED_VARIABLES_FILE` to that file's path, so nothing derived from a
+  secret is in the command's environment. The recording masks each digest as it masks the value.
+  A command whose words set either variable is refused.
 - **Only the command's own words are checked.** A wrapper, such as a script that runs other
   commands, is trusted: what it does inside, such as reaching a host, exporting another
   `PTAH_TERMINAL_RECORDING` or setting a credential, is not seen, so record a wrapper only when you
@@ -428,8 +430,9 @@ A step script, `<name>.steps`, has one step a line; `#` starts a comment:
 - **A credential is typed with `type-secret`** from a variable whose name looks like one, such as
   `DEMO_PASSWORD`, so the recording masks it wherever it is echoed. Give it to `ptah terminal`
   through its environment or as `env NAME=value` before the command. The runner types it only when
-  `PTAH_TERMINAL_MASKED_VARIABLES` lists that variable with that value, so one a wrapper sets or
-  changes, such as a password a script fetches, is refused before anything is typed. A `type` that
+  that file lists the variable with that value, so one a wrapper sets or changes, such as a
+  password a script fetches, is refused before anything is typed. Run by hand, outside
+  `ptah terminal`, the runner refuses every `type-secret` step, since nothing would mask it. A `type` that
   sets one, such as `export DEMO_PASSWORD=…`, is refused, and so is a `type-secret` whose variable
   is unset, does not look like a credential, or whose value names a listed host.
 - **A full-screen program is drawn as it was seen.** The terminal screen keeps the alternate screen

@@ -15,7 +15,7 @@ import { TerminalScreen } from './terminal-screen.mjs';
 import {
   describeTypedScriptRefusals,
   isLocalRecording,
-  readMaskedVariables,
+  readMaskedVariablesGiven,
 } from './recording-rules.mjs';
 import {
   KEYS,
@@ -64,7 +64,7 @@ export function refuseUnlessAllowed(
     devBoxes,
     isLocal: isLocalRecording(environment),
     environment,
-    maskedVariables: readMaskedVariables(environment),
+    maskedVariables: readMaskedVariablesGiven(environment),
   });
   if (refusals.length > 0) {
     throw new Error(`refusing to run: ${refusals.join(' Also, ')}`);

@@ -2,6 +2,8 @@
 // ptah terminal's check and ptah typed-session both apply it.
 
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { isLoopbackName } from '../config/project-config.mjs';
 import { isSecretLookingName } from './api-examples.mjs';
 import { listTypedSecrets, listTypedTexts } from './typed-steps.mjs';
 
@@ -9,11 +11,12 @@ import { listTypedSecrets, listTypedTexts } from './typed-steps.mjs';
 export const RECORDING_MODE_VARIABLE = 'PTAH_TERMINAL_RECORDING';
 export const LOCAL_RECORDING = 'local';
 export const PULL_REQUEST_RECORDING = 'pull-request';
-// ptah terminal lists the variables it will mask, each with its value's digest, so the runner can refuse to type a value the recording would show in clear.
-export const MASKED_VARIABLES_VARIABLE = 'PTAH_TERMINAL_MASKED_VARIABLES';
+// ptah terminal writes the variables it will mask, each with its value's digest, to a private file and passes only its path, so the recorded command's environment holds nothing derived from a secret.
+export const MASKED_VARIABLES_FILE_VARIABLE =
+  'PTAH_TERMINAL_MASKED_VARIABLES_FILE';
 export const RECORDER_VARIABLES = [
   RECORDING_MODE_VARIABLE,
-  MASKED_VARIABLES_VARIABLE,
+  MASKED_VARIABLES_FILE_VARIABLE,
 ];
 export const ASSIGNMENT_INSIDE_WORD = /(?:^|[^\w-])([A-Za-z_][A-Za-z0-9_]*)=/g;
 const NOTHING_LEAVES_THIS_MACHINE =
@@ -25,20 +28,43 @@ export function isLocalRecording(environment) {
 
 export function describeMaskedVariableDigests(secretVariables) {
   return secretVariables
-    .map((variable) => `${variable.name}:${digestValue(variable.value)}`)
-    .join(' ');
+    .map((variable) => `${variable.name}:${digestValue(variable.value)}\n`)
+    .join('');
 }
 
-export function readMaskedVariables(environment) {
-  const entries = (environment[MASKED_VARIABLES_VARIABLE] ?? '')
-    .split(' ')
-    .filter((entry) => entry !== '')
-    .map((entry) => entry.split(':'));
+export function parseMaskedVariableDigests(text) {
+  const entries = text
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => line.split(':'));
   return new Map(entries);
+}
+
+// Null outside ptah terminal, where nothing would mask what is typed.
+export function readMaskedVariablesGiven(environment, readFile = readUtf8) {
+  const file = environment[MASKED_VARIABLES_FILE_VARIABLE];
+  if (!file) return null;
+  try {
+    return parseMaskedVariableDigests(readFile(file));
+  } catch {
+    return new Map();
+  }
+}
+
+// Masked in the recording as well, so a command that reads the digest file never shows what it holds.
+export function listWithDigests(secretVariables) {
+  return secretVariables.flatMap((variable) => [
+    variable,
+    { name: variable.name, value: digestValue(variable.value) },
+  ]);
 }
 
 function digestValue(value) {
   return createHash('sha256').update(value).digest('hex');
+}
+
+function readUtf8(file) {
+  return readFileSync(file, 'utf8');
 }
 
 export function findHostsNamed(texts, hosts) {
@@ -99,6 +125,11 @@ function describeSessionHostRefusals(
       `the typed session opens on ${host}, which terminal.refusedHosts refuses for every recording.`,
     ];
   }
+  if (isLoopbackName(host)) {
+    return [
+      `the typed session opens on ${host}, a loopback name, which a terminal recording never counts as a dev box. A session on this machine needs no host line: leave it out for a local shell.`,
+    ];
+  }
   if (!isListed(host, devBoxes)) {
     return [
       `the typed session opens on ${host}, which is not a dev box the adapter lists in demos.devBoxes${describeList(devBoxes)}.`,
@@ -148,6 +179,11 @@ function describeTypedSecretRefusals(
     }
     if (!value) {
       return [`type-secret reads ${variable}, which is not set.`];
+    }
+    if (maskedVariables === null) {
+      return [
+        `type-secret reads ${variable}, but type-secret runs only under ptah terminal, which masks what it types; nothing would mask it here.`,
+      ];
     }
     if (maskedVariables.get(variable) !== digestValue(value)) {
       return [
