@@ -210,12 +210,10 @@ describe('the storyboard', () => {
         kind: 'api-examples',
         commit: OLD_COMMIT,
         reason: 'the changes since 0ld0000 are unknown',
-        command: 'npx ptah api-examples 270',
+        command: 'ptah api-examples 270',
       },
     ]);
-    assert.deepEqual(storyboard.recaptureCommands, [
-      'npx ptah api-examples 270',
-    ]);
+    assert.deepEqual(storyboard.recaptureCommands, ['ptah api-examples 270']);
     assert.equal(
       findScene(storyboard, 'configuration-api').evidence[0].isStale,
       true,
@@ -317,7 +315,7 @@ describe('finding a walkthrough in the plan', () => {
           'planned, but nothing on the PR or in this checkout’s manifest captured it',
       },
     );
-    assert.equal(storyboard.stale[0].command, 'npx ptah walkthrough 270');
+    assert.equal(storyboard.stale[0].command, 'ptah walkthrough 270');
   });
 });
 
@@ -395,7 +393,7 @@ describe('screenshots of two planned items', () => {
     );
     assert.equal(
       storyboard.stale[0].command,
-      'npx ptah screenshots 270 nodes/sample-node rooms',
+      'ptah screenshots 270 nodes/sample-node rooms',
     );
   });
 });
@@ -496,7 +494,7 @@ describe('two planned screenshot items over the same pages (#301)', () => {
     );
     assert.equal(
       widerStoryboard.stale[0].command,
-      'npx ptah screenshots --item report-loading-state 270',
+      'ptah screenshots --item report-loading-state 270',
     );
     assert.ok(
       !widerStoryboard.leftOut.some((item) => item.id === 'rooms-listed'),
@@ -515,7 +513,7 @@ describe('two planned screenshot items over the same pages (#301)', () => {
     });
     assert.equal(
       staleStoryboard.stale[0].command,
-      'npx ptah screenshots --item report-loading-state 270',
+      'ptah screenshots --item report-loading-state 270',
     );
   });
 });
@@ -585,7 +583,7 @@ describe('screenshots no plan lists', () => {
     assert.equal(scene.onScreen, '/nodes/sample-node, before and after');
     assert.equal(
       storyboard.stale[0].command,
-      'npx ptah screenshots 270 nodes/sample-node',
+      'ptah screenshots 270 nodes/sample-node',
     );
   });
 });
@@ -854,7 +852,7 @@ describe('freshness', () => {
     const storyboard = buildStoryboard({ ...inputs, evidence: [screenshots] });
     assert.equal(
       storyboard.stale[0].command,
-      'npx ptah screenshots 270 nodes/sample-node',
+      'ptah screenshots 270 nodes/sample-node',
     );
   });
 });
@@ -921,11 +919,11 @@ describe('evidence captured before head', () => {
       commit: SCREENSHOTS_COMMIT,
       reason:
         'changed since fed4321: apps/site/src/app/nodes/node-card.component.ts',
-      command: 'npx ptah screenshots 270 nodes/sample-node',
+      command: 'ptah screenshots 270 nodes/sample-node',
     });
     assert.deepEqual(storyboard.recaptureCommands, [
-      'npx ptah screenshots 270 nodes/sample-node',
-      'npx ptah walkthrough 270',
+      'ptah screenshots 270 nodes/sample-node',
+      'ptah walkthrough 270',
     ]);
   });
 
@@ -1210,7 +1208,7 @@ describe('a terminal session', () => {
     );
     assert.equal(
       stale.command,
-      'npx ptah terminal 270 agent-update -- tools/agent-update.sh --dry-run',
+      'ptah terminal 270 agent-update -- tools/agent-update.sh --dry-run',
     );
   });
 
@@ -1226,7 +1224,7 @@ describe('a terminal session', () => {
     ).stale;
     assert.equal(
       stale.command,
-      'npx ptah terminal --plan dist/showcase/plans/283.json 270 agent-update -- tools/agent-update.sh --dry-run',
+      'ptah terminal --plan dist/showcase/plans/283.json 270 agent-update -- tools/agent-update.sh --dry-run',
     );
   });
 

@@ -14,7 +14,7 @@ reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#presenting-a-pr). Follow 
 ## 1. Gather the evidence
 
 ```bash
-npx ptah present <pr>
+ptah present <pr>
 ```
 
 It refuses to run until:
@@ -42,15 +42,15 @@ Then it writes:
   applied, which links each screenshot, still and video straight from the PR's media folder.
 
 For a PR whose body says `Part of #N` rather than `Closes #N`, add `--plan <file>`, the plan saved
-with `npx ptah plan read <issue>`, or the deck has no story to tell from.
+with `ptah plan read <issue>`, or the deck has no story to tell from.
 
 It reads the manifest in this checkout, or the PR's marked comments when there is none. It prints
 as **stale** the evidence a commit since its capture changed a file of, with why, judged by the
 files the adapter's `evidenceDependencies` name for each kind, any planned evidence it left out,
 and a warning for any picture or video the media folder does not answer for.
 
-To look at the deck before review ends, `npx ptah present <pr> --draft` skips the review and gate
-checks, and `npx ptah present publish --draft <pr>` uploads the page, unvoiced, to the PR's
+To look at the deck before review ends, `ptah present <pr> --draft` skips the review and gate
+checks, and `ptah present publish --draft <pr>` uploads the page, unvoiced, to the PR's
 `deck-draft` folder without posting anything. A draft is never the PR's deck: publish refuses it,
 and gathering again once review ends replaces it.
 
@@ -99,7 +99,7 @@ crop beside the phone shot, and `publish` uploads the crop with the page.
 ## 4. Look at the deck
 
 ```bash
-npx ptah present publish --local <pr>
+ptah present publish --local <pr>
 ```
 
 It voices each slide's narration with Amazon Polly into `dist/showcase/<pr>/deck/narration/`, then
@@ -112,7 +112,7 @@ swipe move between slides, and N shows the speaker notes. Fix what reads badly i
 ## 5. Publish the deck
 
 ```bash
-npx ptah present publish <pr>
+ptah present publish <pr>
 ```
 
 It refuses a storyboard built before the PR's head. It voices any slide whose words have no clip
@@ -139,8 +139,8 @@ A reel tells the same story without a presenter, with the same `narration.json` 
 deck's clips as its soundtrack, each part held until its clip ends. Once the narration is final:
 
 ```bash
-npx ptah reel --local <pr>   # render it, then watch dist/showcase/<pr>/reel/player/reel.mp4
-npx ptah reel <pr>           # upload it and post the Reel comment
+ptah reel --local <pr>   # render it, then watch dist/showcase/<pr>/reel/player/reel.mp4
+ptah reel <pr>           # upload it and post the Reel comment
 ```
 
 Details are in [the showcase reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#a-reel-that-plays-by-itself).

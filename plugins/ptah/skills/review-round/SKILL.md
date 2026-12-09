@@ -12,7 +12,7 @@ round 4.
 ## As the reviewer
 
 The reviewer must not be the author of the change. Review against the PR's issue, the shared
-rules and the project's AGENTS.md or CLAUDE.md. Run `npx ptah config show`: if its `safety.doc` is
+rules and the project's AGENTS.md or CLAUDE.md. Run `ptah config show`: if its `safety.doc` is
 set and the change touches anything its `safety.triggers` name, read that doc first.
 
 - **Round 1 reviews the whole PR**, its evidence included.
@@ -32,7 +32,7 @@ round, and evidence the reviewer added to the plan. Read the showcase plan on th
 closes:
 
 ```bash
-npx ptah plan read <issue>
+ptah plan read <issue>
 ```
 
 Every planned item should have its comment on the PR, captured as the `ptah:open-pr` skill's
@@ -50,10 +50,10 @@ are rendered from the JSON:
 
 ```bash
 mkdir -p dist/showcase/plans
-npx ptah plan read <issue> > dist/showcase/plans/<issue>.json
+ptah plan read <issue> > dist/showcase/plans/<issue>.json
 # add the item, keeping every existing id
-npx ptah plan check dist/showcase/plans/<issue>.json
-npx ptah plan post <issue> dist/showcase/plans/<issue>.json
+ptah plan check dist/showcase/plans/<issue>.json
+ptah plan post <issue> dist/showcase/plans/<issue>.json
 ```
 
 `post` updates the issue's plan comment in place.
@@ -99,7 +99,7 @@ Count: 1 blocking, 1 important, 1 nit.
 
 1. Fix every blocking and important finding, or reply saying why it is declined.
 2. Run the gate (see the `ptah:open-pr` skill, step 1) and push.
-3. Capture again only what `npx ptah present stale <pr>` lists, with the commands it prints, and
+3. Capture again only what `ptah present stale <pr>` lists, with the commands it prints, and
    capture any item the reviewer added to the plan.
 4. Post one comment answering the round, with an item per finding, numbered as in the round:
 
@@ -126,7 +126,7 @@ round 4. If one should not be fixed, ask the user, and review stays open until t
 
 - **They want it fixed**: fix it and answer `**Fixed.**`.
 - **They want it left, or moved to an issue of its own**: open the issue if they want one, and
-  answer `**Declined.**`, quoting their decision and naming the issue. `npx ptah present` never
+  answer `**Declined.**`, quoting their decision and naming the issue. `ptah present` never
   runs past a declined finding, so this PR goes to merge without a deck.
 
 When every blocking and important finding is answered fixed, the deck shows that review stopped
@@ -150,6 +150,6 @@ Once the loop has ended, with a round that found nothing, a `Nits addressed`, or
 round 3, build the deck with the `ptah:present` skill. Every PR whose review has ended can be
 presented; one with a round-3 finding declined at the cap goes to merge without a deck. A plan
 with no showcase still gives the story; with no plan, the deck tells it from the PR body. Either
-way it shows the checks and what review hardened. If `npx ptah present` says review has not ended,
+way it shows the checks and what review hardened. If `ptah present` says review has not ended,
 it names the round and why: fix the comment's format or finish the loop, never present around it.
-Then, if a reel is wanted, make it with `npx ptah reel`, as that skill's last step says.
+Then, if a reel is wanted, make it with `ptah reel`, as that skill's last step says.

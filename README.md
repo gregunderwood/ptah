@@ -4,51 +4,63 @@ ptah, after the patron god of craftsmen and builders, is the standard every proj
 shared rather than copied: the rules, the cycle of issue, showcase plan, build, PR, review rounds
 and presentation, and the tools that capture and present each PR's evidence.
 
-It comes in two parts, and a project takes both:
+It comes in two parts, both installed once per machine and pinned to the same release tag, so the
+skills and the tools they call always agree:
 
 - **A Claude Code plugin**, from this repo as its own marketplace. It gives every session the
   shared rules and the development cycle, and the five skills that run it: `ptah:plan-showcase`,
   `ptah:open-pr`, `ptah:review-round`, `ptah:present` and `ptah:handoff`.
-- **A Node package of the tools**, installed as a pinned git dependency, run as `npx ptah <command>`.
+- **A Node package of the tools**, installed globally and run as `ptah <command>` from the `PATH`.
 
 A small adapter in each project, `ptah.config.json`, tells both what that project is: how to start
 its app, which pages and routes it has, which kinds of evidence apply, and where its PR media goes.
 
-## Install it in a project
+**ptah is private and never runs in CI.** No project lists it in its `package.json`, in any
+dependency field, and no workflow installs it, runs it or holds a token for it. The projects that
+adopt ptah can be public, and a runner could not fetch it anyway. Its checks run in each project's
+local gate instead, on a machine that has it installed.
 
-### 1. The plugin
+## Install it on a machine
 
-In Claude Code, in the project:
+Once per machine, for every project on it. Each step names the release tag; use the same one in
+both, and in each project's settings below.
 
-```text
-/plugin marketplace add gregunderwood/ptah
-/plugin install ptah@ptah
-```
-
-Or in one line:
-
-```text
-/plugin install ptah --marketplace gregunderwood/ptah
-```
-
-Or from a shell, for the whole team through the project's `.claude/settings.json`:
+### 1. The tools
 
 ```bash
-claude plugin marketplace add gregunderwood/ptah
-claude plugin install ptah@ptah --scope project
+npm install -g github:gregunderwood/ptah#v0.2.0
+ptah --version
 ```
 
-`--scope project` writes the plugin into `.claude/settings.json`. Commit it, with the marketplace,
-so a teammate who trusts the folder is offered the same plugin:
+Always run the tools as `ptah`, never as `npx ptah`. npm's registry has an unrelated public package
+named `ptah`, so on a machine without these tools `npx ptah` fetches and runs that package, without
+asking when its input is not a terminal, as in a script or an agent's shell. `ptah` on its own can
+only run what this command installed, and a missing install fails with `ptah: command not found`.
 
-```json
-{
-  "extraKnownMarketplaces": {
-    "ptah": { "source": { "source": "github", "repo": "gregunderwood/ptah" } }
-  },
-  "enabledPlugins": { "ptah@ptah": true }
-}
+The tools need:
+
+- Node 22.5 or later, `git`, the `gh` CLI signed in, and util-linux's `script` and `flock`;
+- Chrome, for screenshots, terminal sessions, walkthroughs and the reel;
+- `@playwright/test` in the project, for walkthroughs, which are Playwright tests written with
+  `ptah/walkthrough`. A per-machine install does not yet make that import resolve in a project:
+  [#25](https://github.com/gregunderwood/ptah/issues/25);
+- ffmpeg and ffprobe, for video;
+- the AWS CLI signed in with `aws login`, for uploads and narration.
+
+`ptah` with no command lists every command. Each capture command is described in the plugin's
+[showcase reference](plugins/ptah/reference/showcase.md), and `doctor` below.
+
+### 2. The plugin
+
+From a shell, pinned to the same tag with `#<tag>`:
+
+```bash
+claude plugin marketplace add gregunderwood/ptah#v0.2.0
+claude plugin install ptah@ptah
 ```
+
+Or in Claude Code, with `/plugin marketplace add gregunderwood/ptah#v0.2.0`, then
+`/plugin install ptah@ptah`.
 
 Then `/ptah:plan-showcase`, `/ptah:open-pr`, `/ptah:review-round`, `/ptah:present` and
 `/ptah:handoff` are available, and Claude uses them when the work calls for them.
@@ -60,41 +72,72 @@ compaction. Claude Code adds what a `SessionStart` hook prints to the session's 
 rules travel with every project that enables the plugin rather than living in one machine's
 `~/.claude/CLAUDE.md`. A project's own AGENTS.md or CLAUDE.md adds to them.
 
-### 2. The tools
+**How a session knows the tools match.** The same hook runs `ptah --version` and compares it with
+the plugin's version. When `ptah` is missing, or is another version, it tells the session the
+`npm install -g` command for the plugin's tag, so Claude asks for that instead of reaching for
+npx.
 
-```bash
-npm install --save-dev github:gregunderwood/ptah#v0.2.0
-npx ptah config check
+### Moving to a new release
+
+Move the tag on purpose, in every place at once: run both install steps again with the new tag,
+and change `ref` in each project's `.claude/settings.json`. Until they match, the session start
+check names a plugin that differs from the tools, and `ptah doctor` a project pinned to another
+release.
+
+## Adopt it in a project
+
+### 1. Enable the plugin
+
+Commit the marketplace, pinned to the release tag, and the plugin in the project's
+`.claude/settings.json`, so a teammate who trusts the folder is offered the same plugin:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "ptah": {
+      "source": {
+        "source": "github",
+        "repo": "gregunderwood/ptah",
+        "ref": "v0.2.0"
+      }
+    }
+  },
+  "enabledPlugins": { "ptah@ptah": true }
+}
 ```
 
-The tag pins the version; move it on purpose. The tools need:
+`claude plugin install ptah@ptah --scope project` writes the `enabledPlugins` half.
 
-- Node 22.5 or later, `git`, the `gh` CLI signed in, and util-linux's `script` and `flock`;
-- Chrome, for screenshots, terminal sessions, walkthroughs and the reel;
-- `@playwright/test` in the project, for walkthroughs, which are Playwright tests written with
-  `ptah/walkthrough`;
-- ffmpeg and ffprobe, for video;
-- the AWS CLI signed in with `aws login`, for uploads and narration.
+### 2. Write the adapter
 
-`npx ptah` with no command lists every command. Each capture command is described in the plugin's
-[showcase reference](plugins/ptah/reference/showcase.md), and `doctor` in step 4.
+Write `ptah.config.json`, as [Write the adapter](#write-the-adapter) describes, and check it:
+
+```bash
+ptah config check
+```
 
 ### 3. The media bucket
 
 PR media goes to an S3 bucket the adapter names. Once per AWS account:
 
 ```bash
-npx ptah media-deploy
+ptah media-deploy
 ```
 
 It creates or updates the CloudFormation stack named in `media.stackName`. Several repos can share
 one bucket: each uploads under its own prefix, `pr/<repository>` by default, so their PR numbers
 never collide.
 
-### 4. The doctor, in the gate
+### 4. The doctor, in the local gate
 
-Add `npx ptah doctor` to the project's gate, in CI and in `gate.commands`. It exits non-zero,
-naming each path and what to do, when the project:
+Add `ptah doctor` to the project's local gate, in `gate.commands` in its ptah.config, and never to
+a workflow:
+
+```json
+{ "gate": { "commands": ["npm test", "ptah doctor"] } }
+```
+
+It exits non-zero, naming each path and what to do, when the project:
 
 - **holds a skill the plugin ships**: a folder under `.claude/skills/` with the name of any skill
   in [plugins/ptah/skills](plugins/ptah/skills);
@@ -103,7 +146,13 @@ naming each path and what to do, when the project:
   fixtures are not shipped, so they do not count. A project's own tools at other paths are its
   business;
 - **does not enable the plugin** in its checked-in `.claude/settings.json`: the `ptah` marketplace
-  under `extraKnownMarketplaces` and `"ptah@ptah": true` under `enabledPlugins`, as in step 1.
+  under `extraKnownMarketplaces` and `"ptah@ptah": true` under `enabledPlugins`, as in step 1;
+- **pins the marketplace to no release, or to another one** than the tools on the machine: its
+  `ref` must be the tag of the installed tools, `v` and `ptah --version`;
+- **lists ptah in its `package.json`**, in any dependency field, by name or by a specifier that
+  names ptah;
+- **names ptah in CI**: on any line of a file under `.github/workflows/` or `.github/actions/`
+  other than a comment.
 
 Both lists are read from the installed package each run, so a skill or tool ptah adds is covered
 without a change in the project. A clean project gets one line saying so. A copy kept on purpose,
@@ -123,11 +172,10 @@ turn re-reads, so the moment to hand off and start fresh is plain:
 - **yellow** from 100k;
 - **red** from 150k, with "hand off and start fresh".
 
-Install it once per machine, from a project that has the tools or from anywhere:
+Install it once per machine, after the tools:
 
 ```bash
-npx ptah statusline install
-npx github:gregunderwood/ptah statusline install
+ptah statusline install
 ```
 
 It copies the script to `~/.claude/ptah/statusline.sh` and sets `statusLine` in
@@ -142,9 +190,9 @@ was; a settings file that is not valid JSON is left alone. The script needs `jq`
 ## Write the adapter
 
 `ptah.config.json` at the project's root, or `ptah.config.mjs` default-exporting the same object.
-`npx ptah config check` says whether it is valid, naming every problem, including a misspelt key
+`ptah config check` says whether it is valid, naming every problem, including a misspelt key
 in any section, and
-`npx ptah config show` prints it with the defaults filled in. The smallest one:
+`ptah config show` prints it with the defaults filled in. The smallest one:
 
 ```json
 {
@@ -176,7 +224,7 @@ in any section, and
 | `redGreen`             | no                                   | `projectMarker`, the file marking a spec's project, `package.json` by default; `projectFolders` and `sharedPaths`, what a spec's staleness counts.                                                                                                                                                                                                              |
 | `scenarios`            | for `scenario-comparison`            | `folder` and `suffix` of the scenario files; `capture`, the project's own comparison command; `safetySet`, the scenarios a change to `safetySetTriggers` must play.                                                                                                                                                                                             |
 | `terminal`             | no                                   | `refusedHosts`, real hosts a recorded command may never name.                                                                                                                                                                                                                                                                                                   |
-| `doctor`               | no                                   | `allowedCopies`, the paths of copies of ptah skills or tools the project keeps on purpose, such as `tools/lib/console.sh`; `npx ptah doctor` passes them and names them.                                                                                                                                                                                        |
+| `doctor`               | no                                   | `allowedCopies`, the paths of copies of ptah skills or tools the project keeps on purpose, such as `tools/lib/console.sh`; `ptah doctor` passes them and names them.                                                                                                                                                                                            |
 | `evidenceDependencies` | no                                   | Per kind, the files and folders (ending in `/`) whose change makes its evidence stale. A kind left out counts the whole checkout.                                                                                                                                                                                                                               |
 | `media`                | yes                                  | `stackName`, `region`, `profile`; `prefix`, `pr/{repository}` by default; `retentionDays`, 180 by default.                                                                                                                                                                                                                                                      |
 | `narration`            | no                                   | The Polly voice: `voiceId` (`Ruth`), `engine` (`neural`), `region` (the media region).                                                                                                                                                                                                                                                                          |

@@ -4,7 +4,7 @@ import { basename } from 'node:path';
 const PROJECT_ROOT_VARIABLE = 'PTAH_PROJECT_ROOT';
 const GITHUB_REMOTE = /github\.com[:/][^/]+\/([^/]+?)(?:\.git)?\/?$/;
 
-// The tools live in node_modules, so the project is the checkout they are run from, not the folder they sit in.
+// The tools are installed once per machine, so the project is the checkout they are run from, not the folder they sit in.
 export function findProjectRoot(startDir = process.cwd()) {
   const namedRoot = process.env[PROJECT_ROOT_VARIABLE];
   if (namedRoot) return namedRoot;

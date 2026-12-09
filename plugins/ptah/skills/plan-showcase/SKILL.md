@@ -14,7 +14,7 @@ Follow these steps in order.
 ## 1. Read the project's adapter
 
 ```bash
-npx ptah config show
+ptah config show
 ```
 
 It prints the project's `ptah.config` with its defaults filled in. Keep it to hand: `evidenceKinds`
@@ -34,7 +34,7 @@ the "Done when" closely: each item in it should be proved by something in the pl
 issues it builds on too, and any earlier plan:
 
 ```bash
-npx ptah plan read <n>
+ptah plan read <n>
 ```
 
 ## 3. Look at the code the issue will touch
@@ -66,7 +66,7 @@ One item per thing to prove, each with:
 
 - `id`: kebab-case and unique in the plan, such as `send-walkthrough`. The capture tools match
   items by it.
-- `kind`: one of the adapter's `evidenceKinds`. `npx ptah plan check` refuses any other.
+- `kind`: one of the adapter's `evidenceKinds`. `ptah plan check` refuses any other.
 - `proves`: one sentence a product owner can check against what they see.
 - `setup`: the state it needs, or empty. A state the app cannot reach on its own, such as a
   refusal or a failing dependency, starts with `Stub:` and is shot from stubbed responses. For a
@@ -106,9 +106,9 @@ Write the plan as JSON to `dist/showcase/plans/<n>.json`, in the format in [the
 reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#the-plan). Then:
 
 ```bash
-npx ptah plan check dist/showcase/plans/<n>.json    # refuses an invalid plan or one that does not fit the adapter, warns about unknown routes and scenarios
-npx ptah plan render dist/showcase/plans/<n>.json   # the comment, to read before posting
-npx ptah plan post <n> dist/showcase/plans/<n>.json
+ptah plan check dist/showcase/plans/<n>.json    # refuses an invalid plan or one that does not fit the adapter, warns about unknown routes and scenarios
+ptah plan render dist/showcase/plans/<n>.json   # the comment, to read before posting
+ptah plan post <n> dist/showcase/plans/<n>.json
 ```
 
 Fix every problem `check` names. For each warning, confirm the issue adds that page, route or
