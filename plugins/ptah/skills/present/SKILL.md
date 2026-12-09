@@ -20,10 +20,11 @@ npx ptah present <pr>
 It refuses to run until:
 
 - the review loop has ended: the latest `Review round N` has no findings, or has no blocking or
-  important finding and a later `Nits addressed` or round answer follows it. It has also ended when
-  the latest round is round 3 or later, is answered, and marks every blocking and important finding
-  fixed; the verified slide then says "Review stopped at the round-3 cap". A declined or unanswered
-  blocking or important finding never ends review;
+  important finding and a later `Nits addressed` or round answer follows it. It has also ended, at
+  the `ptah:review-round` skill's round-3 cap, when the latest round is round 3 or later, is
+  answered, and marks every blocking and important finding fixed; the verified slide then says
+  "Review stopped at the round-3 cap". A declined or unanswered blocking or important finding never
+  ends review;
 - every review round is readable. If it says a round holds a rating it could not read, fix the
   round's format or tell the user; never present around it;
 - the check the adapter names in `gate.checkName` has passed on GitHub at the PR's head. If it has

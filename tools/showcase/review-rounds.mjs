@@ -336,7 +336,7 @@ function isReviewLoopComment(comment) {
   return isReviewRound(comment.body) || isRoundAnswer(comment.body);
 }
 
-// Review stops at round 3 once its blocking and important findings are fixed, as the present skill documents.
+// Review stops at round 3 once its blocking and important findings are fixed, as the review-round skill documents.
 function isCappedRoundAllFixed(round, openFindings, laterAnswers) {
   if (round < ROUND_CAP || laterAnswers.length === 0) return false;
   const answers = laterAnswers.flatMap((comment) => parseAnswers(comment.body));

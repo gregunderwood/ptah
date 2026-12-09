@@ -72,4 +72,5 @@ says how each step applies there: run `npx ptah config show` to read it.
    of evidence captured, or named under `## Not captured` with the reason.
 5. **Review in rounds** with the `ptah:review-round` skill, by someone other than the author, until
    a round finds only nits; the author then posts `Nits addressed` and no further round follows.
+   Round 3 is the last round, and rounds 2 and 3 review only what changed since the round before.
 6. **Present** with the `ptah:present` skill: a deck built from the plan and the evidence.
