@@ -5,6 +5,7 @@ import {
   cpSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -18,6 +19,8 @@ const PACKAGE_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const PTAH = join(PACKAGE_ROOT, 'bin/ptah');
 const FIXTURES = join(PACKAGE_ROOT, 'tools/doctor/fixtures');
 const PROJECT_SETTINGS_FILE = '.claude/settings.json';
+
+const INSTALLED_TAG = `v${JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')).version}`;
 
 let scratchFolder;
 
@@ -40,6 +43,13 @@ function writeFiles(root, filesByPath) {
   }
 }
 
+function settingsPinnedTo(source) {
+  return {
+    extraKnownMarketplaces: { ptah: { source } },
+    enabledPlugins: { 'ptah@ptah': true },
+  };
+}
+
 function makeScratchFolder() {
   scratchFolder = mkdtempSync(join(tmpdir(), 'ptah-doctor-'));
   return scratchFolder;
@@ -51,7 +61,7 @@ describe('ptah doctor', () => {
     assert.equal(outcome.status, 0);
     assert.equal(
       outcome.stdout,
-      'ptah doctor: clean enables the ptah plugin and holds no copy of a ptah skill or tool.\n',
+      'ptah doctor: clean enables the ptah plugin, keeps ptah out of its package.json and CI, and holds no copy of a ptah skill or tool.\n',
     );
   });
 
@@ -63,13 +73,10 @@ describe('ptah doctor', () => {
   it('fails a project holding a skill named like one the plugin ships, naming it and what to do', () => {
     const outcome = runDoctorIn(join(FIXTURES, 'copied-skill'));
     assert.equal(outcome.status, 1);
+    assert.match(outcome.stderr, /copied-skill has 1 problem:/);
     assert.match(
       outcome.stderr,
-      /copied-skill has 1 problem\. Process changes go to a ptah issue, never to a project's copy\./,
-    );
-    assert.match(
-      outcome.stderr,
-      /\.claude\/skills\/review-round: a copy of the ptah:review-round skill\. Delete it/,
+      /\.claude\/skills\/review-round: a copy of the ptah:review-round skill\. Delete it, .* propose any change to it in a ptah issue\./,
     );
   });
 
@@ -113,6 +120,45 @@ describe('ptah doctor', () => {
     assert.match(outcome.stderr, /\.claude\/settings\.json: missing/);
   });
 
+  it('fails a marketplace pinned to no release, naming the tag of the tools it runs from', () => {
+    const projectRoot = makeScratchFolder();
+    writeFiles(projectRoot, {
+      '.claude/settings.json': JSON.stringify(
+        settingsPinnedTo({ source: 'github', repo: 'gregunderwood/ptah' }),
+      ),
+    });
+    const { problems } = examineProject({ projectRoot });
+    assert.deepEqual(
+      problems.map((problem) => problem.path),
+      [PROJECT_SETTINGS_FILE],
+    );
+    assert.match(
+      problems[0].remedy,
+      new RegExp(
+        `^does not pin the ptah marketplace to a release.* Add "ref": "${INSTALLED_TAG}" to its source`,
+      ),
+    );
+  });
+
+  it('fails a marketplace pinned to another release, naming both and the install command', () => {
+    const projectRoot = makeScratchFolder();
+    writeFiles(projectRoot, {
+      '.claude/settings.json': JSON.stringify(
+        settingsPinnedTo({
+          source: 'github',
+          repo: 'gregunderwood/ptah',
+          ref: 'v0.1.9',
+        }),
+      ),
+    });
+    const { problems } = examineProject({ projectRoot });
+    assert.equal(problems.length, 1);
+    assert.equal(
+      problems[0].remedy,
+      `pins the ptah marketplace to v0.1.9, but the ptah tools on this machine are ${INSTALLED_TAG}, so the skills and the tools may disagree. Install the tools at the pin, with npm install -g github:gregunderwood/ptah#v0.1.9, or move the pin to ${INSTALLED_TAG}.`,
+    );
+  });
+
   it('names settings that are JSON but not an object', () => {
     const projectRoot = makeScratchFolder();
     writeFiles(projectRoot, { '.claude/settings.json': 'null' });
@@ -129,6 +175,79 @@ describe('ptah doctor', () => {
     const { problems } = examineProject({ projectRoot });
     assert.equal(problems.length, 1);
     assert.match(problems[0].remedy, /^cannot be read as JSON/);
+  });
+});
+
+describe('what doctor counts as ptah in CI', () => {
+  const KEEP_PER_MACHINE =
+    /ptah is installed once per machine and runs only in the project's local gate, never in CI/;
+
+  it('fails a project that lists ptah in package.json and runs it in a workflow, naming the line', () => {
+    const outcome = runDoctorIn(join(FIXTURES, 'runs-in-ci'));
+    assert.equal(outcome.status, 1);
+    assert.match(
+      outcome.stderr,
+      /  package\.json: lists ptah in devDependencies\. Remove it: /,
+    );
+    assert.match(
+      outcome.stderr,
+      /  \.github\/workflows\/gate\.yml: names ptah on line 14\. Take it out: /,
+    );
+    assert.match(outcome.stderr, KEEP_PER_MACHINE);
+  });
+
+  it('finds ptah under another name, by the git specifier it is installed from', () => {
+    const projectRoot = makeScratchFolder();
+    cpSync(join(FIXTURES, 'clean'), projectRoot, { recursive: true });
+    writeFiles(projectRoot, {
+      'package.json': JSON.stringify({
+        optionalDependencies: { 'cycle-tools': 'github:gregunderwood/ptah' },
+      }),
+    });
+    assert.deepEqual(
+      examineProject({ projectRoot }).problems.map(({ path, remedy }) => [
+        path,
+        remedy.split('.')[0],
+      ]),
+      [['package.json', 'lists ptah in optionalDependencies']],
+    );
+  });
+
+  it("reads a composite action's steps as well as the workflows, and passes over comments", () => {
+    const projectRoot = makeScratchFolder();
+    cpSync(join(FIXTURES, 'clean'), projectRoot, { recursive: true });
+    writeFiles(projectRoot, {
+      '.github/workflows/release.yml': '# Never install ptah here.\non: push\n',
+      '.github/actions/install/action.yaml':
+        'runs:\n  using: composite\n  steps:\n    - run: npm install -g github:gregunderwood/ptah\n',
+    });
+    assert.deepEqual(
+      examineProject({ projectRoot }).problems.map(({ path, remedy }) => [
+        path,
+        remedy.split('.')[0],
+      ]),
+      [['.github/actions/install/action.yaml', 'names ptah on line 4']],
+    );
+  });
+
+  it('names every line of a workflow that names ptah', () => {
+    const projectRoot = makeScratchFolder();
+    cpSync(join(FIXTURES, 'clean'), projectRoot, { recursive: true });
+    writeFiles(projectRoot, {
+      '.github/workflows/gate.yml':
+        'steps:\n  - run: npm install -g github:gregunderwood/ptah\n  - run: ptah doctor\n',
+    });
+    assert.match(
+      examineProject({ projectRoot }).problems[0].remedy,
+      /^names ptah on lines 2, 3\./,
+    );
+  });
+
+  it('leaves a package.json that is not JSON to npm', () => {
+    const projectRoot = makeScratchFolder();
+    cpSync(join(FIXTURES, 'clean'), projectRoot, { recursive: true });
+    writeFiles(projectRoot, { 'package.json': '{ "devDependencies": ' });
+    assert.deepEqual(examineProject({ projectRoot }).problems, []);
   });
 });
 
@@ -228,7 +347,7 @@ describe('what doctor counts as a copy', () => {
     });
     assert.equal(
       describeExamination('copied-tool', examination),
-      'ptah doctor: copied-tool enables the ptah plugin and holds no copy of a ptah skill or tool beyond the 1 its ptah.config allows: tools/showcase/deck.mjs.',
+      'ptah doctor: copied-tool enables the ptah plugin, keeps ptah out of its package.json and CI, and holds no copy of a ptah skill or tool beyond the 1 its ptah.config allows: tools/showcase/deck.mjs.',
     );
   });
 

@@ -13,6 +13,19 @@ const MARKETPLACE_FILE = '.claude-plugin/marketplace.json';
 const TOOLS_FOLDER = 'tools';
 const PROJECT_SKILLS_FOLDER = '.claude/skills';
 const PROJECT_SETTINGS_FILE = '.claude/settings.json';
+const PROJECT_PACKAGE_FILE = 'package.json';
+const DEPENDENCY_FIELDS = [
+  'dependencies',
+  'devDependencies',
+  'optionalDependencies',
+  'peerDependencies',
+];
+const CONTINUOUS_INTEGRATION_FOLDERS = ['.github/workflows', '.github/actions'];
+const WORKFLOW_FILE = /\.ya?ml$/;
+const YAML_COMMENT = /^\s*#/;
+const NAMES_PTAH = /\bptah\b/i;
+const KEEP_PTAH_PER_MACHINE =
+  "ptah is installed once per machine and runs only in the project's local gate, never in CI, as ptah's README shows";
 const EXCLUDED_MARK = '!';
 const SEND_CHANGES_TO_PTAH = 'propose any change to it in a ptah issue';
 
@@ -32,6 +45,8 @@ export function examineProject({
       ...copies.filter((copy) => !allowedPaths.has(copy.path)),
       ...findStaleAllowedCopies(allowedPaths, copiedPaths),
       ...findPluginSettingsProblems(projectRoot, packageRoot),
+      ...findPtahDependencies(projectRoot, packageRoot),
+      ...findWorkflowsNamingPtah(projectRoot),
     ],
     allowedCopies: [...copiedPaths].filter((path) => allowedPaths.has(path)),
   };
@@ -92,11 +107,17 @@ function findPluginSettingsProblems(projectRoot, packageRoot) {
     ];
   }
   const problems = [];
-  if (!settings.values.extraKnownMarketplaces?.[marketplaceName]?.source) {
+  const marketplaceSource =
+    settings.values.extraKnownMarketplaces?.[marketplaceName]?.source;
+  if (!marketplaceSource) {
     problems.push({
       path: PROJECT_SETTINGS_FILE,
       remedy: `does not declare the ${marketplaceName} marketplace. Add it under extraKnownMarketplaces, as ptah's README shows.`,
     });
+  } else {
+    problems.push(
+      ...findPinProblems(marketplaceSource, marketplaceName, packageRoot),
+    );
   }
   if (settings.values.enabledPlugins?.[pluginKey] !== true) {
     problems.push({
@@ -105,6 +126,94 @@ function findPluginSettingsProblems(projectRoot, packageRoot) {
     });
   }
   return problems;
+}
+
+function findPinProblems(marketplaceSource, marketplaceName, packageRoot) {
+  const installedTag = `v${readJson(join(packageRoot, 'package.json')).version}`;
+  if (!marketplaceSource.ref) {
+    return [
+      {
+        path: PROJECT_SETTINGS_FILE,
+        remedy: `does not pin the ${marketplaceName} marketplace to a release, so the skills follow ptah's main branch while the tools stay at a tag. Add "ref": "${installedTag}" to its source, the release of the ptah tools on this machine, as ptah's README shows.`,
+      },
+    ];
+  }
+  if (marketplaceSource.ref === installedTag) return [];
+  return [
+    {
+      path: PROJECT_SETTINGS_FILE,
+      remedy: `pins the ${marketplaceName} marketplace to ${marketplaceSource.ref}, but the ptah tools on this machine are ${installedTag}, so the skills and the tools may disagree. Install the tools at the pin${describeInstallCommand(marketplaceSource)}, or move the pin to ${installedTag}.`,
+    },
+  ];
+}
+
+function describeInstallCommand({ repo, ref }) {
+  return repo ? `, with npm install -g github:${repo}#${ref}` : '';
+}
+
+function findPtahDependencies(projectRoot, packageRoot) {
+  const packageName = readJson(join(packageRoot, 'package.json')).name;
+  const projectPackage = readProjectPackage(projectRoot);
+  return DEPENDENCY_FIELDS.filter((field) =>
+    Object.entries(projectPackage[field] ?? {}).some(
+      ([name, specifier]) =>
+        name === packageName || NAMES_PTAH.test(String(specifier)),
+    ),
+  ).map((field) => ({
+    path: PROJECT_PACKAGE_FILE,
+    remedy: `lists ptah in ${field}. Remove it: ${KEEP_PTAH_PER_MACHINE}.`,
+  }));
+}
+
+// A package.json npm cannot read is npm's to report, not doctor's.
+function readProjectPackage(projectRoot) {
+  try {
+    return readJson(join(projectRoot, PROJECT_PACKAGE_FILE));
+  } catch {
+    return {};
+  }
+}
+
+function findWorkflowsNamingPtah(projectRoot) {
+  return listWorkflowFiles(projectRoot)
+    .map((path) => ({
+      path,
+      lineNumbers: findLinesNamingPtah(join(projectRoot, path)),
+    }))
+    .filter(({ lineNumbers }) => lineNumbers.length > 0)
+    .map(({ path, lineNumbers }) => ({
+      path,
+      remedy: `names ptah on ${describeLines(lineNumbers)}. Take it out: ${KEEP_PTAH_PER_MACHINE}.`,
+    }));
+}
+
+function listWorkflowFiles(projectRoot) {
+  return CONTINUOUS_INTEGRATION_FOLDERS.filter((folder) =>
+    existsSync(join(projectRoot, folder)),
+  )
+    .flatMap((folder) =>
+      readdirSync(join(projectRoot, folder), {
+        recursive: true,
+        withFileTypes: true,
+      })
+        .filter((entry) => entry.isFile() && WORKFLOW_FILE.test(entry.name))
+        .map((entry) =>
+          relative(projectRoot, join(entry.parentPath, entry.name)),
+        ),
+    )
+    .sort();
+}
+
+function describeLines(lineNumbers) {
+  return `line${lineNumbers.length === 1 ? '' : 's'} ${lineNumbers.join(', ')}`;
+}
+
+function findLinesNamingPtah(workflowPath) {
+  return readFileSync(workflowPath, 'utf8')
+    .split('\n')
+    .map((line, index) => ({ line, lineNumber: index + 1 }))
+    .filter(({ line }) => !YAML_COMMENT.test(line) && NAMES_PTAH.test(line))
+    .map(({ lineNumber }) => lineNumber);
 }
 
 function listSkillNames(packageRoot) {
@@ -194,10 +303,10 @@ function readJson(path) {
 
 export function describeExamination(projectName, { problems, allowedCopies }) {
   if (problems.length === 0) {
-    return `ptah doctor: ${projectName} enables the ptah plugin and holds no copy of a ptah skill or tool${describeAllowedCopies(allowedCopies)}.`;
+    return `ptah doctor: ${projectName} enables the ptah plugin, keeps ptah out of its package.json and CI, and holds no copy of a ptah skill or tool${describeAllowedCopies(allowedCopies)}.`;
   }
   return [
-    `ptah doctor: ${projectName} has ${problems.length} problem${problems.length === 1 ? '' : 's'}. Process changes go to a ptah issue, never to a project's copy.`,
+    `ptah doctor: ${projectName} has ${problems.length} problem${problems.length === 1 ? '' : 's'}:`,
     ...problems.map(({ path, remedy }) => `  ${path}: ${remedy}`),
   ].join('\n');
 }
