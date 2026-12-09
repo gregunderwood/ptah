@@ -121,6 +121,12 @@ const DEMO_COMMAND_KEYS = ['folder', 'suffix', 'record', 'recordingsFolder'];
 const IPV4_ADDRESS = /^\d{1,3}(\.\d{1,3}){3}$/;
 const IPV6_MARK = ':';
 export const LOCAL_DOMAIN_SUFFIX = '.local';
+const LOOPBACK_NAMES = [
+  'localhost',
+  'localhost.localdomain',
+  'ip6-localhost',
+  'ip6-loopback',
+];
 
 export async function loadProjectConfig(projectRoot = findProjectRoot()) {
   const configFile = findConfigFile(projectRoot);
@@ -537,10 +543,6 @@ export function describeUnknownApp(config, appName) {
 }
 
 // Demo files sit beside the demo scripts unless the adapter names a folder of their own.
-export function listDevBoxes(config) {
-  return config.demos?.devBoxes ?? [];
-}
-
 export function resolveDemoFilesFolder(config) {
   return (
     config.demos?.filesFolder ??
@@ -646,6 +648,15 @@ function findUnexpectedKeys(object, allowedKeys, label) {
 }
 
 // A browser reads 1234 or 127.1 as an address by number, so the adapter's list is read the same way.
+// A loopback name is this machine, which a PR recording against the local stack reaches by design, so it is never a dev box a terminal recording must keep local.
+export function listRemoteDevBoxes(config) {
+  return (config.demos?.devBoxes ?? []).filter((box) => !isLoopbackName(box));
+}
+
+export function isLoopbackName(hostname) {
+  return LOOPBACK_NAMES.includes(hostname.toLowerCase());
+}
+
 function normalizeHostname(box) {
   try {
     return new URL(`http://${box}`).hostname;

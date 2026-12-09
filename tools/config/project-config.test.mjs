@@ -11,7 +11,7 @@ import {
   findApp,
   findConfigFile,
   listAppNames,
-  listDevBoxes,
+  listRemoteDevBoxes,
   loadProjectConfig,
   resolveMediaPrefix,
   validateProjectConfig,
@@ -261,10 +261,18 @@ describe('validating a project config', () => {
   });
 
   it('lists no dev box when the adapter has no demos section', () => {
-    assert.deepEqual(listDevBoxes({ demos: null }), []);
-    assert.deepEqual(listDevBoxes({ demos: { devBoxes: ['bench-box'] } }), [
-      'bench-box',
-    ]);
+    assert.deepEqual(listRemoteDevBoxes({ demos: null }), []);
+  });
+
+  it('leaves loopback names out of the dev boxes a terminal recording keeps local', () => {
+    assert.deepEqual(
+      listRemoteDevBoxes({
+        demos: {
+          devBoxes: ['localhost', 'LocalHost', 'ip6-localhost', 'bench-box'],
+        },
+      }),
+      ['bench-box'],
+    );
   });
 
   it('refuses a dev box given by number, under .local, or one the adapter also calls production', () => {

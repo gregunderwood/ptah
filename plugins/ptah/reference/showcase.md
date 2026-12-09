@@ -372,10 +372,17 @@ ptah terminal --local <id> -- <command>...                 # into dist/showcase/
 - **A command that names a host in the adapter's `terminal.refusedHosts` is refused**, in any case
   and inside an address, even under `--local`.
 - **A dev box, one the adapter lists in `demos.devBoxes`, is reached only under `--local`**, which
-  uploads and posts nothing. A PR recording that names one is refused. ptah terminal sets
-  `PTAH_TERMINAL_RECORDING` to `local` or `pull-request` for the command, so a typed session
-  wrapped in another command still knows where its recording goes; a command that sets it itself
-  is refused.
+  uploads and posts nothing. A PR recording that names one is refused. A loopback name such as
+  `localhost` is this machine, never a dev box for this rule, so a PR recording against the local
+  stack still works where the adapter lists `localhost` for demos.
+- **ptah terminal tells the command how it is recorded.** It sets `PTAH_TERMINAL_RECORDING` to
+  `local` or `pull-request`, and `PTAH_TERMINAL_MASKED_VARIABLES` to the names of the variables it
+  will mask, each with a digest of its value, never the value. A command whose words set either is
+  refused.
+- **Only the command's own words are checked.** A wrapper, such as a script that runs other
+  commands, is trusted: what it does inside, such as reaching a host, exporting another
+  `PTAH_TERMINAL_RECORDING` or setting a credential, is not seen, so record a wrapper only when you
+  know what it does.
 - **A command that fails is still posted**, with its exit code, since a refusal can be the point.
 - **The comment**, marked `<!-- showcase-terminal:<id> -->`, one per item, gives the plan's proof,
   the command, how long it ran and how it exited, what was masked, the GIF, the player, the mp4,
@@ -411,15 +418,20 @@ A step script, `<name>.steps`, has one step a line; `#` starts a comment:
   last lines, and so does a step after the session has ended. Once every step is done, the runner
   exits with the session's own exit code.
 - **Where it opens is checked twice**, by `ptah terminal` before anything records and by the
-  runner itself, since a session wrapped in another command reaches the runner unseen. A session
+  runner itself, which also checks a session started from inside a wrapper. The runner trusts the
+  recording mode it is given, so it holds a wrapper to the rules only as far as the wrapper leaves
+  that mode alone. A session
   on a host in `terminal.refusedHosts` is refused everywhere, one on a host `demos.devBoxes` does
   not list is refused, and one on a dev box records only under `--local`. Typing the name of any
   other listed host is refused, so a session stays on its own host. The steps file may be named
   after the box it opens on.
 - **A credential is typed with `type-secret`** from a variable whose name looks like one, such as
-  `DEMO_PASSWORD`, so the recording masks it wherever it is echoed. A `type` that sets one, such
-  as `export DEMO_PASSWORD=…`, is refused, and so is a `type-secret` whose variable is unset, does
-  not look like a credential, or whose value names a listed host.
+  `DEMO_PASSWORD`, so the recording masks it wherever it is echoed. Give it to `ptah terminal`
+  through its environment or as `env NAME=value` before the command. The runner types it only when
+  `PTAH_TERMINAL_MASKED_VARIABLES` lists that variable with that value, so one a wrapper sets or
+  changes, such as a password a script fetches, is refused before anything is typed. A `type` that
+  sets one, such as `export DEMO_PASSWORD=…`, is refused, and so is a `type-secret` whose variable
+  is unset, does not look like a credential, or whose value names a listed host.
 - **A full-screen program is drawn as it was seen.** The terminal screen keeps the alternate screen
   (CSI `?47`, `?1047` and `?1049` `h` and `l`), so a menu draws over the shell and the shell comes
   back as it was when the menu leaves; the transcript keeps the lines above a full-screen program

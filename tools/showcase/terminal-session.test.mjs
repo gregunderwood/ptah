@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { REDACTED } from './api-examples.mjs';
 import { findHostsNamed } from './recording-rules.mjs';
 import {
@@ -706,6 +708,21 @@ describe('the host rule for a typed session', () => {
     );
   });
 
+  it('records a typed secret given as env NAME=value before the command', () => {
+    assert.deepEqual(
+      describeRefusals(
+        {},
+        ['env', 'DEMO_PASSWORD=made-up-password', ...TYPED_COMMAND],
+        {
+          ...HOST_RULES,
+          isLocal: true,
+          readStepsFile: () => 'type-secret DEMO_PASSWORD\n',
+        },
+      ),
+      [],
+    );
+  });
+
   it('records a typed secret that will be masked', () => {
     assert.deepEqual(
       describeTypedRefusals('type-secret DEMO_PASSWORD\n', {
@@ -744,11 +761,48 @@ describe('the host rule for a typed session', () => {
       ).join(' '),
       /sets PTAH_TERMINAL_RECORDING, which only ptah terminal sets/,
     );
+    assert.match(
+      describeRefusals({}, [
+        'env',
+        'PTAH_TERMINAL_MASKED_VARIABLES=DEMO_PASSWORD:0',
+        'true',
+      ]).join(' '),
+      /sets PTAH_TERMINAL_MASKED_VARIABLES, which only ptah terminal sets/,
+    );
   });
 
   it('refuses a typed session that names no steps file', () => {
     assert.deepEqual(describeRefusals({}, ['ptah', 'typed-session']), [
       'the typed session names no steps file.',
     ]);
+  });
+});
+
+describe("checking a command against the fixture's adapter", () => {
+  const SESSION_SCRIPT = fileURLToPath(
+    new URL('./terminal-session.mjs', import.meta.url),
+  );
+  const FIXTURE_ROOT = fileURLToPath(new URL('../../fixture', import.meta.url));
+
+  function checkInFixture(commandWords) {
+    return spawnSync('node', [SESSION_SCRIPT, 'check', '--', ...commandWords], {
+      encoding: 'utf8',
+      env: { ...process.env, PTAH_PROJECT_ROOT: FIXTURE_ROOT },
+    });
+  }
+
+  it('records a PR session against the local stack, though localhost is a dev box for demos', () => {
+    const check = checkInFixture([
+      'curl',
+      '-s',
+      'http://localhost:3000/health',
+    ]);
+    assert.equal(check.status, 0, check.stderr);
+  });
+
+  it("refuses a PR session that names the fixture's remote dev box", () => {
+    const check = checkInFixture(['ssh', 'bench-box', 'uptime']);
+    assert.equal(check.status, 1);
+    assert.match(check.stderr, /names the dev box bench-box/);
   });
 });

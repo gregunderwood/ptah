@@ -16,12 +16,18 @@ import { capitalize } from './markdown-text.mjs';
 import { TerminalScreen } from './terminal-screen.mjs';
 import {
   ASSIGNMENT_INSIDE_WORD,
-  RECORDING_MODE_VARIABLE,
+  MASKED_VARIABLES_VARIABLE,
+  RECORDER_VARIABLES,
   describeHostRefusals,
+  describeMaskedVariableDigests,
   describeTypedScriptRefusals,
+  readMaskedVariables,
 } from './recording-rules.mjs';
 import { parseTypedSteps } from './typed-steps.mjs';
-import { listDevBoxes, loadProjectConfig } from '../config/project-config.mjs';
+import {
+  listRemoteDevBoxes,
+  loadProjectConfig,
+} from '../config/project-config.mjs';
 
 export const TERMINAL_KIND = 'terminal';
 export const TERMINAL_MARKER_PREFIX = '<!-- showcase-terminal:';
@@ -80,6 +86,7 @@ const CREDENTIAL_PATTERNS = [
 
 const USAGE = `Usage, from ptah terminal:
   terminal-session.mjs check [--local] -- <command>...
+  terminal-session.mjs masked-variables -- <command>...
   terminal-session.mjs plan-item (--pull-request <pr> | --plan <file>) --id <id> --out <item.json>
   terminal-session.mjs convert --timing <file> --io <file> --id <id> --out-dir <dir> -- <command>...
   terminal-session.mjs report --item <item.json> --out-dir <dir> --pull-request <pr> --commit <sha> --media-url <url>`;
@@ -180,7 +187,7 @@ export function describeRefusals(
   const typedSessionRefusals = typedSession
     ? describeTypedSessionRefusals(typedSession, {
         ...hostRules,
-        environment,
+        ...describeSessionEnvironment(environment, commandWords),
         readStepsFile,
       })
     : [];
@@ -191,7 +198,7 @@ export function describeRefusals(
     ),
     ...describeCredentialsTypedInCommand(commandWords),
     ...describeUnmaskableVariables(environment, commandWords),
-    ...describeRecordingModeSet(commandWords),
+    ...describeRecorderVariablesSet(commandWords),
     ...typedSessionRefusals,
   ];
 }
@@ -214,13 +221,32 @@ function describeUnmaskableVariables(environment, commandWords) {
   ];
 }
 
-function describeRecordingModeSet(commandWords) {
-  if (!commandWords.some((word) => word.includes(RECORDING_MODE_VARIABLE))) {
-    return [];
-  }
+function describeRecorderVariablesSet(commandWords) {
+  const variablesSet = RECORDER_VARIABLES.filter((variable) =>
+    commandWords.some((word) => word.includes(variable)),
+  );
+  if (variablesSet.length === 0) return [];
   return [
-    `the command sets ${RECORDING_MODE_VARIABLE}, which only ptah terminal sets.`,
+    `the command sets ${variablesSet.join(', ')}, which only ptah terminal sets.`,
   ];
+}
+
+// What the typed session will see: ptah terminal's environment with the command's leading NAME=value words, and the variables it will mask.
+function describeSessionEnvironment(environment, commandWords) {
+  const { assignments } = splitLeadingAssignments(commandWords);
+  return {
+    environment: {
+      ...environment,
+      ...Object.fromEntries(
+        assignments.map((assignment) => [assignment.name, assignment.value]),
+      ),
+    },
+    maskedVariables: readMaskedVariables({
+      [MASKED_VARIABLES_VARIABLE]: describeMaskedVariableDigests(
+        findSecretVariables(environment, commandWords),
+      ),
+    }),
+  };
 }
 
 // The steps file is left out of the words checked for hosts, so it may be named after the dev box it opens on.
@@ -634,7 +660,7 @@ async function checkCommand(options, commandWords) {
   const config = await loadProjectConfig();
   const refusals = describeRefusals(process.env, commandWords, {
     refusedHosts: config.terminal.refusedHosts,
-    devBoxes: listDevBoxes(config),
+    devBoxes: listRemoteDevBoxes(config),
     isLocal: options.local,
   });
   if (refusals.length > 0) {
@@ -645,6 +671,15 @@ async function checkCommand(options, commandWords) {
     findSecretVariables(process.env, commandWords),
   );
   console.log(commandLine);
+}
+
+// The names and value digests of what the recording will mask, for the typed session runner to check its type-secret steps against.
+function printMaskedVariables(options, commandWords) {
+  console.log(
+    describeMaskedVariableDigests(
+      findSecretVariables(process.env, commandWords),
+    ),
+  );
 }
 
 async function writePlanItem(options) {
@@ -722,6 +757,7 @@ function writeReport(options) {
 
 const COMMANDS = {
   check: checkCommand,
+  'masked-variables': printMaskedVariables,
   'plan-item': writePlanItem,
   convert: convertRecording,
   report: writeReport,

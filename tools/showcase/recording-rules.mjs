@@ -1,6 +1,7 @@
 // What a terminal recording may reach: never a host in terminal.refusedHosts, a dev box from demos.devBoxes only under --local, and no credential it cannot mask.
 // ptah terminal's check and ptah typed-session both apply it.
 
+import { createHash } from 'node:crypto';
 import { isSecretLookingName } from './api-examples.mjs';
 import { listTypedSecrets, listTypedTexts } from './typed-steps.mjs';
 
@@ -8,12 +9,36 @@ import { listTypedSecrets, listTypedTexts } from './typed-steps.mjs';
 export const RECORDING_MODE_VARIABLE = 'PTAH_TERMINAL_RECORDING';
 export const LOCAL_RECORDING = 'local';
 export const PULL_REQUEST_RECORDING = 'pull-request';
+// ptah terminal lists the variables it will mask, each with its value's digest, so the runner can refuse to type a value the recording would show in clear.
+export const MASKED_VARIABLES_VARIABLE = 'PTAH_TERMINAL_MASKED_VARIABLES';
+export const RECORDER_VARIABLES = [
+  RECORDING_MODE_VARIABLE,
+  MASKED_VARIABLES_VARIABLE,
+];
 export const ASSIGNMENT_INSIDE_WORD = /(?:^|[^\w-])([A-Za-z_][A-Za-z0-9_]*)=/g;
 const NOTHING_LEAVES_THIS_MACHINE =
   'only under --local, which uploads and posts nothing';
 
 export function isLocalRecording(environment) {
   return environment[RECORDING_MODE_VARIABLE] === LOCAL_RECORDING;
+}
+
+export function describeMaskedVariableDigests(secretVariables) {
+  return secretVariables
+    .map((variable) => `${variable.name}:${digestValue(variable.value)}`)
+    .join(' ');
+}
+
+export function readMaskedVariables(environment) {
+  const entries = (environment[MASKED_VARIABLES_VARIABLE] ?? '')
+    .split(' ')
+    .filter((entry) => entry !== '')
+    .map((entry) => entry.split(':'));
+  return new Map(entries);
+}
+
+function digestValue(value) {
+  return createHash('sha256').update(value).digest('hex');
 }
 
 export function findHostsNamed(texts, hosts) {
@@ -46,7 +71,7 @@ export function describeHostRefusals(
 
 export function describeTypedScriptRefusals(
   script,
-  { refusedHosts, devBoxes, isLocal, environment },
+  { refusedHosts, devBoxes, isLocal, environment, maskedVariables },
 ) {
   const knownHosts = [...refusedHosts, ...devBoxes];
   return [
@@ -56,7 +81,11 @@ export function describeTypedScriptRefusals(
       isLocal,
     }),
     ...describeTypedTextRefusals(script, knownHosts),
-    ...describeTypedSecretRefusals(script, environment, knownHosts),
+    ...describeTypedSecretRefusals(script, {
+      environment,
+      knownHosts,
+      maskedVariables,
+    }),
   ];
 }
 
@@ -105,8 +134,11 @@ function describeTypedTextRefusals(script, knownHosts) {
   return refusals;
 }
 
-// Only a value whose variable looks like a credential is masked, so any other name would be recorded in clear.
-function describeTypedSecretRefusals(script, environment, knownHosts) {
+// Only a value ptah terminal was started with is masked, so one set by a wrapper, or under a name that does not look like a credential, would be recorded in clear.
+function describeTypedSecretRefusals(
+  script,
+  { environment, knownHosts, maskedVariables },
+) {
   return listTypedSecrets(script).flatMap((variable) => {
     const value = environment[variable];
     if (!isSecretLookingName(variable)) {
@@ -116,6 +148,11 @@ function describeTypedSecretRefusals(script, environment, knownHosts) {
     }
     if (!value) {
       return [`type-secret reads ${variable}, which is not set.`];
+    }
+    if (maskedVariables.get(variable) !== digestValue(value)) {
+      return [
+        `type-secret reads ${variable}, whose value ptah terminal was not started with, so the recording would not mask it. Set it in ptah terminal's environment, or as env ${variable}=… before the command, not inside a wrapper.`,
+      ];
     }
     const hosts = findHostsNamed([value], knownHosts);
     if (hosts.length > 0) {

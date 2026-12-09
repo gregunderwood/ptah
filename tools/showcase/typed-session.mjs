@@ -5,13 +5,17 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { setTimeout as pauseFor } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { listDevBoxes, loadProjectConfig } from '../config/project-config.mjs';
+import {
+  listRemoteDevBoxes,
+  loadProjectConfig,
+} from '../config/project-config.mjs';
 import { TEMPOS, planTyping } from './pacing.mjs';
 import { TERMINAL_SIZE } from './terminal-session.mjs';
 import { TerminalScreen } from './terminal-screen.mjs';
 import {
   describeTypedScriptRefusals,
   isLocalRecording,
+  readMaskedVariables,
 } from './recording-rules.mjs';
 import {
   KEYS,
@@ -60,6 +64,7 @@ export function refuseUnlessAllowed(
     devBoxes,
     isLocal: isLocalRecording(environment),
     environment,
+    maskedVariables: readMaskedVariables(environment),
   });
   if (refusals.length > 0) {
     throw new Error(`refusing to run: ${refusals.join(' Also, ')}`);
@@ -201,7 +206,7 @@ async function runTypedSession(stepsFile) {
   const config = await loadProjectConfig();
   refuseUnlessAllowed(script, process.env, {
     refusedHosts: config.terminal.refusedHosts,
-    devBoxes: listDevBoxes(config),
+    devBoxes: listRemoteDevBoxes(config),
   });
   const child = spawn(
     'script',

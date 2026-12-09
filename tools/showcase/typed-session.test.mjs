@@ -15,6 +15,7 @@ import {
   stripEscapeSequences,
 } from './typed-session.mjs';
 import { KEYS, parseTypedSteps } from './typed-steps.mjs';
+import { describeMaskedVariableDigests } from './recording-rules.mjs';
 
 const TYPED_SESSION_SCRIPT = fileURLToPath(
   new URL('./typed-session.mjs', import.meta.url),
@@ -255,6 +256,57 @@ describe('where a typed session opens', () => {
   });
 });
 
+describe('a secret the recording must mask', () => {
+  const SIGN_IN = parseTypedSteps('type-secret DEMO_PASSWORD');
+  const MADE_UP_PASSWORD = 'made-up-password';
+
+  function listMaskedAs(value) {
+    return describeMaskedVariableDigests([{ name: 'DEMO_PASSWORD', value }]);
+  }
+
+  it('types a secret ptah terminal was started with', () => {
+    refuseUnlessAllowed(
+      SIGN_IN,
+      {
+        DEMO_PASSWORD: MADE_UP_PASSWORD,
+        PTAH_TERMINAL_MASKED_VARIABLES: listMaskedAs(MADE_UP_PASSWORD),
+      },
+      HOST_RULES,
+    );
+  });
+
+  it('refuses a secret ptah terminal will not mask, such as one a wrapper set', () => {
+    assert.throws(
+      () =>
+        refuseUnlessAllowed(
+          SIGN_IN,
+          { DEMO_PASSWORD: MADE_UP_PASSWORD },
+          HOST_RULES,
+        ),
+      /type-secret reads DEMO_PASSWORD, whose value ptah terminal was not started with, so the recording would not mask it/,
+    );
+  });
+
+  it('refuses a secret whose value a wrapper changed', () => {
+    assert.throws(
+      () =>
+        refuseUnlessAllowed(
+          SIGN_IN,
+          {
+            DEMO_PASSWORD: 'changed-by-a-wrapper',
+            PTAH_TERMINAL_MASKED_VARIABLES: listMaskedAs(MADE_UP_PASSWORD),
+          },
+          HOST_RULES,
+        ),
+      /whose value ptah terminal was not started with/,
+    );
+  });
+
+  it('never puts a value in the list it passes on', () => {
+    assert.doesNotMatch(listMaskedAs(MADE_UP_PASSWORD), /made-up-password/);
+  });
+});
+
 const hasScript = spawnSync('script', ['--version']).status === 0;
 
 describe('a typed session in a real pty', { skip: !hasScript }, () => {
@@ -315,6 +367,34 @@ describe('a typed session in a real pty', { skip: !hasScript }, () => {
       run.stderr,
       /opens on bench-box, a dev box, so it records only under --local/,
     );
+  });
+
+  it('refuses a password a wrapper script sets before typing anything', () => {
+    const workDir = mkdtempSync(join(tmpdir(), 'typed-session-'));
+    try {
+      const wrapper = join(workDir, 'wrap.sh');
+      writeFileSync(
+        wrapper,
+        `export FIXTURE_PASSWORD=wrapped-secret-value-123\nexec node ${TYPED_SESSION_SCRIPT} ${join(FIXTURE_ROOT, 'typed-sessions/sign-in.steps')}\n`,
+      );
+      const run = spawnSync('bash', [wrapper], {
+        ...RUN_IN_FIXTURE,
+        env: {
+          ...RUN_IN_FIXTURE.env,
+          PTAH_TERMINAL_RECORDING: 'local',
+          PTAH_TERMINAL_MASKED_VARIABLES: '',
+        },
+      });
+      assert.equal(run.status, 1);
+      assert.equal(run.stdout, '');
+      assert.doesNotMatch(run.stderr, /wrapped-secret-value-123/);
+      assert.match(
+        run.stderr,
+        /type-secret reads FIXTURE_PASSWORD, whose value ptah terminal was not started with/,
+      );
+    } finally {
+      rmSync(workDir, { recursive: true, force: true });
+    }
   });
 
   it('exits with the status the session ended with', () => {
