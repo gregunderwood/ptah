@@ -96,11 +96,12 @@ In the fresh session, read the latest handoff comment on each issue or PR named:
 gh issue view <n> --repo <owner>/<repo> --json comments --jq '[.comments[] | select(.body | startswith("<!-- handoff -->"))] | last | .body'
 ```
 
-It prints `null` when that number has no handoff comment. Look instead on the issue a PR's body
-closes, or on the PR that closes an issue:
+It prints an empty line when that number has no handoff comment. Look instead on the PR that
+closes an issue, or on the issue a PR's body closes:
 
 ```bash
 gh pr list --repo <owner>/<repo> --state all --search 'in:body "Closes #<n>"' --json number,title
+gh pr view <n> --repo <owner>/<repo> --json body --jq .body
 ```
 
 Then check what it said was running, since it may have finished since, and carry on from its next
