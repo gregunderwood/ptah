@@ -232,6 +232,7 @@ require_demos_configured() {
 choose_demos() {
   local name
   for name in "${REQUESTED_NAMES[@]}"; do
+    [[ "$name" != */* ]] || fail "$name is a path; give a demo by its name in $DEMOS_SOURCE"
     ! is_stack_walkthrough "$name" ||
       fail "$name is a stack walkthrough; a box records only demos from $DEMOS_SOURCE"
     [[ -f "$DEMOS_SOURCE/$name$DEMO_SUFFIX" ]] || fail "there is no demo $DEMOS_SOURCE/$name$DEMO_SUFFIX"
@@ -248,7 +249,7 @@ record_demos() {
   local scripts=()
   local name
   for name in "${REQUESTED_NAMES[@]}"; do
-    rm -rf "${DEMO_RECORDINGS_FOLDER:?}/$name"
+    rm -rf "$DEMO_RECORDINGS_FOLDER/$name"
     scripts+=("$DEMOS_SOURCE/$name$DEMO_SUFFIX")
   done
   FFMPEG="$FFMPEG_PATH" PTAH_BOX_URL="$BOX_ADDRESS" PTAH_RECORDINGS_FOLDER="$DEMO_RECORDINGS_FOLDER" \

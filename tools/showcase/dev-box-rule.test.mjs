@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  describeBoxAddressRefusals,
-  describeProjectBoxRefusals,
+  describeBoxAddressRefusal,
+  describeProjectBoxRefusal,
   readBoxName,
   requireDevBox,
 } from './dev-box-rule.mjs';
@@ -47,47 +47,44 @@ afterEach(() => {
 
 describe('the box a demo may record on', () => {
   it('allows a dev box the adapter lists, with or without its port', () => {
-    assert.deepEqual(
-      describeBoxAddressRefusals('http://bench-box:8080', BOXES),
-      [],
+    assert.equal(
+      describeBoxAddressRefusal('http://bench-box:8080', BOXES),
+      null,
     );
-    assert.deepEqual(
-      describeBoxAddressRefusals('https://bench-box', BOXES),
-      [],
-    );
-    assert.deepEqual(
-      describeBoxAddressRefusals('http://localhost:8610', BOXES),
-      [],
+    assert.equal(describeBoxAddressRefusal('https://bench-box', BOXES), null);
+    assert.equal(
+      describeBoxAddressRefusal('http://localhost:8610', BOXES),
+      null,
     );
   });
 
   it('allows a dev box under .local, as mDNS names it', () => {
-    assert.deepEqual(
-      describeBoxAddressRefusals('http://bench-box.local:8080', BOXES),
-      [],
+    assert.equal(
+      describeBoxAddressRefusal('http://bench-box.local:8080', BOXES),
+      null,
     );
     assert.equal(readBoxName('http://Bench-Box.local:8080'), 'bench-box');
   });
 
   it('refuses what is not an address', () => {
-    assert.deepEqual(describeBoxAddressRefusals('bench-box', BOXES), [
+    assert.equal(
+      describeBoxAddressRefusal('bench-box', BOXES),
       'the box address is not an address. Give a dev box by name, such as http://bench-box.',
-    ]);
+    );
   });
 
   it('refuses an address with a username or password in it', () => {
-    assert.deepEqual(
-      describeBoxAddressRefusals('http://user:secret@bench-box:8080', BOXES),
-      [
-        'the box address carries a username or password. Give the box by name alone.',
-      ],
+    assert.equal(
+      describeBoxAddressRefusal('http://user:secret@bench-box:8080', BOXES),
+      'the box address carries a username or password. Give the box by name alone.',
     );
   });
 
   it('refuses an address that is not http or https', () => {
-    assert.deepEqual(describeBoxAddressRefusals('ssh://bench-box', BOXES), [
+    assert.equal(
+      describeBoxAddressRefusal('ssh://bench-box', BOXES),
       'the box address is not a web address. Give one such as http://bench-box.',
-    ]);
+    );
   });
 
   it('refuses a box given by number, which could be any box', () => {
@@ -96,19 +93,17 @@ describe('the box a demo may record on', () => {
       'http://2130706433:8610',
       'http://[::1]:8610',
     ]) {
-      const [refusal] = describeBoxAddressRefusals(address, BOXES);
+      const refusal = describeBoxAddressRefusal(address, BOXES);
       assert.match(refusal, /gives the box by number, which could be any box/);
     }
   });
 
   it('refuses a production box named anywhere in the address', () => {
-    assert.deepEqual(
-      describeBoxAddressRefusals('http://production-box:8080', BOXES),
-      [
-        'production-box:8080 names production-box, a production box. A demo records only on a dev box: bench-box, localhost.',
-      ],
+    assert.equal(
+      describeBoxAddressRefusal('http://production-box:8080', BOXES),
+      'production-box:8080 names production-box, a production box. A demo records only on a dev box: bench-box, localhost.',
     );
-    const [refusal] = describeBoxAddressRefusals(
+    const refusal = describeBoxAddressRefusal(
       'http://bench-box.barn.example:8080',
       BOXES,
     );
@@ -116,13 +111,11 @@ describe('the box a demo may record on', () => {
   });
 
   it('refuses a box the adapter does not list', () => {
-    assert.deepEqual(
-      describeBoxAddressRefusals('http://other-box:8080', BOXES),
-      [
-        'other-box:8080 is not a dev box the adapter lists in demos.devBoxes: bench-box, localhost.',
-      ],
+    assert.equal(
+      describeBoxAddressRefusal('http://other-box:8080', BOXES),
+      'other-box:8080 is not a dev box the adapter lists in demos.devBoxes: bench-box, localhost.',
     );
-    const [refusal] = describeBoxAddressRefusals(
+    const refusal = describeBoxAddressRefusal(
       'http://bench-box.example.com',
       BOXES,
     );
@@ -136,11 +129,11 @@ describe('the box rule read from the adapter', () => {
       demos: DEMOS_SECTION,
       terminal: { refusedHosts: ['production-box'] },
     });
-    assert.deepEqual(
-      await describeProjectBoxRefusals('http://bench-box:8080', projectRoot),
-      [],
+    assert.equal(
+      await describeProjectBoxRefusal('http://bench-box:8080', projectRoot),
+      null,
     );
-    const [refusal] = await describeProjectBoxRefusals(
+    const refusal = await describeProjectBoxRefusal(
       'http://production-box:8080',
       projectRoot,
     );
@@ -149,9 +142,9 @@ describe('the box rule read from the adapter', () => {
 
   it('refuses every box when the adapter has no demos section', async () => {
     writeProject({});
-    assert.deepEqual(
-      await describeProjectBoxRefusals('http://bench-box:8080', projectRoot),
-      ['ptah.config has no demos section, so it lists no dev boxes.'],
+    assert.equal(
+      await describeProjectBoxRefusal('http://bench-box:8080', projectRoot),
+      'ptah.config has no demos section, so it lists no dev boxes.',
     );
   });
 

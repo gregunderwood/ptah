@@ -233,18 +233,27 @@ describe('validating a project config', () => {
     );
   });
 
-  it('refuses a dev box given by number, or one the adapter also calls production', () => {
+  it('refuses a dev box given by number, under .local, or one the adapter also calls production', () => {
     assert.deepEqual(
       validateProjectConfig({
         ...MINIMAL_CONFIG,
         demos: {
           ...EVERY_KEY_CONFIG.demos,
-          devBoxes: ['192.168.1.50', 'Production-Box'],
+          devBoxes: [
+            '192.168.1.50',
+            '1234',
+            '127.1',
+            'bench-box.local',
+            'Production-Box',
+          ],
         },
         terminal: { refusedHosts: ['production-box'] },
       }),
       [
         'demos.devBoxes: 192.168.1.50 is a number; name the box instead',
+        'demos.devBoxes: 1234 is a number; name the box instead',
+        'demos.devBoxes: 127.1 is a number; name the box instead',
+        'demos.devBoxes: bench-box.local ends in .local; list the box without it, which an address may still carry',
         'demos.devBoxes: Production-Box is also in terminal.refusedHosts, so it is a production box',
       ],
     );

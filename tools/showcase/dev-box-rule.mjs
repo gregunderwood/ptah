@@ -2,12 +2,12 @@
 // ptah walkthrough --box checks it before anything records, and a project's demo config can import it to check again.
 
 import {
+  LOCAL_DOMAIN_SUFFIX,
   isGivenByNumber,
   loadProjectConfig,
 } from '../config/project-config.mjs';
 
 const WEB_SCHEMES = ['http:', 'https:'];
-const LOCAL_DOMAIN_SUFFIX = '.local';
 const REFUSAL_PREFIX = 'refusing to record:';
 
 export function readBoxName(address) {
@@ -17,53 +17,40 @@ export function readBoxName(address) {
     : hostname;
 }
 
-// The first refusal that applies, as a sentence saying why; an empty list means the box is a dev box.
-export function describeBoxAddressRefusals(
+export function describeBoxAddressRefusal(
   address,
   { devBoxes, productionBoxes },
 ) {
   const exampleAddress = describeExampleAddress(devBoxes);
   const url = parseAddress(address);
   if (!url) {
-    return [
-      `the box address is not an address. Give a dev box by name, such as ${exampleAddress}.`,
-    ];
+    return `the box address is not an address. Give a dev box by name, such as ${exampleAddress}.`;
   }
   if (url.username || url.password) {
-    return [
-      'the box address carries a username or password. Give the box by name alone.',
-    ];
+    return 'the box address carries a username or password. Give the box by name alone.';
   }
   if (!WEB_SCHEMES.includes(url.protocol)) {
-    return [
-      `the box address is not a web address. Give one such as ${exampleAddress}.`,
-    ];
+    return `the box address is not a web address. Give one such as ${exampleAddress}.`;
   }
   if (isGivenByNumber(url.hostname)) {
-    return [
-      `${url.host} gives the box by number, which could be any box. Give a dev box by name: ${listBoxes(devBoxes)}.`,
-    ];
+    return `${url.host} gives the box by number, which could be any box. Give a dev box by name: ${listBoxes(devBoxes)}.`;
   }
   const productionBox = findProductionBoxNamedIn(url.hostname, productionBoxes);
   if (productionBox) {
-    return [
-      `${url.host} names ${productionBox}, a production box. A demo records only on a dev box: ${listBoxes(devBoxes)}.`,
-    ];
+    return `${url.host} names ${productionBox}, a production box. A demo records only on a dev box: ${listBoxes(devBoxes)}.`;
   }
   if (!isListedDevBox(address, devBoxes)) {
-    return [
-      `${url.host} is not a dev box the adapter lists in demos.devBoxes: ${listBoxes(devBoxes)}.`,
-    ];
+    return `${url.host} is not a dev box the adapter lists in demos.devBoxes: ${listBoxes(devBoxes)}.`;
   }
-  return [];
+  return null;
 }
 
-export async function describeProjectBoxRefusals(address, projectRoot) {
+export async function describeProjectBoxRefusal(address, projectRoot) {
   const config = await loadProjectConfig(projectRoot);
   if (!config.demos) {
-    return ['ptah.config has no demos section, so it lists no dev boxes.'];
+    return 'ptah.config has no demos section, so it lists no dev boxes.';
   }
-  return describeBoxAddressRefusals(address, {
+  return describeBoxAddressRefusal(address, {
     devBoxes: config.demos.devBoxes,
     productionBoxes: config.terminal.refusedHosts,
   });
@@ -71,13 +58,13 @@ export async function describeProjectBoxRefusals(address, projectRoot) {
 
 // For a project's demo config: throws before Playwright opens a browser on a box the adapter does not allow.
 export async function requireDevBox(address, projectRoot) {
-  const refusals = await describeProjectBoxRefusals(address, projectRoot);
-  if (refusals.length > 0) throw new Error(describeRefusal(refusals));
+  const refusal = await describeProjectBoxRefusal(address, projectRoot);
+  if (refusal) throw new Error(prefixRefusal(refusal));
   return address;
 }
 
-export function describeRefusal(refusals) {
-  return `${REFUSAL_PREFIX} ${refusals.join(' ')}`;
+export function prefixRefusal(refusal) {
+  return `${REFUSAL_PREFIX} ${refusal}`;
 }
 
 function parseAddress(address) {

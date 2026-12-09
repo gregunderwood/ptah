@@ -88,6 +88,7 @@ const LIST_MARK = '[]';
 const DEMO_COMMAND_KEYS = ['folder', 'suffix', 'record', 'recordingsFolder'];
 const IPV4_ADDRESS = /^\d{1,3}(\.\d{1,3}){3}$/;
 const IPV6_MARK = ':';
+export const LOCAL_DOMAIN_SUFFIX = '.local';
 
 export async function loadProjectConfig(projectRoot = findProjectRoot()) {
   const configFile = findConfigFile(projectRoot);
@@ -274,8 +275,13 @@ function checkDemos(demos, refusedHosts) {
   }
   const productionNames = listLowerCaseNames(refusedHosts);
   const boxProblems = demos.devBoxes.flatMap((box) => {
-    if (isGivenByNumber(box)) {
+    if (isGivenByNumber(normalizeHostname(box))) {
       return [`demos.devBoxes: ${box} is a number; name the box instead`];
+    }
+    if (box.toLowerCase().endsWith(LOCAL_DOMAIN_SUFFIX)) {
+      return [
+        `demos.devBoxes: ${box} ends in ${LOCAL_DOMAIN_SUFFIX}; list the box without it, which an address may still carry`,
+      ];
     }
     if (productionNames.includes(box.toLowerCase())) {
       return [
@@ -436,6 +442,15 @@ function findUnexpectedKeys(object, allowedKeys, label) {
   return Object.keys(object)
     .filter((key) => !allowedKeys.includes(key))
     .map((key) => `${label} has a key it does not take: ${key}`);
+}
+
+// A browser reads 1234 or 127.1 as an address by number, so the adapter's list is read the same way.
+function normalizeHostname(box) {
+  try {
+    return new URL(`http://${box}`).hostname;
+  } catch {
+    return box;
+  }
 }
 
 // An address by number could be any box, so a box is only ever named.
