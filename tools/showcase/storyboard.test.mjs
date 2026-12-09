@@ -1269,7 +1269,7 @@ describe('a terminal session', () => {
   });
 });
 
-describe('captures recorded under their plan ids ', () => {
+describe('captures recorded under their plan ids', () => {
   function buildDashboardPlanItem(id, proves, mode) {
     return {
       id,

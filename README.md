@@ -199,6 +199,15 @@ bin/ptah present offline fixture/showcase/stub-pull-request.json
 The last builds `fixture/dist/showcase/101/deck/index.html` from the stub manifest in
 [fixture/showcase](fixture/showcase).
 
+A tool that posts on a PR runs on the fixture too, from a clean checkout, with
+[fixture/stand-ins](fixture/stand-ins) ahead on the `PATH` in place of `gh` and the AWS CLI. They
+answer as if the checkout's HEAD were the PR's head, and keep each comment and upload in
+`fixture/dist/stand-ins`:
+
+```bash
+PATH="$PWD/fixture/stand-ins:$PATH" bin/ptah screenshots --plan fixture/showcase/plan.json 1
+```
+
 ## Work on ptah
 
 ```bash

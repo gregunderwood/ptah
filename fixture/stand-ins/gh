@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Stands in for gh, so the capture tools run on the fixture without GitHub: the checkout's HEAD is the PR's head, and each posted comment is kept in dist/stand-ins/comments.
+set -euo pipefail
+
+readonly COMMENTS_FOLDER="$(dirname "$0")/../dist/stand-ins/comments"
+readonly ARGUMENTS="$*"
+
+keep_comment() {
+  local body_file="${ARGUMENTS##*body=@}"
+  local marker
+  marker="$(head -n 1 "$body_file" | sed -E 's/^<!-- (.*) -->$/\1/; s/[^a-z0-9-]+/-/g')"
+  mkdir -p "$COMMENTS_FOLDER"
+  cp "$body_file" "$COMMENTS_FOLDER/$marker.md"
+}
+
+case "$ARGUMENTS" in
+  *headRefOid*) git rev-parse HEAD ;;
+  *baseRefName*) echo main ;;
+  *"--json body"*) echo "Closes #1." ;;
+  *"--json url"*) echo "https://github.example/fixture-notes/pull/$3" ;;
+  "api --paginate"*) ;;
+  "api --silent -X POST"*) keep_comment ;;
+  *)
+    echo "gh stand-in: nothing stands in for gh $ARGUMENTS" >&2
+    exit 1
+    ;;
+esac
