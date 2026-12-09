@@ -17,6 +17,7 @@
     "plugins/",
     ".claude-plugin/",
     "!tools/**/*.test.mjs",
+    "!plugins/**/*.test.mjs",
     "!tools/showcase/review-fixtures/",
     "!tools/doctor/fixtures/"
   ],
@@ -35,7 +36,7 @@
     "./pr-video/*": "./tools/pr-video/*"
   },
   "scripts": {
-    "test": "node --test 'tools/**/*.test.mjs' 'scripts/**/*.test.mjs'",
+    "test": "node --test 'tools/**/*.test.mjs' 'plugins/**/*.test.mjs' 'scripts/**/*.test.mjs'",
     "check:project-strings": "scripts/check-project-strings.sh",
     "check:plugin": "claude plugin validate . && claude plugin validate plugins/ptah",
     "format": "prettier --write .",
