@@ -1,7 +1,7 @@
 // Turns a command recorded by script(1) into a masked asciicast, its transcript, the Terminal comment and the manifest item, for ptah terminal.
 
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import {
@@ -62,6 +62,7 @@ const SHELL_SAFE_STAND_IN = 'x';
 const ASSIGNMENT_WORD = /^([A-Za-z_][A-Za-z0-9_]*)=(.+)$/;
 const ENV_COMMAND = 'env';
 const ENV_OPTION = /^-/;
+const SPLIT_STRING_OPTION = /^(?:-[A-Za-z0-9]*S|--split-string)/;
 const ENV_OPTIONS_TAKING_A_WORD = new Set(['-u', '--unset', '-C', '--chdir']);
 const BACKTICK_RUN = /`+/g;
 const SHORTEST_FENCE = 3;
@@ -199,6 +200,7 @@ export function describeRefusals(
     ...describeCredentialsTypedInCommand(commandWords),
     ...describeUnmaskableVariables(environment, commandWords),
     ...describeRecorderVariablesSet(commandWords),
+    ...describeEnvSplitString(commandWords),
     ...typedSessionRefusals,
   ];
 }
@@ -229,6 +231,36 @@ function describeRecorderVariablesSet(commandWords) {
   return [
     `the command sets ${variablesSet.join(', ')}, which only ptah terminal sets.`,
   ];
+}
+
+// env -S builds variables from text the check cannot read, so it counts as a wrapper the recording refuses rather than trusts.
+function describeEnvSplitString(commandWords) {
+  if (!isSplittingStringWithEnv(commandWords)) return [];
+  return [
+    'the command runs env -S, which sets variables the check cannot see. Give each as NAME=value before the command instead.',
+  ];
+}
+
+function isSplittingStringWithEnv(commandWords) {
+  return commandWords.some(
+    (word, position) =>
+      basename(word) === ENV_COMMAND &&
+      listOptionsAfter(commandWords, position).some(isSplitStringOption),
+  );
+}
+
+function listOptionsAfter(commandWords, position) {
+  const options = [];
+  let index = position + 1;
+  while (index < commandWords.length && ENV_OPTION.test(commandWords[index])) {
+    options.push(commandWords[index]);
+    index += ENV_OPTIONS_TAKING_A_WORD.has(commandWords[index]) ? 2 : 1;
+  }
+  return options;
+}
+
+function isSplitStringOption(word) {
+  return SPLIT_STRING_OPTION.test(word);
 }
 
 // What the typed session will see: ptah terminal's environment with the command's leading NAME=value words, and the variables it will mask.

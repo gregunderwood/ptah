@@ -46,8 +46,10 @@ export function readMaskedVariablesGiven(environment, readFile = readUtf8) {
   if (!file) return null;
   try {
     return parseMaskedVariableDigests(readFile(file));
-  } catch {
-    return new Map();
+  } catch (error) {
+    throw new Error(
+      `refusing to run: cannot read ${file}, the list of variables ptah terminal masks (${error.code ?? error.message}).`,
+    );
   }
 }
 

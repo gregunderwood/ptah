@@ -323,6 +323,22 @@ describe('a secret the recording must mask', () => {
     );
   });
 
+  it('refuses to run when the list ptah terminal wrote cannot be read, naming it', () => {
+    assert.throws(
+      () =>
+        refuseUnlessAllowed(
+          SIGN_IN,
+          {
+            DEMO_PASSWORD: MADE_UP_PASSWORD,
+            PTAH_TERMINAL_MASKED_VARIABLES_FILE:
+              '/nonexistent/masked-variables',
+          },
+          HOST_RULES,
+        ),
+      /refusing to run: cannot read \/nonexistent\/masked-variables, the list of variables ptah terminal masks \(ENOENT\)/,
+    );
+  });
+
   it('refuses every secret outside ptah terminal, saying so', () => {
     assert.throws(
       () =>

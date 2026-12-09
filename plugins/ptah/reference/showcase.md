@@ -384,7 +384,8 @@ ptah terminal --local <id> -- <command>...                 # into dist/showcase/
 - **Only the command's own words are checked.** A wrapper, such as a script that runs other
   commands, is trusted: what it does inside, such as reaching a host, exporting another
   `PTAH_TERMINAL_RECORDING` or setting a credential, is not seen, so record a wrapper only when you
-  know what it does.
+  know what it does. `env -S` (`--split-string`) builds variables from text the check cannot read,
+  so a command whose own words run it is refused; inside a wrapper it is trusted like the rest.
 - **A command that fails is still posted**, with its exit code, since a refusal can be the point.
 - **The comment**, marked `<!-- showcase-terminal:<id> -->`, one per item, gives the plan's proof,
   the command, how long it ran and how it exited, what was masked, the GIF, the player, the mp4,

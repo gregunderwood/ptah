@@ -30,5 +30,9 @@ jobs:
 
       - run: npm ci
 
+      # The whole-recording terminal specs render with ffmpeg, which the runner image lacks.
+      - name: ffmpeg
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+
       - name: Formatting, tests and the project-strings check
         run: npm run gate

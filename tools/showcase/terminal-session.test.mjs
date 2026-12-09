@@ -561,6 +561,46 @@ describe('quoting the command line', () => {
   });
 });
 
+describe('a command that runs env -S', () => {
+  const FORGED_DIGEST_FILE = [
+    'env',
+    'A=PTAH_TERMINAL_MASKED_VARIABLES',
+    'B=_FILE',
+    'env',
+    '-S',
+    '${A}${B}=/path/forged',
+    'ptah',
+    'typed-session',
+    'sign-in.steps',
+  ];
+
+  it('refuses it, since the variables it builds are hidden from the check', () => {
+    assert.match(
+      describeRefusals({}, FORGED_DIGEST_FILE, {
+        readStepsFile: () => 'type ls\n',
+      }).join(' '),
+      /runs env -S, which sets variables the check cannot see/,
+    );
+  });
+
+  for (const commandWords of [
+    ['env', '--split-string=A=1 printenv'],
+    ['/usr/bin/env', '-u', 'HOME', '-iS', 'A=1 printenv'],
+    ['env', '--split-string', 'A=1 printenv'],
+  ]) {
+    it(`refuses ${commandWords.join(' ')}`, () => {
+      assert.match(describeRefusals({}, commandWords).join(' '), /runs env -S/);
+    });
+  }
+
+  it('lets env run a command whose own words include -S', () => {
+    assert.deepEqual(
+      describeRefusals({}, ['env', 'A=1', 'grep', '-S', 'notes']),
+      [],
+    );
+  });
+});
+
 describe('masking the digests ptah terminal passes on', () => {
   it('masks a digest of a secret wherever it is printed, as it masks the value', () => {
     const digest = createHash('sha256').update('hunter2x').digest('hex');
