@@ -3,7 +3,8 @@
 readonly COMFORTABLE_CONTEXT_TOKENS=100000
 readonly HEAVY_CONTEXT_TOKENS=150000
 readonly HAND_OFF_PROMPT="— hand off and start fresh"
-readonly UNREADABLE_CONTEXT_LABEL="ctx ? (needs jq)"
+readonly UNREADABLE_CONTEXT_LABEL="ctx ?"
+readonly MISSING_JQ_LABEL="ctx ? (needs jq)"
 readonly GREEN=$'\033[32m' YELLOW=$'\033[33m' RED=$'\033[31m' DIM=$'\033[2m' RESET=$'\033[0m'
 readonly SEPARATOR="${DIM}│${RESET}"
 # current_usage is the last request on every Claude Code version; total_input_tokens covers the gap after /compact.
@@ -30,6 +31,10 @@ read_session_field() {
 
 describe_context() {
   local context_tokens=$1
+  if ! is_jq_installed; then
+    echo "${DIM}${MISSING_JQ_LABEL}${RESET}"
+    return
+  fi
   if [[ -z "$context_tokens" ]]; then
     echo "${DIM}${UNREADABLE_CONTEXT_LABEL}${RESET}"
     return
@@ -42,6 +47,10 @@ describe_context() {
   else
     echo "${GREEN}${label}${RESET}"
   fi
+}
+
+is_jq_installed() {
+  command -v jq >/dev/null
 }
 
 main

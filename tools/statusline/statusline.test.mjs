@@ -27,6 +27,7 @@ const HAND_MADE_SETTINGS = fileURLToPath(
 const GREEN = '\u001b[32m';
 const YELLOW = '\u001b[33m';
 const RED = '\u001b[31m';
+const RESET = '\u001b[0m';
 const PRIVATE_FILE_MODE = 0o600;
 const GROUP_WRITABLE_FILE_MODE = 0o664;
 const PERMISSION_BITS = 0o777;
@@ -183,6 +184,15 @@ describe('the status line', () => {
     assert.equal(result.stdout.includes(HAND_OFF_PROMPT), false);
   });
 
+  it('says the context size is unknown when the session cannot be read', () => {
+    const result = spawnSync(STATUS_LINE_SCRIPT, {
+      input: 'not json',
+      encoding: 'utf8',
+    });
+    assertIncludes(result.stdout, `ctx ?${RESET}`);
+    assert.equal(result.stdout.includes('needs jq'), false);
+  });
+
   it('shows 0k before the first response', () => {
     const session = sessionWithContext(0);
     delete session.context_window;
@@ -314,6 +324,18 @@ describe('ptah statusline install', () => {
     assert.deepEqual(readSettings(homeDir).statusLine, {
       ...PTAH_STATUS_LINE_SETTING,
       padding: 2,
+    });
+  });
+
+  it('fills in a status line entry that is null, naming no replacement', () => {
+    const homeDir = makeHome();
+    writeSettings(homeDir, JSON.stringify({ model: 'opus', statusLine: null }));
+    const result = runInstall(homeDir);
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stdout, /replaced/);
+    assert.deepEqual(readSettings(homeDir), {
+      model: 'opus',
+      statusLine: PTAH_STATUS_LINE_SETTING,
     });
   });
 

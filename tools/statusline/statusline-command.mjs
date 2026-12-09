@@ -6,6 +6,7 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -102,11 +103,16 @@ function writeSettings(settingsPath, settings) {
     ? realpathSync(settingsPath)
     : settingsPath;
   const partialPath = `${targetPath}.ptah-partial`;
+  const settingsMode = readFileMode(targetPath);
+  rmSync(partialPath, { force: true });
   writeFileSync(
     partialPath,
     `${JSON.stringify(settings, null, JSON_INDENT)}\n`,
+    {
+      mode: settingsMode,
+    },
   );
-  chmodSync(partialPath, readFileMode(targetPath));
+  chmodSync(partialPath, settingsMode);
   renameSync(partialPath, targetPath);
 }
 
@@ -136,7 +142,7 @@ function describeInstall({
   }
   if (isSettingChanged && isOtherStatusLine(previousSetting)) {
     lines.push(
-      `It replaced the status line that ran ${previousSetting.command ?? JSON.stringify(previousSetting)}, which is left where it was.`,
+      `It replaced the status line that ran ${previousSetting.command}, which is left where it was.`,
     );
   }
   return lines.join('\n');
@@ -144,8 +150,8 @@ function describeInstall({
 
 function isOtherStatusLine(previousSetting) {
   return (
-    previousSetting !== undefined &&
-    previousSetting?.command !== STATUS_LINE_COMMAND
+    isPlainObject(previousSetting) &&
+    previousSetting.command !== STATUS_LINE_COMMAND
   );
 }
 

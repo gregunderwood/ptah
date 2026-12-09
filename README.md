@@ -111,7 +111,8 @@ npx github:gregunderwood/ptah statusline install
 It copies the script to `~/.claude/ptah/statusline.sh` and sets `statusLine` in
 `~/.claude/settings.json` to run it, keeping every other setting. Running it again changes nothing,
 or brings the script up to the installed ptah's version. Options added to its entry, such as
-`refreshInterval`, are kept. A status line it replaces is named, and its script left where it was; a settings file that is not valid JSON is left alone. The script needs `jq`, and shows
+`refreshInterval`, are kept. A status line it replaces is named, and its script left where it
+was; a settings file that is not valid JSON is left alone. The script needs `jq`, and shows
 `ctx ?` without it. The thresholds are named constants at the top of
 [tools/statusline/statusline.sh](tools/statusline/statusline.sh). The context size comes from the
 `context_window` Claude Code sends the status line, so it needs no transcript reading.
