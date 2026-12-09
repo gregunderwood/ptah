@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ptah demo <name>           join the clips the demo file <name> names into one narrated video, and publish it with a player page in the repository's demo folder in the media bucket
 # ptah demo --local <name>   render it only, into dist/showcase/demos/<name>, uploading nothing
-# A demo file lives in the adapter's demoFiles.folder as <name>.demo.json; its clips are recordings under dist/showcase/local. When and how: the showcase reference in the ptah plugin.
+# A demo file lives in the adapter's demos.filesFolder, beside the demo scripts by default, as <name>.demo.json; its clips are recordings under dist/showcase/local. When and how: the showcase reference in the ptah plugin.
 
 set -euo pipefail
 

@@ -252,7 +252,7 @@ config>` with the app started by the config's `webServer` or by the project's ow
   ``For the showcase plan's `<id>` item.`` It records a `walkthrough` item per walkthrough in the
   manifest, under its plan id.
 - **`--box <address>` records demos on a real dev box**, not walkthroughs on the stack. A demo
-  is a script written with `ptah/walkthrough`, in the adapter's `demos.folder` with its
+  script, which records a demo, is written with `ptah/walkthrough`, in the adapter's `demos.folder` with its
   `demos.suffix`, recorded by `demos.record` with `PTAH_BOX_URL` set to the box and
   `PTAH_RECORDINGS_FOLDER` to `demos.recordingsFolder`. It takes no stack lock, starts no app and
   resets nothing: the demo drives the box's own app and leaves it as the demo left it. Each demo
@@ -425,16 +425,20 @@ ptah demo <name>           # renders it and publishes it with a player page; pos
 ```
 
 A demo belongs to no PR, such as how to install a project: several recordings joined into one
-video to share as one link. It is made from the same recordings and tools as PR evidence, and
-looks and sounds like a reel.
+video to share as one link. A demo script records one of its clips on a dev box; a demo file
+joins its clips, from that or any other local recording, into the one video. It is made from the
+same recordings and tools as PR evidence, and looks and sounds like a reel.
 
-- **A demo file describes it**: `<name>.demo.json` in the adapter's `demoFiles.folder`, `demos`
-  by default. Its `title` goes on the opening card. Its `chapters`, in order, each have a `card`,
+- **A demo file describes it**: `<name>.demo.json` in the adapter's `demos.filesFolder`, which
+  defaults to `demos.folder`, beside the demo scripts, or else to `demos`. A project that records
+  no demo on a box sets `filesFolder` alone. Its `title` goes on the opening card. Its `chapters`, in order, each have a `card`,
   the words on the card shown before it; `narration`, the words spoken over it, which may be left
   out; and `clips`, the recordings it shows, each a path under the project's
   `dist/showcase/local/`. A folder holding one mp4 names it, such as `terminal/notes-listed` from
   `ptah terminal --local notes-listed`. A folder holding several, such as `walkthrough-player`
-  from `ptah walkthrough --local`, needs the file named: `walkthrough-player/notes-tour.mp4`.
+  from `ptah walkthrough --local`, needs the file named: `walkthrough-player/notes-tour.mp4`. A
+  demo script recorded on a box lands in its own folder under `demos.recordingsFolder`, such as
+  `demos/add-note` when that is `dist/showcase/local/demos`.
 
   ```json
   {

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   applyDefaults,
+  resolveDemoFilesFolder,
   describeShellVariables,
   findConfigFile,
   loadProjectConfig,
@@ -66,6 +67,7 @@ const EVERY_KEY_CONFIG = {
     record: 'npx playwright test --config e2e/playwright.demo.config.ts',
     recordingsFolder: 'dist/demos',
     devBoxes: ['bench-box'],
+    filesFolder: 'showcase/demos',
   },
   video: { record: 'npx playwright test', videosFolder: 'dist/videos' },
   redGreen: {
@@ -91,7 +93,6 @@ const EVERY_KEY_CONFIG = {
     retentionDays: 90,
   },
   narration: { voiceId: 'Ruth', engine: 'neural', region: 'us-east-1' },
-  demoFiles: { folder: 'showcase/demos' },
 };
 
 const PROJECT = { projectRoot: '/work/notes-app', repositoryName: 'notes-app' };
@@ -270,17 +271,17 @@ describe('validating a project config', () => {
     );
   });
 
-  it('refuses a demo files section that names no folder', () => {
-    assert.deepEqual(
-      validateProjectConfig({ ...MINIMAL_CONFIG, demoFiles: { folder: '' } }),
-      ['demoFiles.folder must name the folder that holds the demo files'],
-    );
+  it('takes a demos section that only names where demo files are, for a project that joins demos but records none on a box', () => {
     assert.deepEqual(
       validateProjectConfig({
         ...MINIMAL_CONFIG,
-        demoFiles: { folder: 'demos', suffix: '.json' },
+        demos: { filesFolder: 'showcase/demos' },
       }),
-      ['demoFiles has a key it does not take: suffix'],
+      [],
+    );
+    assert.deepEqual(
+      validateProjectConfig({ ...MINIMAL_CONFIG, demos: { filesFolder: '' } }),
+      ['demos.filesFolder must name the folder that holds the demo files'],
     );
   });
 
@@ -324,16 +325,23 @@ describe('filling in the defaults', () => {
     assert.equal(config.app.apiReadyPath, '/');
   });
 
-  it('looks for demo files in demos unless the project names another folder', () => {
-    assert.deepEqual(applyDefaults(MINIMAL_CONFIG, PROJECT).demoFiles, {
-      folder: 'demos',
-    });
-    assert.deepEqual(
-      applyDefaults(
-        { ...MINIMAL_CONFIG, demoFiles: { folder: 'showcase/demos' } },
-        PROJECT,
-      ).demoFiles,
-      { folder: 'showcase/demos' },
+  it('finds demo files in demos.filesFolder, else beside the demo scripts, else in demos', () => {
+    const withDemos = (demos) =>
+      resolveDemoFilesFolder(
+        applyDefaults({ ...MINIMAL_CONFIG, demos }, PROJECT),
+      );
+    assert.equal(
+      withDemos({ filesFolder: 'showcase/demos' }),
+      'showcase/demos',
+    );
+    assert.equal(withDemos(EVERY_KEY_CONFIG.demos), 'showcase/demos');
+    assert.equal(
+      withDemos({ ...EVERY_KEY_CONFIG.demos, filesFolder: undefined }),
+      'e2e/demos',
+    );
+    assert.equal(
+      resolveDemoFilesFolder(applyDefaults(MINIMAL_CONFIG, PROJECT)),
+      'demos',
     );
   });
 });

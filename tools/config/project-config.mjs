@@ -46,7 +46,6 @@ const TOP_LEVEL_KEYS = [
   'evidenceDependencies',
   'media',
   'narration',
-  'demoFiles',
 ];
 
 // Every section's keys, so a misspelt key anywhere is refused rather than quietly ignored.
@@ -76,7 +75,14 @@ const KEYS_BY_SECTION = {
   ],
   'routes.fromSources.pageFiles[]': ['file', 'prefix'],
   walkthroughs: ['folder', 'suffix', 'record', 'recordingsFolder'],
-  demos: ['folder', 'suffix', 'record', 'recordingsFolder', 'devBoxes'],
+  demos: [
+    'folder',
+    'suffix',
+    'record',
+    'recordingsFolder',
+    'devBoxes',
+    'filesFolder',
+  ],
   video: ['record', 'videosFolder'],
   redGreen: ['projectMarker', 'projectFolders', 'sharedPaths'],
   scenarios: ['folder', 'suffix', 'capture', 'safetySet', 'safetySetTriggers'],
@@ -85,7 +91,6 @@ const KEYS_BY_SECTION = {
   evidenceDependencies: EVIDENCE_KINDS,
   media: ['stackName', 'region', 'profile', 'prefix', 'retentionDays'],
   narration: ['voiceId', 'engine', 'region'],
-  demoFiles: ['folder'],
 };
 const LIST_MARK = '[]';
 const DEMO_COMMAND_KEYS = ['folder', 'suffix', 'record', 'recordingsFolder'];
@@ -162,7 +167,6 @@ export function validateProjectConfig(config) {
     ...checkStringList(config.doctor?.allowedCopies, 'doctor.allowedCopies', {
       allowEmpty: false,
     }),
-    ...checkDemoFiles(config.demoFiles),
   ];
 }
 
@@ -205,14 +209,6 @@ function checkMedia(media) {
       ? []
       : ['media.prefix must be a folder such as pr/{repository}'];
   return [...missing, ...prefixProblems];
-}
-
-function checkDemoFiles(demoFiles) {
-  if (demoFiles === undefined) return [];
-  if (!isPlainObject(demoFiles) || !isFilledString(demoFiles.folder)) {
-    return ['demoFiles.folder must name the folder that holds the demo files'];
-  }
-  return [];
 }
 
 function checkAppFor(evidenceKinds, app) {
@@ -276,6 +272,20 @@ function checkCommandSection(evidenceKinds, kind, key, section, requiredKeys) {
 function checkDemos(demos, refusedHosts) {
   if (demos === undefined) return [];
   if (!isPlainObject(demos)) return ['demos must be an object'];
+  const filesFolderProblems =
+    demos.filesFolder === undefined || isFilledString(demos.filesFolder)
+      ? []
+      : ['demos.filesFolder must name the folder that holds the demo files'];
+  if (isOnlyJoiningDemos(demos)) return filesFolderProblems;
+  return [...filesFolderProblems, ...checkDemoRecording(demos, refusedHosts)];
+}
+
+// A project may join recorded clips into demos without recording any demo on a box itself.
+function isOnlyJoiningDemos(demos) {
+  return Object.keys(demos).every((key) => key === 'filesFolder');
+}
+
+function checkDemoRecording(demos, refusedHosts) {
   const missing = DEMO_COMMAND_KEYS.filter(
     (key) => !isFilledString(demos[key]),
   ).map((key) => `demos.${key} is missing`);
@@ -359,7 +369,6 @@ export function applyDefaults(config, { projectRoot, repositoryName }) {
       region: config.media.region,
       ...config.narration,
     },
-    demoFiles: { folder: DEFAULT_DEMO_FILES_FOLDER, ...config.demoFiles },
   };
 }
 
@@ -373,6 +382,15 @@ function withAppDefaults(app = {}) {
     ports: {},
     ...app,
   };
+}
+
+// Demo files sit beside the demo scripts unless the adapter names a folder of their own.
+export function resolveDemoFilesFolder(config) {
+  return (
+    config.demos?.filesFolder ??
+    config.demos?.folder ??
+    DEFAULT_DEMO_FILES_FOLDER
+  );
 }
 
 // The repository's name is in the prefix so two repos' PR numbers never share a folder.

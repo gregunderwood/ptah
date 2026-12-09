@@ -38,7 +38,10 @@ import {
   shootPictures,
   writeJson,
 } from './video-assembly.mjs';
-import { loadProjectConfig } from '../config/project-config.mjs';
+import {
+  loadProjectConfig,
+  resolveDemoFilesFolder,
+} from '../config/project-config.mjs';
 
 export const DEMO_KIND = 'demo';
 
@@ -157,7 +160,7 @@ async function readDemoSetting(name) {
     config,
     paths: describeDemoPaths({
       projectRoot: config.projectRoot,
-      demoFilesFolder: config.demoFiles.folder,
+      demoFilesFolder: resolveDemoFilesFolder(config),
       name,
     }),
   };
