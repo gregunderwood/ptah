@@ -1,0 +1,22 @@
+{
+  "pullRequest": {
+    "number": 101,
+    "title": "feat(notes): list the notes at the command line and on a page",
+    "body": "Closes #1.\n\nThe notes could only be read in the source.\n\n## What changed\n\n- **A command lists the notes.** Each with whether it is done.\n- **A page lists the notes.** At /notes.\n\n## Verified locally\n\n- **The gate passed.** node --test.\n\n## After merge\n\n- Nothing to deploy: the fixture runs only on a developer's machine.",
+    "headSha": "abc1234def5678abc1234def5678abc1234def56",
+    "headBranch": "1-list-notes",
+    "url": "https://github.com/owner/fixture-notes/pull/101"
+  },
+  "plan": "plan.json",
+  "manifest": "stub-manifest.json",
+  "comments": [
+    {
+      "id": 1,
+      "body": "## Review round 1\n\n1. **nit**: **The page title could name the count.** `app/pages.mjs:5`.\n\nCount: 0 blocking, 0 important, 1 nit."
+    },
+    {
+      "id": 2,
+      "body": "## Nits addressed\n\n1. **Left.** The count is printed by the command, which is what the plan proves."
+    }
+  ]
+}

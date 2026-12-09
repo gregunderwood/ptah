@@ -1,0 +1,126 @@
+---
+name: open-pr
+description: Open a pull request the way the shared cycle expects. Covers the project's gate, the PR body, capturing the evidence the issue's showcase plan lists with the ptah tools, and naming what was not captured. Use when a branch's work is done and is ready for a PR, or when a PR's evidence needs capturing or refreshing.
+---
+
+# Open a PR
+
+The work is on its own branch, `<issue#>-<short-slug>` off `main`, for one issue. Read the
+project's adapter first, since the gate, the ports and the capture commands come from it:
+
+```bash
+npx ptah config show
+```
+
+Follow these steps in order.
+
+## 1. Run the gate
+
+Run every command in the adapter's `gate.commands`, in order, before opening the PR, not after.
+The project's AGENTS.md or CLAUDE.md may say more about running them, such as what they need
+running first or how to run them in a second worktree. If anything fails, fix it before going on.
+
+## 2. Commit and push
+
+- Use a conventional-commit subject (`feat(web):`, `fix(server):`, `docs:`) with a body that says why.
+- Add `Signed-off-by` (`git commit -s`).
+- **Never add a `Co-Authored-By` trailer or any other AI attribution.**
+
+## 3. Open the PR
+
+Write the body in this shape:
+
+```markdown
+Closes #N.
+
+<One paragraph on why the change was needed.>
+
+## What changed
+
+- **A bold sentence for each change.** Then any detail.
+
+## Verified locally
+
+<The gate, plus anything run on real hardware or a real stack.>
+
+## Not captured
+
+<Only when a planned item was not captured: one bullet per item, `**<id>**: <the reason>.`>
+
+## After merge
+
+<Deploys and hardware steps still to do. Say what is deliberately left out and which issue tracks it.>
+```
+
+If the branch has been deployed to a real host for a bench test, say so under Verified locally,
+because the host is then running code `main` does not have. Write a bench run as a bullet that
+opens `**Bench run on <host>:**`. That lead is the only way `present` counts a bench run as the
+proof of a planned safety item.
+
+## 4. Capture what the showcase plan lists
+
+Read the plan on the issue the PR closes:
+
+```bash
+npx ptah plan read <issue>
+```
+
+Run each item's tool from the PR's pushed, clean head. Each posts one comment on the PR and updates
+it on a rerun, so rerun it after pushing commits that change what it shows. The tools that read
+the plan find it through the PR body's `Closes #N`; for a PR that is only `Part of #N`, save the
+plan with `npx ptah plan read <issue> > dist/showcase/plans/<issue>.json` and pass `--plan` to the
+tool.
+
+| `kind`                | Command                                                                                                                                                                                                          |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `screenshots`         | `npx ptah screenshots <pr> <page>...`, the `pages` from `details`. Add `--after-only` for `"mode": "after-only"` and `--history` for `"history": true`.                                                          |
+| `walkthrough`         | `npx ptah walkthrough <pr> <name>...`, each name the `script` file's name without the adapter's `walkthroughs.suffix`.                                                                                           |
+| `api-examples`        | `npx ptah api-examples <pr>`, for every `api-examples` item.                                                                                                                                                     |
+| `red-green`           | `npx ptah red-green <pr>`, for every `red-green` item.                                                                                                                                                           |
+| `scenario-comparison` | The adapter's `scenarios.capture` command, given `<pr>`. Slow: run it in the background, and keep the time each side took in the PR body.                                                                        |
+| `safety`              | No tool. Its proof is the red-green spec it names, or a `**Bench run on <host>:**` bullet under Verified locally.                                                                                                |
+| `terminal`            | `npx ptah terminal <pr> <id> -- <command>`, once per item, with the command its `setup` names. Add `--plan <file>` when the body says `Part of #N`. A credential goes in as `env NAME=value` before the command. |
+| `event-timeline`      | No tool yet. Name the item under Not captured, and put anything checked by hand under Verified locally.                                                                                                          |
+
+- **A screenshot `setup` that starts with `Stub:`** is a state the app cannot reach by itself.
+  Shoot it from the project's stubbed responses, as its own docs describe.
+- **Each stack takes one run at a time, and the tools queue for it.** The screenshots and the API
+  examples start the app on the ports in the adapter's `app.ports`; the walkthroughs and the video
+  run the adapter's recorders. A tool whose stack is busy prints once which PR and worktree hold it
+  and waits its turn, so run it in the background and wait for it to finish rather than retrying
+  by hand. It refuses only after 45 minutes (`SHOWCASE_LOCK_WAIT`, in seconds), naming the holder,
+  or when something outside the tools holds a port, naming the port: put either reason under Not
+  captured.
+- **The uploads need AWS credentials.** Sign in first with `aws login`. The tools use the
+  adapter's `media.profile` unless `AWS_PROFILE` is already set.
+- **A terminal session never records a credential or a real host.** `ptah terminal` masks the
+  value of any variable whose name looks like a credential, any bearer token or JWT and any
+  password in a URL, and refuses a command naming a host in the adapter's
+  `terminal.refusedHosts`. Give a planned demo credential a made-up value, and pass it through the
+  environment or as `env NAME=value sh -c '... $NAME ...'`, never typed inside a script, which is
+  refused.
+- **A `"capture": "now"` item** was taken before any code changed, so no tool posts it on the PR.
+  Put what it showed under Verified locally, as a `**Bench run on <host>:**` bullet for hardware,
+  or name it under Not captured.
+- **What each tool does** is in [the showcase reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md).
+
+**If the issue has no plan**, as for one started before plans, post screenshots before and after
+for a page the PR changes, as above, and a video if the PR is about interaction or adds or changes
+an end-to-end spec, when the adapter has a `video` recorder:
+
+```bash
+npx ptah video <pr> [spec...]
+```
+
+## 5. Name what was not captured
+
+Every planned item not shown on the PR, by its comment or a Verified locally bullet, goes under
+`## Not captured` in the PR body, with the reason: no tool for its kind yet, an AWS sign-in that
+has expired, a state that could not be reached. Update the body with
+`gh api -X PATCH repos/{owner}/{repo}/pulls/<pr> -F body=@<file>`, since `gh pr edit` fails in a
+repo with classic Projects. The reviewer rates missing evidence with no reason as important.
+
+## 6. Hand over to review
+
+Review then follows the `ptah:review-round` skill, run by someone other than the author. Merging is
+the user's call: never merge your own PR, and never push to `main`.

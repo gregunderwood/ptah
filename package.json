@@ -1,0 +1,58 @@
+{
+  "name": "ptah",
+  "version": "0.1.0",
+  "description": "The development cycle's tools: showcase plans, evidence capture, review rounds and the PR deck, configured per project by ptah.config.",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22.4"
+  },
+  "bin": {
+    "ptah": "bin/ptah"
+  },
+  "files": [
+    "bin/",
+    "tools/",
+    "!tools/**/*.test.mjs",
+    "!tools/showcase/review-fixtures/"
+  ],
+  "exports": {
+    "./config": "./tools/config/project-config.mjs",
+    "./walkthrough": {
+      "types": "./tools/walkthrough/walkthrough.d.mts",
+      "default": "./tools/walkthrough/walkthrough.mjs"
+    },
+    "./walkthrough/settings": {
+      "types": "./tools/walkthrough/recording-settings.d.mts",
+      "default": "./tools/walkthrough/recording-settings.mjs"
+    },
+    "./showcase/*": "./tools/showcase/*",
+    "./lib/*": "./tools/lib/*",
+    "./pr-video/*": "./tools/pr-video/*"
+  },
+  "scripts": {
+    "test": "node --test 'tools/**/*.test.mjs' 'scripts/**/*.test.mjs'",
+    "check:project-strings": "scripts/check-project-strings.sh",
+    "check:plugin": "claude plugin validate . && claude plugin validate plugins/ptah",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "gate": "npm run format:check && npm test && npm run check:project-strings"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "jsdom": "~22.1.0",
+    "prettier": "^3.3.0"
+  },
+  "peerDependencies": {
+    "@playwright/test": "^1.65.2"
+  },
+  "peerDependenciesMeta": {
+    "@playwright/test": {
+      "optional": true
+    }
+  }
+}

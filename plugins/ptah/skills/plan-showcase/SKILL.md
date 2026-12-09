@@ -1,0 +1,124 @@
+---
+name: plan-showcase
+description: Decide what evidence an issue's PR will show, before it is built, and post it on the issue as one showcase plan comment. Covers the story, the evidence list by kind, the build obligations, and what to capture now, within what the project's ptah.config allows. Use when an issue starts, when its scope changes, or when asked what an issue's PR should show.
+---
+
+# Plan an issue's showcase
+
+The plan decides what the PR will show while there is still time to build for it: a stubbed state,
+a seed, a walkthrough script. It is written for **developers and product owners**, so say what a
+person sees or can do, not how the code does it. The evidence kinds, the plan format and how the
+plan is used later are in [the showcase reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md).
+Follow these steps in order.
+
+## 1. Read the project's adapter
+
+```bash
+npx ptah config show
+```
+
+It prints the project's `ptah.config` with its defaults filled in. Keep it to hand: `evidenceKinds`
+is every kind this project can capture, `codeMap` says where to look, `safety` names the safety
+doc and what triggers it, `routes`, `walkthroughs` and `scenarios` say what exists. If the command
+fails because the project has no `ptah.config`, stop and say so: the project needs an adapter
+first, as the ptah README describes.
+
+## 2. Read the issue
+
+```bash
+gh issue view <n> --json title,body,comments --jq '.title, .body, (.comments[] | "--- \(.author.login):\n\(.body)")'
+```
+
+`gh issue view --comments` fails in a repo that still has classic Projects, so use `--json`. Read
+the "Done when" closely: each item in it should be proved by something in the plan. Read the
+issues it builds on too, and any earlier plan:
+
+```bash
+npx ptah plan read <n>
+```
+
+## 3. Look at the code the issue will touch
+
+Find the pages, endpoints, commands and modules the change will reach, starting from each area in
+the adapter's `codeMap`, and classify the change with the signals table in [the showcase
+reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#evidence-kinds).
+
+If the adapter's `safety.doc` is set and the change touches anything its `safety.triggers` name,
+read that doc first.
+
+## 4. Decide whether there is a showcase
+
+Docs-only and refactor-only work has **no showcase**: there is nothing to see beyond the diff and
+the gate. Write the story, set `"noShowcase": true` with an empty `evidence` list, and go to
+step 8. A refactor that changes what a page shows or what an endpoint answers is not refactor-only.
+
+## 5. Write the story
+
+Three sentences in `story`, in plain words a product owner follows:
+
+- `before`: the pain today, as someone feels it.
+- `change`: what changes for them.
+- `why`: why it matters.
+
+## 6. List the evidence
+
+One item per thing to prove, each with:
+
+- `id`: kebab-case and unique in the plan, such as `send-walkthrough`. The capture tools match
+  items by it.
+- `kind`: one of the adapter's `evidenceKinds`. `npx ptah plan check` refuses any other.
+- `proves`: one sentence a product owner can check against what they see.
+- `setup`: the state it needs, or empty. A state the app cannot reach on its own, such as a
+  refusal or a failing dependency, starts with `Stub:` and is shot from stubbed responses. For a
+  `terminal` item, `setup` is the command to record.
+- `capture`: `now` for a before state that cannot be rebuilt from the merge-base later, such as
+  real hardware or production; otherwise `pre-review`.
+- `details`: what that kind needs, as [the reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#the-plan) lists.
+
+These rules are not optional:
+
+- **A safety item is mandatory** when the change touches anything in the adapter's
+  `safety.triggers`. State the invariant and name the specs or bench run that prove it.
+- **A rule or control change gets a scenario comparison** when the adapter has `scenarios`: the
+  same scenarios run on the base and the branch, named in `details.scenarios` from its
+  `scenarios.folder`.
+- **A change to anything in `scenarios.safetySetTriggers` plays `scenarios.safetySet`**, whatever
+  else it picks.
+- **A walkthrough for anything the user does**, when the project captures walkthroughs, with its
+  script at `<walkthroughs.folder>/<name><walkthroughs.suffix>`.
+- **API examples cover the happy path and each error code** the endpoint can answer. Write a
+  value the capture tool looks up in braces, such as `/api/users/{ada}/settings` for that user's
+  id. Every path starts with the adapter's `app.apiPrefix`.
+- **Use only page paths, API routes and scenarios that exist**, or that the issue adds. Step 8's
+  check warns about any it cannot find in the adapter's `routes`. A screenshot page is a concrete
+  path, such as `users/ada`, never a pattern like `users/:slug`.
+- **On a rerun, keep the id of every item that still exists**, and only add or remove ids. The
+  manifest matches captures to items by id, so a renamed item loses its capture.
+
+## 7. List the build obligations
+
+One sentence for each thing the implementation must add so the evidence can be captured: a stub,
+a seed, a refusal the app must answer, a walkthrough script.
+
+## 8. Check, read, and post
+
+Write the plan as JSON to `dist/showcase/plans/<n>.json`, in the format in [the
+reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#the-plan). Then:
+
+```bash
+npx ptah plan check dist/showcase/plans/<n>.json    # refuses an invalid plan or one that does not fit the adapter, warns about unknown routes and scenarios
+npx ptah plan render dist/showcase/plans/<n>.json   # the comment, to read before posting
+npx ptah plan post <n> dist/showcase/plans/<n>.json
+```
+
+Fix every problem `check` names. For each warning, confirm the issue adds that page, route or
+scenario, or correct the name. `post` puts **one** comment on the issue, marked
+`<!-- showcase-plan -->`, with the readable sections first and the JSON last. Both halves are
+rendered from the same JSON, so never edit the comment by hand: change the file and post again,
+and the same comment is updated.
+
+## 9. Hand over
+
+- Capture every `now` item straight away, before any code changes.
+- The implementation builds the obligations along with the change.
+- When the PR opens, the `ptah:open-pr` skill captures the rest.

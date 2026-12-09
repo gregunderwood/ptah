@@ -1,0 +1,17 @@
+{
+  "description": "Gives every session the shared rules and the development cycle, again after a clear or a compaction.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/share-rules.sh"]
+          }
+        ]
+      }
+    ]
+  }
+}
