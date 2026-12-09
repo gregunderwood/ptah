@@ -60,6 +60,13 @@ const EVERY_KEY_CONFIG = {
     record: 'npx playwright test',
     recordingsFolder: 'dist/walkthroughs',
   },
+  demos: {
+    folder: 'e2e/demos',
+    suffix: '.demo.ts',
+    record: 'npx playwright test --config e2e/playwright.demo.config.ts',
+    recordingsFolder: 'dist/demos',
+    devBoxes: ['bench-box'],
+  },
   video: { record: 'npx playwright test', videosFolder: 'dist/videos' },
   redGreen: {
     projectMarker: 'package.json',
@@ -205,6 +212,53 @@ describe('validating a project config', () => {
     );
   });
 
+  it('needs every part of the demos section, and the dev boxes by name', () => {
+    assert.deepEqual(
+      validateProjectConfig({
+        ...MINIMAL_CONFIG,
+        demos: { folder: 'e2e/demos', suffix: '.demo.ts' },
+      }),
+      [
+        'demos.record is missing',
+        'demos.recordingsFolder is missing',
+        'demos.devBoxes must list the dev boxes a demo may record on, by name',
+      ],
+    );
+    assert.deepEqual(
+      validateProjectConfig({
+        ...MINIMAL_CONFIG,
+        demos: { ...EVERY_KEY_CONFIG.demos, devBoxes: [] },
+      }),
+      ['demos.devBoxes must list the dev boxes a demo may record on, by name'],
+    );
+  });
+
+  it('refuses a dev box given by number, under .local, or one the adapter also calls production', () => {
+    assert.deepEqual(
+      validateProjectConfig({
+        ...MINIMAL_CONFIG,
+        demos: {
+          ...EVERY_KEY_CONFIG.demos,
+          devBoxes: [
+            '192.168.1.50',
+            '1234',
+            '127.1',
+            'bench-box.local',
+            'Production-Box',
+          ],
+        },
+        terminal: { refusedHosts: ['production-box'] },
+      }),
+      [
+        'demos.devBoxes: 192.168.1.50 is a number; name the box instead',
+        'demos.devBoxes: 1234 is a number; name the box instead',
+        'demos.devBoxes: 127.1 is a number; name the box instead',
+        'demos.devBoxes: bench-box.local ends in .local; list the box without it, which an address may still carry',
+        'demos.devBoxes: Production-Box is also in terminal.refusedHosts, so it is a production box',
+      ],
+    );
+  });
+
   it('refuses an API route with no method', () => {
     assert.deepEqual(
       validateProjectConfig({
@@ -251,6 +305,7 @@ describe('filling in the defaults', () => {
     assert.equal(config.redGreen.projectMarker, 'package.json');
     assert.deepEqual(config.terminal.refusedHosts, []);
     assert.deepEqual(config.doctor.allowedCopies, []);
+    assert.equal(config.demos, null);
     assert.equal(config.app.apiReadyPath, '/');
   });
 });
@@ -270,6 +325,23 @@ describe('the config as shell variables', () => {
       /^PTAH_APP_START='npm run serve -- --name '\\''notes'\\'''$/m,
     );
     assert.match(shellVariables, /^PTAH_MEDIA_PREFIX='pr\/notes-app'$/m);
+  });
+
+  it('gives the shell the demos section, and leaves it empty when there is none', () => {
+    const withDemos = describeShellVariables(
+      applyDefaults(EVERY_KEY_CONFIG, PROJECT),
+    );
+    assert.match(withDemos, /^PTAH_DEMOS_FOLDER='e2e\/demos'$/m);
+    assert.match(withDemos, /^PTAH_DEMOS_SUFFIX='\.demo\.ts'$/m);
+    assert.match(
+      withDemos,
+      /^PTAH_DEMOS_RECORD='npx playwright test --config e2e\/playwright\.demo\.config\.ts'$/m,
+    );
+    assert.match(withDemos, /^PTAH_DEMOS_RECORDINGS_FOLDER='dist\/demos'$/m);
+    const withoutDemos = describeShellVariables(
+      applyDefaults(MINIMAL_CONFIG, PROJECT),
+    );
+    assert.match(withoutDemos, /^PTAH_DEMOS_RECORD=''$/m);
   });
 });
 

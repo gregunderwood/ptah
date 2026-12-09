@@ -208,6 +208,7 @@ ptah walkthrough 270 user-settings        # only this one, by file name or plan 
 ptah walkthrough --plan dist/showcase/plans/12.json 140   # a Part of #N PR
 ptah walkthrough --local                  # every walkthrough, recorded with the player, posted nowhere
 ptah walkthrough --local --plan plan.json # the plan's walkthroughs, posted nowhere
+ptah walkthrough --local --box http://bench-box:8080 install   # a demo on a dev box, posted nowhere
 ptah video 164 [spec...]                  # the end-to-end specs at test speed
 ```
 
@@ -250,6 +251,26 @@ config>` with the app started by the config's `webServer` or by the project's ow
   one comment marked `<!-- showcase-walkthrough -->`, whose section for a plan item names it:
   ``For the showcase plan's `<id>` item.`` It records a `walkthrough` item per walkthrough in the
   manifest, under its plan id.
+- **`--box <address>` records demos on a real dev box**, not walkthroughs on the stack. A demo
+  is a script written with `ptah/walkthrough`, in the adapter's `demos.folder` with its
+  `demos.suffix`, recorded by `demos.record` with `PTAH_BOX_URL` set to the box and
+  `PTAH_RECORDINGS_FOLDER` to `demos.recordingsFolder`. It takes no stack lock, starts no app and
+  resets nothing: the demo drives the box's own app and leaves it as the demo left it. Each demo
+  gets an mp4 and a GIF side by side in its folder, which the run prints; it writes no player
+  page and uploads and posts nothing. Give each demo by name, not a path; a stack walkthrough's
+  name is refused, and so is any script with `prepare` or `cleanUp` while `PTAH_BOX_URL` is set,
+  since those set up and clear data a real box must keep.
+- **A box records only under `--local`**, so a demo on a real box never reaches a PR.
+- **The box must be a dev box the adapter lists**, in `demos.devBoxes`, checked before anything
+  records. An address is refused when it is not an http or https address, carries a username or
+  password, gives the box by number, has a production box's name from `terminal.refusedHosts` as
+  any of its labels, or names a box the list does not have. An address may add `.local` to a
+  listed name, as mDNS gives it; the list itself names each box without it, and never by
+  number. The demo's Playwright config can check again before a browser opens:
+  `await requireDevBox(process.env.PTAH_BOX_URL)` from `ptah/showcase/dev-box-rule.mjs` returns
+  the address or throws the refusal. The fixture's
+  [demos](https://github.com/gregunderwood/ptah/tree/main/fixture/demos) record against
+  `localhost`, its one dev box, with the fixture app started by hand.
 - **The adapter's `video.record` records the specs** with `PTAH_VIDEOS_FOLDER` set, writing each
   test's webm in run order. `ptah video` joins each spec's tests into one mp4 and posts them with a
   player. It needs ffmpeg: `$FFMPEG`, or `ffmpeg` on the `PATH`.
