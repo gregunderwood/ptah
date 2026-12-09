@@ -105,11 +105,11 @@ const DETAILS_CHECKERS = {
 
 const CAPTURE_TOOLS = {
   screenshots: '`ptah screenshots`',
-  walkthrough: 'The walkthrough recorder',
+  walkthrough: '`ptah walkthrough`',
   'api-examples': '`ptah api-examples`',
   'red-green': '`ptah red-green`',
   'event-timeline': 'The walkthrough recorder',
-  'scenario-comparison': '`tools/showcase/scenarios`',
+  'scenario-comparison': "The adapter's `scenarios.capture` command",
   safety: 'Written up by hand',
   terminal: '`ptah terminal`',
 };

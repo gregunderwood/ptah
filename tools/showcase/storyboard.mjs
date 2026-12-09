@@ -73,16 +73,16 @@ const TEST_FILE = /\.(?:spec|test)\.[cm]?[jt]sx?$/;
 const CHANGED_FILES_NAMED_AT_MOST = 3;
 
 const RECAPTURE_COMMANDS = {
-  screenshots: (context, item) =>
-    `npx ptah screenshots ${describeScreenshotOptions(context, item)}${context.pullRequest.number} ${listRecapturePages(context, item).join(' ')}`,
-  walkthrough: (context, item) =>
-    `npx ptah walkthrough ${context.pullRequest.number} ${item.id}`,
+  screenshots: describeScreenshotsRecapture,
+  // Every walkthrough shares one comment, so recording only the stale one would drop the others from it.
+  walkthrough: (context) =>
+    `ptah walkthrough ${describePlanOption(context)}${context.pullRequest.number}`,
   'api-examples': (context) =>
-    `npx ptah api-examples ${context.pullRequest.number}`,
-  'red-green': (context) => `npx ptah red-green ${context.pullRequest.number}`,
+    `ptah api-examples ${context.pullRequest.number}`,
+  'red-green': (context) => `ptah red-green ${context.pullRequest.number}`,
   terminal: (context, item) =>
-    `npx ptah terminal ${describePlanOption(context)}${context.pullRequest.number} ${item.id} -- ${readTerminalCommand(context, item) ?? '<command>'}`,
-  reel: (context) => `npx ptah reel ${context.pullRequest.number}`,
+    `ptah terminal ${describePlanOption(context)}${context.pullRequest.number} ${item.id} -- ${readTerminalCommand(context, item) ?? '<command>'}`,
+  reel: (context) => `ptah reel ${context.pullRequest.number}`,
 };
 
 // A path ending in a slash, or the whole checkout, covers everything under it but tests, which change nothing on screen; any other path is one file.
@@ -113,6 +113,15 @@ const EVIDENCE_SCENE_BUILDERS = {
 };
 
 const CAPTURED_KINDS = Object.keys(EVIDENCE_SCENE_BUILDERS);
+
+// A comment and the manifest can name one capture differently, so it is recognised by its files; a walkthrough's player page is shared by every video of its run.
+const SAME_CAPTURE_TESTS = {
+  screenshots: isSharingAnyFile,
+  walkthrough: (item, otherItem) =>
+    Boolean(item.files?.mp4) &&
+    item.files.mp4 === otherItem.files?.mp4 &&
+    item.script === otherItem.script,
+};
 
 // A capture tool names its items its own way, so a plan item is found by its id, else by what it captures.
 const PLAN_ITEM_FINDERS = {
@@ -176,13 +185,113 @@ function createContext({
     pullRequest,
     plan,
     planFile: planFile ?? null,
-    evidence,
+    evidence: dropPagesShownUnderTheirPlanId(
+      mergeSameCaptures(evidence, plan, pullRequest.headSha),
+      plan,
+    ),
     evidenceData: evidenceData ?? {},
     changedFilesSinceCapture: changedFilesSinceCapture ?? {},
     comments: comments ?? [],
     gate: gate ?? null,
     headSha: pullRequest.headSha,
   };
+}
+
+// One capture read back from both its PR comment and the manifest is one item, kept under the id its plan item has.
+export function mergeSameCaptures(evidence, plan, headSha) {
+  const merged = [];
+  for (const item of evidence) {
+    const sameCaptureIndex = merged.findIndex((mergedItem) =>
+      isSameCapture(mergedItem, item),
+    );
+    if (sameCaptureIndex === -1) {
+      merged.push(item);
+      continue;
+    }
+    merged[sameCaptureIndex] = mergeCapture(
+      merged[sameCaptureIndex],
+      item,
+      plan,
+      headSha,
+    );
+  }
+  return merged;
+}
+
+// A reshoot from the plan leaves an older Screenshots comment on the PR, so a page it shares with its plan item's own capture is shown once, from that capture.
+export function dropPagesShownUnderTheirPlanId(evidence, plan) {
+  const context = { plan };
+  return evidence.flatMap((item) => {
+    if (item.kind !== 'screenshots') return [item];
+    const pagesShownElsewhere = listFilePages(item).filter((filePage) =>
+      isShownUnderItsPlanId(context, evidence, item, filePage),
+    );
+    if (pagesShownElsewhere.length === 0) return [item];
+    const isKeptPage = (filePage) => !pagesShownElsewhere.includes(filePage);
+    const files = Object.fromEntries(
+      Object.entries(item.files).filter(([key]) =>
+        isKeptPage(readScreenshotFilePage(key)),
+      ),
+    );
+    if (Object.keys(files).length === 0) return [];
+    const pages = item.pages?.filter((page) =>
+      isKeptPage(toScreenshotFilePage(page)),
+    );
+    return [{ ...item, files, ...(pages ? { pages } : {}) }];
+  });
+}
+
+function isShownUnderItsPlanId(context, evidence, item, filePage) {
+  const planItem = findScreenshotPlanItem(context, item, filePage);
+  if (!planItem || planItem.id === item.id) return false;
+  return evidence.some(
+    (otherItem) =>
+      otherItem.kind === 'screenshots' &&
+      otherItem.id === planItem.id &&
+      listFilePages(otherItem).includes(filePage),
+  );
+}
+
+function readScreenshotFilePage(key) {
+  return SCREENSHOT_KEY.exec(key)?.[1] ?? null;
+}
+
+function isSameCapture(item, otherItem) {
+  if (item.kind !== otherItem.kind) return false;
+  const isSameCaptureOfKind = SAME_CAPTURE_TESTS[item.kind];
+  return Boolean(isSameCaptureOfKind?.(item, otherItem));
+}
+
+function isSharingAnyFile(item, otherItem) {
+  const fileUrls = new Set(Object.values(item.files ?? {}));
+  return Object.values(otherItem.files ?? {}).some((url) => fileUrls.has(url));
+}
+
+function mergeCapture(item, otherItem, plan, headSha) {
+  const [kept, dropped] = isPreferredCopy(otherItem, item, plan, headSha)
+    ? [otherItem, item]
+    : [item, otherItem];
+  return {
+    ...kept,
+    files: { ...dropped.files, ...kept.files },
+    ...(kept.pages || dropped.pages
+      ? {
+          pages: [
+            ...new Set([...(kept.pages ?? []), ...(dropped.pages ?? [])]),
+          ],
+        }
+      : {}),
+  };
+}
+
+function isPreferredCopy(item, otherItem, plan, headSha) {
+  const isPlanned = (candidate) =>
+    (plan?.evidence ?? []).some(
+      (planItem) =>
+        planItem.kind === candidate.kind && planItem.id === candidate.id,
+    );
+  if (isPlanned(item) !== isPlanned(otherItem)) return isPlanned(item);
+  return isCapturedAt(item, headSha) && !isCapturedAt(otherItem, headSha);
 }
 
 export function describePullRequestTitle(title) {
@@ -320,6 +429,15 @@ function describeRecapture(context, item) {
   const command = RECAPTURE_COMMANDS[item.kind];
   if (!command) return `capture ${item.id} again by hand, at head`;
   return command(context, item);
+}
+
+// A planned item is shot again from the plan, so it keeps its own comment rather than posting an unnamed one.
+function describeScreenshotsRecapture(context, item) {
+  const pullRequest = context.pullRequest.number;
+  if (findSameIdPlanItem(context, item)) {
+    return `ptah screenshots ${describePlanOption(context)}--item ${item.id} ${pullRequest}`;
+  }
+  return `ptah screenshots ${describeScreenshotOptions(context, item)}${pullRequest} ${listRecapturePages(context, item).join(' ')}`;
 }
 
 function describeScreenshotOptions(context, item) {

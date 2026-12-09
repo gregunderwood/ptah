@@ -21,6 +21,7 @@ export const DEFAULT_MEDIA_PREFIX = `pr/${REPOSITORY_PLACEHOLDER}`;
 export const DEFAULT_GATE_CHECK_NAME = 'gate';
 export const DEFAULT_NARRATION_VOICE = { voiceId: 'Ruth', engine: 'neural' };
 export const DEFAULT_MEDIA_RETENTION_DAYS = 180;
+export const DEFAULT_DEMO_FILES_FOLDER = 'demos';
 export const WHOLE_CHECKOUT = '';
 
 const KEBAB_CASE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -36,10 +37,12 @@ const TOP_LEVEL_KEYS = [
   'app',
   'routes',
   'walkthroughs',
+  'demos',
   'video',
   'redGreen',
   'scenarios',
   'terminal',
+  'doctor',
   'evidenceDependencies',
   'media',
   'narration',
@@ -72,15 +75,28 @@ const KEYS_BY_SECTION = {
   ],
   'routes.fromSources.pageFiles[]': ['file', 'prefix'],
   walkthroughs: ['folder', 'suffix', 'record', 'recordingsFolder'],
+  demos: [
+    'folder',
+    'suffix',
+    'record',
+    'recordingsFolder',
+    'devBoxes',
+    'filesFolder',
+  ],
   video: ['record', 'videosFolder'],
   redGreen: ['projectMarker', 'projectFolders', 'sharedPaths'],
   scenarios: ['folder', 'suffix', 'capture', 'safetySet', 'safetySetTriggers'],
   terminal: ['refusedHosts'],
+  doctor: ['allowedCopies'],
   evidenceDependencies: EVIDENCE_KINDS,
   media: ['stackName', 'region', 'profile', 'prefix', 'retentionDays'],
   narration: ['voiceId', 'engine', 'region'],
 };
 const LIST_MARK = '[]';
+const DEMO_COMMAND_KEYS = ['folder', 'suffix', 'record', 'recordingsFolder'];
+const IPV4_ADDRESS = /^\d{1,3}(\.\d{1,3}){3}$/;
+const IPV6_MARK = ':';
+export const LOCAL_DOMAIN_SUFFIX = '.local';
 
 export async function loadProjectConfig(projectRoot = findProjectRoot()) {
   const configFile = findConfigFile(projectRoot);
@@ -146,7 +162,11 @@ export function validateProjectConfig(config) {
       config.scenarios,
       ['folder', 'suffix', 'capture'],
     ),
+    ...checkDemos(config.demos, config.terminal?.refusedHosts),
     ...checkStringList(config.terminal?.refusedHosts, 'terminal.refusedHosts'),
+    ...checkStringList(config.doctor?.allowedCopies, 'doctor.allowedCopies', {
+      allowEmpty: false,
+    }),
   ];
 }
 
@@ -248,6 +268,58 @@ function checkCommandSection(evidenceKinds, kind, key, section, requiredKeys) {
     .map((requiredKey) => `${key}.${requiredKey} is missing`);
 }
 
+// A demo records on a real box, so the box it may use must never also be one the adapter calls production.
+function checkDemos(demos, refusedHosts) {
+  if (demos === undefined) return [];
+  if (!isPlainObject(demos)) return ['demos must be an object'];
+  const filesFolderProblems =
+    demos.filesFolder === undefined || isFilledString(demos.filesFolder)
+      ? []
+      : ['demos.filesFolder must name the folder that holds the demo files'];
+  if (isOnlyJoiningDemos(demos)) return filesFolderProblems;
+  return [...filesFolderProblems, ...checkDemoRecording(demos, refusedHosts)];
+}
+
+// A project may join recorded clips into demos without recording any demo on a box itself.
+function isOnlyJoiningDemos(demos) {
+  return Object.keys(demos).every((key) => key === 'filesFolder');
+}
+
+function checkDemoRecording(demos, refusedHosts) {
+  const missing = DEMO_COMMAND_KEYS.filter(
+    (key) => !isFilledString(demos[key]),
+  ).map((key) => `demos.${key} is missing`);
+  if (!isListOfFilledStrings(demos.devBoxes)) {
+    return [
+      ...missing,
+      'demos.devBoxes must list the dev boxes a demo may record on, by name',
+    ];
+  }
+  const productionNames = listLowerCaseNames(refusedHosts);
+  const boxProblems = demos.devBoxes.flatMap((box) => {
+    if (isGivenByNumber(normalizeHostname(box))) {
+      return [`demos.devBoxes: ${box} is a number; name the box instead`];
+    }
+    if (box.toLowerCase().endsWith(LOCAL_DOMAIN_SUFFIX)) {
+      return [
+        `demos.devBoxes: ${box} ends in ${LOCAL_DOMAIN_SUFFIX}; list the box without it, which an address may still carry`,
+      ];
+    }
+    if (productionNames.includes(box.toLowerCase())) {
+      return [
+        `demos.devBoxes: ${box} is also in terminal.refusedHosts, so it is a production box`,
+      ];
+    }
+    return [];
+  });
+  return [...missing, ...boxProblems];
+}
+
+function listLowerCaseNames(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(isFilledString).map((name) => name.toLowerCase());
+}
+
 function checkStringList(list, label, { allowEmpty = true } = {}) {
   if (list === undefined) return [];
   if (
@@ -272,6 +344,7 @@ export function applyDefaults(config, { projectRoot, repositoryName }) {
     app: withAppDefaults(config.app),
     routes: { pages: [], apiRoutes: [], ...config.routes },
     walkthroughs: config.walkthroughs ?? null,
+    demos: config.demos ?? null,
     video: config.video ?? null,
     redGreen: {
       projectMarker: 'package.json',
@@ -283,6 +356,7 @@ export function applyDefaults(config, { projectRoot, repositoryName }) {
       ? { safetySet: [], safetySetTriggers: [], ...config.scenarios }
       : null,
     terminal: { refusedHosts: [], ...config.terminal },
+    doctor: { allowedCopies: [], ...config.doctor },
     evidenceDependencies: config.evidenceDependencies ?? {},
     media: {
       prefix: DEFAULT_MEDIA_PREFIX,
@@ -308,6 +382,15 @@ function withAppDefaults(app = {}) {
     ports: {},
     ...app,
   };
+}
+
+// Demo files sit beside the demo scripts unless the adapter names a folder of their own.
+export function resolveDemoFilesFolder(config) {
+  return (
+    config.demos?.filesFolder ??
+    config.demos?.folder ??
+    DEFAULT_DEMO_FILES_FOLDER
+  );
 }
 
 // The repository's name is in the prefix so two repos' PR numbers never share a folder.
@@ -345,6 +428,10 @@ export function describeShellVariables(config) {
     PTAH_WALKTHROUGHS_RECORD: config.walkthroughs?.record ?? '',
     PTAH_WALKTHROUGHS_RECORDINGS_FOLDER:
       config.walkthroughs?.recordingsFolder ?? '',
+    PTAH_DEMOS_FOLDER: config.demos?.folder ?? '',
+    PTAH_DEMOS_SUFFIX: config.demos?.suffix ?? '',
+    PTAH_DEMOS_RECORD: config.demos?.record ?? '',
+    PTAH_DEMOS_RECORDINGS_FOLDER: config.demos?.recordingsFolder ?? '',
     PTAH_VIDEO_RECORD: config.video?.record ?? '',
     PTAH_VIDEO_FOLDER: config.video?.videosFolder ?? '',
   };
@@ -386,6 +473,21 @@ function findUnexpectedKeys(object, allowedKeys, label) {
   return Object.keys(object)
     .filter((key) => !allowedKeys.includes(key))
     .map((key) => `${label} has a key it does not take: ${key}`);
+}
+
+// A browser reads 1234 or 127.1 as an address by number, so the adapter's list is read the same way.
+function normalizeHostname(box) {
+  try {
+    return new URL(`http://${box}`).hostname;
+  } catch {
+    return box;
+  }
+}
+
+// An address by number could be any box, so a box is only ever named.
+export function isGivenByNumber(hostname) {
+  const bareHostname = hostname.replace(/^\[|\]$/g, '');
+  return IPV4_ADDRESS.test(bareHostname) || bareHostname.includes(IPV6_MARK);
 }
 
 function isPort(value) {

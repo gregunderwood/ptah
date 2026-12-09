@@ -1,0 +1,205 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  AD_HOC_SCREENSHOTS_ID,
+  AD_HOC_SCREENSHOTS_MARKER,
+  buildAdHocItem,
+  buildScreenshotManifestItems,
+  describeScreenshotsMarker,
+  formatCaptureLine,
+  readScreenshotsMarkerId,
+  selectScreenshotItems,
+} from './screenshot-items.mjs';
+
+const MEDIA = 'https://media.example/pr/320/abc1234-20261208T060000Z';
+
+function buildPlanItem(id, details) {
+  return {
+    id,
+    kind: 'screenshots',
+    proves: `${id} proves something.`,
+    setup: '',
+    capture: 'pre-review',
+    details: { mode: 'before-after', history: false, ...details },
+  };
+}
+
+const PLAN = {
+  version: 1,
+  issue: 320,
+  evidence: [
+    buildPlanItem('dashboard-before-after', { pages: ['dashboard'] }),
+    buildPlanItem('dashboard-after-only', {
+      pages: ['dashboard'],
+      mode: 'after-only',
+    }),
+    buildPlanItem('runtime-history', {
+      pages: ['reports=reports/runtime', 'rooms'],
+      history: true,
+    }),
+    {
+      id: 'report-tabs',
+      kind: 'walkthrough',
+      proves: 'Not a screenshot.',
+      setup: '',
+      capture: 'pre-review',
+      details: { script: 'apps/site-e2e/src/walkthroughs/report-tabs.walk.ts' },
+    },
+  ],
+};
+
+describe('the Screenshots comment marker', () => {
+  it('carries a plan item’s id, and reads it back', () => {
+    const marker = describeScreenshotsMarker('dashboard-after-only');
+    assert.equal(marker, '<!-- pr-screenshots:dashboard-after-only -->');
+    assert.equal(
+      readScreenshotsMarkerId(`${marker}\n## Screenshots`),
+      'dashboard-after-only',
+    );
+  });
+
+  it('keeps the unnamed marker for pages given on the command line', () => {
+    assert.equal(
+      describeScreenshotsMarker(AD_HOC_SCREENSHOTS_ID),
+      AD_HOC_SCREENSHOTS_MARKER,
+    );
+    assert.equal(
+      readScreenshotsMarkerId(`${AD_HOC_SCREENSHOTS_MARKER}\n## Screenshots`),
+      AD_HOC_SCREENSHOTS_ID,
+    );
+  });
+
+  it('reads no id from another tool’s comment', () => {
+    assert.equal(
+      readScreenshotsMarkerId('<!-- showcase-walkthrough -->\n## Walkthrough'),
+      null,
+    );
+  });
+});
+
+describe('selectScreenshotItems', () => {
+  it('takes every screenshots item, each with its own mode and history', () => {
+    assert.deepEqual(selectScreenshotItems(PLAN), [
+      {
+        id: 'dashboard-before-after',
+        marker: '<!-- pr-screenshots:dashboard-before-after -->',
+        isAfterOnly: false,
+        hasHistory: false,
+        pages: ['dashboard'],
+      },
+      {
+        id: 'dashboard-after-only',
+        marker: '<!-- pr-screenshots:dashboard-after-only -->',
+        isAfterOnly: true,
+        hasHistory: false,
+        pages: ['dashboard'],
+      },
+      {
+        id: 'runtime-history',
+        marker: '<!-- pr-screenshots:runtime-history -->',
+        isAfterOnly: false,
+        hasHistory: true,
+        pages: ['reports=reports/runtime', 'rooms'],
+      },
+    ]);
+  });
+
+  it('takes only the items asked for', () => {
+    assert.deepEqual(
+      selectScreenshotItems(PLAN, ['runtime-history']).map((item) => item.id),
+      ['runtime-history'],
+    );
+  });
+
+  it('refuses an item the plan does not have', () => {
+    assert.throws(
+      () => selectScreenshotItems(PLAN, ['report-tabs']),
+      /has no screenshots item report-tabs/,
+    );
+  });
+
+  it('refuses a plan with no screenshots items', () => {
+    assert.throws(
+      () => selectScreenshotItems({ ...PLAN, evidence: [PLAN.evidence[3]] }),
+      /has no screenshots items/,
+    );
+  });
+});
+
+describe('formatCaptureLine', () => {
+  it('gives the shell the id, marker, mode, history and pages, tab-separated', () => {
+    const [item] = selectScreenshotItems(PLAN, ['runtime-history']);
+    assert.equal(
+      formatCaptureLine(item),
+      'runtime-history\t<!-- pr-screenshots:runtime-history -->\tfalse\ttrue\treports=reports/runtime rooms',
+    );
+  });
+
+  it('describes pages from the command line as the unnamed item', () => {
+    const item = buildAdHocItem(['nodes/sample-node'], {
+      isAfterOnly: true,
+      hasHistory: false,
+    });
+    assert.equal(
+      formatCaptureLine(item),
+      'pr-screenshots\t<!-- pr-screenshots -->\ttrue\tfalse\tnodes/sample-node',
+    );
+  });
+});
+
+describe('buildScreenshotManifestItems', () => {
+  const items = selectScreenshotItems(PLAN, [
+    'dashboard-before-after',
+    'dashboard-after-only',
+  ]);
+  const manifestItems = buildScreenshotManifestItems(
+    items,
+    {
+      'dashboard-before-after': [
+        'dashboard-desktop-after.png',
+        'dashboard-desktop-before.png',
+      ],
+      'dashboard-after-only': ['dashboard-desktop-after.png'],
+    },
+    {
+      mediaUrlBase: MEDIA,
+      commit: 'abc1234',
+      capturedAt: '2026-12-08T06:00:00Z',
+    },
+  );
+
+  it('records one item per plan item, under its id, with its pages and marker', () => {
+    assert.deepEqual(
+      manifestItems.map(({ id, kind, pages, commentMarker }) => ({
+        id,
+        kind,
+        pages,
+        commentMarker,
+      })),
+      [
+        {
+          id: 'dashboard-before-after',
+          kind: 'screenshots',
+          pages: ['dashboard'],
+          commentMarker: '<!-- pr-screenshots:dashboard-before-after -->',
+        },
+        {
+          id: 'dashboard-after-only',
+          kind: 'screenshots',
+          pages: ['dashboard'],
+          commentMarker: '<!-- pr-screenshots:dashboard-after-only -->',
+        },
+      ],
+    );
+  });
+
+  it('keeps two items’ shots of one page apart, each in its own folder', () => {
+    assert.deepEqual(manifestItems[0].files, {
+      'dashboard-desktop-after': `${MEDIA}/dashboard-before-after/dashboard-desktop-after.png`,
+      'dashboard-desktop-before': `${MEDIA}/dashboard-before-after/dashboard-desktop-before.png`,
+    });
+    assert.deepEqual(manifestItems[1].files, {
+      'dashboard-desktop-after': `${MEDIA}/dashboard-after-only/dashboard-desktop-after.png`,
+    });
+  });
+});

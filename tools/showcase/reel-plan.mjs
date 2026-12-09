@@ -372,7 +372,7 @@ function sumSeconds(candidates) {
   return candidates.reduce((sum, candidate) => sum + candidate.seconds, 0);
 }
 
-function roundUpToTenth(seconds) {
+export function roundUpToTenth(seconds) {
   return (
     Math.ceil(seconds * TENTHS_PER_SECOND - FLOATING_POINT_SLACK) /
     TENTHS_PER_SECOND

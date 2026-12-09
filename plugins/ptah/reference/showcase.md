@@ -19,9 +19,10 @@ Four pieces make a showcase, each run by a skill:
    publishes it to the PR's media folder, and posts its link on the PR. The same storyboard also
    renders to a reel that plays by itself.
 
-Every tool is `npx ptah <command>`, run in the project's checkout, and reads the project's adapter,
-`ptah.config.json` or `ptah.config.mjs` at the checkout's root. `npx ptah config show` prints it
-with its defaults filled in. The ptah README describes every key.
+Every tool is `ptah <command>`, from the ptah tools installed once per machine, run in the
+project's checkout. Each reads the project's adapter, `ptah.config.json` or `ptah.config.mjs` at
+the checkout's root. `ptah config show` prints it with its defaults filled in. The ptah README
+describes every key.
 
 ## Evidence kinds
 
@@ -89,7 +90,7 @@ holding:
 | `safety`              | `{ "invariant": "…", "provenBy": ["spec or bench run"] }`                                                                         |
 | `scenario-comparison` | `{ "scenarios": ["cold-start"] }`, names of files in the adapter's `scenarios.folder`                                             |
 | `event-timeline`      | `{}` for now, described in `proves` and `setup`                                                                                   |
-| `terminal`            | `{}`; `setup` names the command, run by `npx ptah terminal <pr> <id> -- <command>`                                                |
+| `terminal`            | `{}`; `setup` names the command, run by `ptah terminal <pr> <id> -- <command>`                                                    |
 
 Two conventions the format leaves to prose:
 
@@ -111,10 +112,10 @@ changes.
 ### Posting and reading a plan
 
 ```bash
-npx ptah plan check <plan.json>          # refuses an invalid plan or one the adapter does not allow, warns about unknown pages, routes and scenarios
-npx ptah plan render <plan.json>         # prints the comment
-npx ptah plan post <issue> <plan.json>   # posts it, or updates the issue's plan comment
-npx ptah plan read <issue>               # prints the issue's plan as JSON
+ptah plan check <plan.json>          # refuses an invalid plan or one the adapter does not allow, warns about unknown pages, routes and scenarios
+ptah plan render <plan.json>         # prints the comment
+ptah plan post <issue> <plan.json>   # posts it, or updates the issue's plan comment
+ptah plan read <issue>               # prints the issue's plan as JSON
 ```
 
 - **Both halves of the comment are rendered from the JSON**, so they cannot disagree. Change the
@@ -152,14 +153,24 @@ Each capture tool adds or replaces its own items in `dist/showcase/<pr>/manifest
 
 `present` reads the plan and the manifest. An item is stale only when a commit since its capture
 changed a file it shows, read from `git diff --name-only --no-renames <capture> <head>`. Every kind
-counts `package-lock.json`, since a dependency bump, ptah's own included, changes what is captured.
+counts `package-lock.json`, since a dependency bump changes what is captured.
 The files each kind shows are the adapter's `evidenceDependencies`; a kind it names none for counts
 the whole checkout. A red-green proof counts its spec, the spec's project under one of
 `redGreen.projectFolders`, and `redGreen.sharedPaths`. A terminal session counts the whole
 checkout, since its command can run anything. Markdown files never count, and specs count only for
-the red-green proof that runs them. `npx ptah present stale <pr>` lists stale items, with why and
+the red-green proof that runs them. `ptah present stale <pr>` lists stale items, with why and
 the command for each, at any point in review. The manifest lives only in the checkout that
 captured, so `present` elsewhere reads the same items back from the PR's marked comments.
+
+A Screenshots comment carries its plan item's id in its marker, `<!-- pr-screenshots:<id> -->`, and
+a walkthrough recorded for a plan item names it in its section, so a deck built from comments reads
+the same ids as one built from the manifest. An older unnamed `<!-- pr-screenshots -->` comment is
+still read, as the item `pr-screenshots`, matched to plan items by page; a page it shares with a
+capture under its plan item's id, as after a reshoot from the plan, is dropped from it, so the page
+is shown once. One capture read from both its comment and the manifest under two ids is one item:
+screenshots that share an image, or a walkthrough with the same script and mp4, are kept under the
+id the plan has. Screenshots are matched to plan items by id first, and by page only when no plan
+item has their id, so two items over one page keep their own headlines.
 
 ## Capturing
 
@@ -170,31 +181,56 @@ one comment, updated on a rerun, and uploads its media to the PR media bucket.
 ### Screenshots
 
 ```bash
-npx ptah screenshots 138 dashboard users users/ada     # <pr> then page paths
-npx ptah screenshots --after-only 138 reports/new      # a page that did not exist before
-npx ptah screenshots --history 139 reports/monthly     # with seeded history
-npx ptah screenshots 192 reports=reports/monthly       # a page that moved: <before>=<after>
+ptah screenshots 138                               # every screenshots item in the plan
+ptah screenshots --item users-listed 138           # only this item, shot again
+ptah screenshots --plan dist/showcase/plans/12.json 140   # a Part of #N PR
+ptah screenshots 138 dashboard users users/ada     # pages given by hand, not from the plan
+ptah screenshots --after-only 138 reports/new      # a page that did not exist before
+ptah screenshots --history 139 reports/monthly     # with seeded history
+ptah screenshots 192 reports=reports/monthly       # a page that moved: <before>=<after>
 ```
+
+- **With no pages, it shoots the plan's `screenshots` items**, each item's `pages`, with only the
+  after side when its `mode` is `after-only` and seeded history when its `history` is true.
+  `--item <id>`, repeatable, shoots only those items. Pages given on the command line win, with
+  `--after-only` and `--history`, and are posted under the unnamed `<!-- pr-screenshots -->`
+  marker as the item `pr-screenshots`.
 
 - **Each side runs the adapter's `app.start`** in its own checkout: the merge-base in a temporary
   worktree for "before", then head. It is started in its own process group with `PTAH_SIDE`
   (`before` or `after`), `PTAH_CHECKOUT`, `PTAH_PULL_REQUEST`, `PTAH_SERVER_PORT`, `PTAH_WEB_PORT`
   (from `app.ports.screenshots`), `PTAH_WORK_DIR` and `PTAH_SEED_HISTORY` (`1` with `--history`),
   and is ready when `http://localhost:<web port><app.readyPath>` answers. After the shots its
-  process group is stopped, and `app.stop`, if set, runs once per side with the same variables.
+  process group is stopped, and `app.stop`, if set, runs with the same variables before the next
+  app starts. Items with seeded history and items without each get an app of their own.
 - **Each page is shot at 1280 px and 390 px, the full height of the page**, with headless Chrome
   over its DevTools protocol. It needs Node 22.4 or later.
-- **One "Screenshots" comment**, a Before and After table per page, is posted or updated.
+- **One "Screenshots" comment per item**, marked `<!-- pr-screenshots:<id> -->`, a Before and
+  After table per page, is posted or updated. Each item's images go in a media folder named for
+  its id, so two items over one page never share a file, and each is recorded in the manifest
+  under its id.
+- **A run turned away by a busy stack leaves the other run alone.** It reads the plan before it
+  waits for the stack, and tears down only once it holds the stack and has found its ports free,
+  so it never warns about ports another run is using.
 
 ### Walkthroughs and the PR video
 
 ```bash
-npx ptah walkthrough 270                      # every walkthrough, posted on PR #270
-npx ptah walkthrough 270 user-settings        # only this one
-npx ptah walkthrough --local                  # record them and write the player, post nothing
-npx ptah video 164 [spec...]                  # the end-to-end specs at test speed
+ptah walkthrough 270                      # the plan's walkthroughs, posted on PR #270
+ptah walkthrough 270 user-settings        # only this one, by file name or plan id
+ptah walkthrough --plan dist/showcase/plans/12.json 140   # a Part of #N PR
+ptah walkthrough --local                  # every walkthrough, recorded with the player, posted nowhere
+ptah walkthrough --local --plan plan.json # the plan's walkthroughs, posted nowhere
+ptah walkthrough --local --box http://bench-box:8080 install   # a demo on a dev box, posted nowhere
+ptah video 164 [spec...]                  # the end-to-end specs at test speed
 ```
 
+- **With no names, it records the plan's `walkthrough` items**, each item's `script`, and none
+  of the other walkthroughs in the folder. A name given on the command line wins: a plan item's
+  id, or a walkthrough's file name without the adapter's `walkthroughs.suffix`. Either way each is
+  recorded under the plan id whose `script` it is, or under its own name when no plan item has it.
+  The walkthroughs share one comment, which holds only the run's own, so record them again all
+  together.
 - **A walkthrough is a Playwright test written with `ptah/walkthrough`.** Its scenes use only the
   verbs `caption`, `click`, `type`, `choose`, `waitFor` and `emphasis`, and `walkthrough(script)`
   makes it a test that records a paced screencast with chapter cards, captions placed clear of
@@ -225,8 +261,29 @@ config>` with the app started by the config's `webServer` or by the project's ow
   [walkthroughs](https://github.com/gregunderwood/ptah/tree/main/fixture/walkthroughs) are a small
   working example, including a native select on the page, one in a dialog, and an ARIA combobox.
 - **`ptah walkthrough` posts them** with one player page, the mp4s, GIFs, captions and posters, and
-  one comment marked `<!-- showcase-walkthrough -->`, and records a `walkthrough` item per
-  walkthrough in the manifest.
+  one comment marked `<!-- showcase-walkthrough -->`, whose section for a plan item names it:
+  ``For the showcase plan's `<id>` item.`` It records a `walkthrough` item per walkthrough in the
+  manifest, under its plan id.
+- **`--box <address>` records demos on a real dev box**, not walkthroughs on the stack. A demo
+  script, which records a demo, is written with `ptah/walkthrough`, in the adapter's `demos.folder` with its
+  `demos.suffix`, recorded by `demos.record` with `PTAH_BOX_URL` set to the box and
+  `PTAH_RECORDINGS_FOLDER` to `demos.recordingsFolder`. It takes no stack lock, starts no app and
+  resets nothing: the demo drives the box's own app and leaves it as the demo left it. Each demo
+  gets an mp4 and a GIF side by side in its folder, which the run prints; it writes no player
+  page and uploads and posts nothing. Give each demo by name, not a path; a stack walkthrough's
+  name is refused, and so is any script with `prepare` or `cleanUp` while `PTAH_BOX_URL` is set,
+  since those set up and clear data a real box must keep.
+- **A box records only under `--local`**, so a demo on a real box never reaches a PR.
+- **The box must be a dev box the adapter lists**, in `demos.devBoxes`, checked before anything
+  records. An address is refused when it is not an http or https address, carries a username or
+  password, gives the box by number, has a production box's name from `terminal.refusedHosts` as
+  any of its labels, or names a box the list does not have. An address may add `.local` to a
+  listed name, as mDNS gives it; the list itself names each box without it, and never by
+  number. The demo's Playwright config can check again before a browser opens:
+  `await requireDevBox(process.env.PTAH_BOX_URL)` from `ptah/showcase/dev-box-rule.mjs` returns
+  the address or throws the refusal. The fixture's
+  [demos](https://github.com/gregunderwood/ptah/tree/main/fixture/demos) record against
+  `localhost`, its one dev box, with the fixture app started by hand.
 - **The adapter's `video.record` records the specs** with `PTAH_VIDEOS_FOLDER` set, writing each
   test's webm in run order. `ptah video` joins each spec's tests into one mp4 and posts them with a
   player. It needs ffmpeg: `$FFMPEG`, or `ffmpeg` on the `PATH`.
@@ -234,8 +291,8 @@ config>` with the app started by the config's `webServer` or by the project's ow
 ### API examples
 
 ```bash
-npx ptah api-examples <pr>
-npx ptah api-examples --local origin/main --plan dist/showcase/plans/<issue>.json   # post and upload nothing
+ptah api-examples <pr>
+ptah api-examples --local origin/main --plan dist/showcase/plans/<issue>.json   # post and upload nothing
 ```
 
 - **Each side runs `app.start`** as for the screenshots, on `app.ports.apiExamples`, and is ready
@@ -252,9 +309,9 @@ npx ptah api-examples --local origin/main --plan dist/showcase/plans/<issue>.jso
 ### Red-green proof
 
 ```bash
-npx ptah red-green <pr>
-npx ptah red-green <pr> packages/api/src/rules/limits.spec.ts   # only these specs
-npx ptah red-green --local 948a1fc^ packages/api/src/rules/limits.spec.ts
+ptah red-green <pr>
+ptah red-green <pr> packages/api/src/rules/limits.spec.ts   # only these specs
+ptah red-green --local 948a1fc^ packages/api/src/rules/limits.spec.ts
 ```
 
 - **Each spec, as it is at head, is copied into a worktree at the merge-base** and run there with
@@ -273,9 +330,9 @@ to it. ptah checks the plan's scenario names against `scenarios.folder` and list
 ### Terminal sessions
 
 ```bash
-npx ptah terminal <pr> <id> -- <command>...                    # posts it on the PR
-npx ptah terminal --plan <file> <pr> <id> -- <command>...      # for a PR that says "Part of #N"
-npx ptah terminal --local <id> -- <command>...                 # into dist/showcase/local/terminal/<id>/
+ptah terminal <pr> <id> -- <command>...                    # posts it on the PR
+ptah terminal --plan <file> <pr> <id> -- <command>...      # for a PR that says "Part of #N"
+ptah terminal --local <id> -- <command>...                 # into dist/showcase/local/terminal/<id>/
 ```
 
 - **script(1) from util-linux records it**, in a pty sized 100 × 28, and ptah turns its logs into
@@ -317,7 +374,7 @@ Screenshots, GIFs, mp4s, players and decks go to an S3 bucket and are served fro
 address. Nothing is committed to git.
 
 - **The adapter's `media` names the bucket's CloudFormation stack, its region and the AWS
-  profile.** `npx ptah media-deploy` creates or updates it from ptah's template.
+  profile.** `ptah media-deploy` creates or updates it from ptah's template.
 - **Each repo uploads under its own prefix**, `pr/<repository>` unless `media.prefix` says
   otherwise, so PR numbers from different repos never share a folder. Each run uploads to
   `<prefix>/<pr>/<commit>-<time>/`, never replacing a file. A PR's deck is the one exception: it
@@ -326,16 +383,16 @@ address. Nothing is committed to git.
 - **The media is public by URL**, since GitHub fetches comment images through its own proxy.
   Nothing can list the bucket. Keep real hosts, addresses and names out of the frames.
 - **Uploading needs AWS credentials.** Sign in with `aws login`; the tools use `media.profile`
-  unless `AWS_PROFILE` is set. For a CI role, attach the stack's `PublisherPolicyArn` output.
+  unless `AWS_PROFILE` is set.
 
 ## Presenting a PR
 
 ```bash
-npx ptah present <pr> [--fresh]          # checks, then writes the storyboard and the deck page
-npx ptah present publish --local <pr>    # voices and renders the deck page again; uploads nothing
-npx ptah present publish <pr>            # voices, renders, uploads to the PR's deck/ folder and posts the Presentation comment
-npx ptah present stale <pr>              # lists stale evidence with the commands that capture it again
-npx ptah present offline <stub.json>     # builds the storyboard and deck from a stub PR and manifest, touching neither GitHub nor S3
+ptah present <pr> [--fresh]          # checks, then writes the storyboard and the deck page
+ptah present publish --local <pr>    # voices and renders the deck page again; uploads nothing
+ptah present publish <pr>            # voices, renders, uploads to the PR's deck/ folder and posts the Presentation comment
+ptah present stale <pr>              # lists stale evidence with the commands that capture it again
+ptah present offline <stub.json>     # builds the storyboard and deck from a stub PR and manifest, touching neither GitHub nor S3
 ```
 
 - **It runs only once review has ended, with the gate green at head**: the check named
@@ -363,12 +420,68 @@ cost $16 a million characters. Muted, it is the same deck.
 ## A reel that plays by itself
 
 ```bash
-npx ptah reel --local <pr>                # previews it only, into dist/showcase/<pr>/reel/player/
-npx ptah reel <pr>                        # renders, uploads, and posts the Reel comment
-npx ptah reel --comment-on <other> <pr>   # posts it on another PR
+ptah reel --local <pr>                # previews it only, into dist/showcase/<pr>/reel/player/
+ptah reel <pr>                        # renders, uploads, and posts the Reel comment
+ptah reel --comment-on <other> <pr>   # posts it on another PR
 ```
 
 A 1920 × 1080, 30 fps mp4 of about one to two minutes, made from the storyboard with
 `narration.json` applied and narrated by the deck's clips. It stays under two minutes, keeping the
 title, the story, the first walkthrough and the end card, then the rest by priority. It needs the
 system ffmpeg and ffprobe, and refuses a storyboard not built at the PR's head.
+
+## A narrated demo of a project
+
+```bash
+ptah demo --local <name>   # renders it only, into dist/showcase/demos/<name>/
+ptah demo <name>           # renders it and publishes it with a player page; posts nothing
+```
+
+A demo belongs to no PR, such as how to install a project: several recordings joined into one
+video to share as one link. A demo script records one of its clips on a dev box; a demo file
+joins its clips, from that or any other local recording, into the one video. It is made from the
+same recordings and tools as PR evidence, and looks and sounds like a reel.
+
+- **A demo file describes it**: `<name>.demo.json` in the adapter's `demos.filesFolder`, which
+  defaults to `demos.folder`, beside the demo scripts, or else to `demos`. A project that records
+  no demo on a box sets `filesFolder` alone. Its `title` goes on the opening card. Its `chapters`, in order, each have a `card`,
+  the words on the card shown before it; `narration`, the words spoken over it, which may be left
+  out; and `clips`, the recordings it shows, each a path under the project's
+  `dist/showcase/local/`. A folder holding one mp4 names it, such as `terminal/notes-listed` from
+  `ptah terminal --local notes-listed`. A folder holding several, such as `walkthrough-player`
+  from `ptah walkthrough --local`, needs the file named: `walkthrough-player/notes-tour.mp4`. A
+  demo script recorded on a box lands in its own folder under `demos.recordingsFolder`, such as
+  `demos/add-note` when that is `dist/showcase/local/demos`.
+
+  ```json
+  {
+    "title": "Getting started with the notes app",
+    "chapters": [
+      {
+        "card": "List the notes from a terminal",
+        "narration": "Start at the command line. One command lists every note.",
+        "clips": ["terminal/notes-listed"]
+      },
+      {
+        "card": "Find the notes in the browser",
+        "narration": "Then open the app. The notes are one click away.",
+        "clips": ["walkthrough-player/notes-tour.mp4"]
+      }
+    ]
+  }
+  ```
+
+- **A clip never recorded is refused before anything is rendered or voiced**, naming the chapter
+  and the folder, since Polly is paid for by the character.
+- **The video opens on the title card and puts a card before each chapter**, then plays the
+  chapter's clips at their recorded pace. It is a 1920 × 1080, 30 fps mp4 with the reel's cards
+  and encoding, and has no length limit.
+- **A chapter's narration starts on its card and runs on over its clips**, in the adapter's
+  `narration` voice. When it outlasts them, the last clip's final frame holds until it ends. A
+  clip is named by a hash of its words and voice and kept in the demo's `narration/` folder, so a
+  rerun voices only words that changed. With `--local`, narration Polly cannot voice stays muted.
+- **Publishing replaces the demo's folder** in the media bucket, `<prefix>/demo/<name>/` with
+  `no-cache`, beside the repository's PR folders, such as `pr/notes-app/demo/getting-started/`.
+  The link stays the same across reruns and is printed, and nothing is posted on GitHub.
+- **The bucket deletes a demo `media.retentionDays` days after it is published**, as it does PR
+  media. `ptah demo` prints the date; publishing it again renews it.

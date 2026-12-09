@@ -5,26 +5,37 @@ description: Review a pull request in rated rounds, or answer one as its author.
 
 # Review a PR in rounds
 
-The review loop runs for up to three rounds, or two when the showcase plan's `kindOfWork` is
-`docs-only`. It ends when a round finds only nits, or at that cap once the round's blocking and
-important findings are fixed.
+The review loop runs for at most three rounds, or two when the showcase plan's `kindOfWork` is
+`docs-only`. It ends when a round finds nothing or only nits, or when the last round's blocking and
+important findings are all answered fixed. There is never a round past that cap.
 
 Start each round's reviewer on the plan's `models.reviewer.model`. With no plan, choose by the
 `ptah:plan-showcase` skill's step 5 and say which model and why when starting it.
 
 ## As the reviewer
 
-The reviewer must not be the author of the change. Review the PR fresh each round, against its
-issue, the shared rules and the project's AGENTS.md or CLAUDE.md. Run `npx ptah config show`: if
-its `safety.doc` is set and the change touches anything its `safety.triggers` name, read that doc
-first.
+The reviewer must not be the author of the change. Review against the PR's issue, the shared
+rules and the project's AGENTS.md or CLAUDE.md. Run `ptah config show`: if its `safety.doc` is
+set and the change touches anything its `safety.triggers` name, read that doc first.
+
+- **Round 1 reviews the whole PR**, its evidence included.
+- **Rounds 2 and 3 review only what changed since the previous round.** Review the commits
+  pushed after the previous `Review round` comment, with any evidence captured again, and rule on
+  each blocking and important finding's answer:
+  - **`**Fixed.**`**: check that it is fixed. If it is not, raise it again at its rating.
+  - **`**Partly fixed.**`, `**Declined.**` or `**Left.**`**: accept the reason and drop the
+    finding, or raise it again at its rating, saying why the reason does not hold.
+- Rate new findings in rounds 2 and 3 as usual. Do not go looking through the rest of the PR
+  again, but report anything blocking or important you happen to see outside those commits.
 
 ### Check the evidence against the plan
 
-Read the showcase plan on the issue the PR closes:
+Round 1 checks all of it; rounds 2 and 3 check only evidence captured again since the previous
+round, and evidence the reviewer added to the plan. Read the showcase plan on the issue the PR
+closes:
 
 ```bash
-npx ptah plan read <issue>
+ptah plan read <issue>
 ```
 
 Every planned item should have its comment on the PR, captured as the `ptah:open-pr` skill's
@@ -42,10 +53,10 @@ are rendered from the JSON:
 
 ```bash
 mkdir -p dist/showcase/plans
-npx ptah plan read <issue> > dist/showcase/plans/<issue>.json
+ptah plan read <issue> > dist/showcase/plans/<issue>.json
 # add the item, keeping every existing id
-npx ptah plan check dist/showcase/plans/<issue>.json
-npx ptah plan post <issue> dist/showcase/plans/<issue>.json
+ptah plan check dist/showcase/plans/<issue>.json
+ptah plan post <issue> dist/showcase/plans/<issue>.json
 ```
 
 `post` updates the issue's plan comment in place.
@@ -94,7 +105,7 @@ and why when starting it.
 
 1. Fix every blocking and important finding, or reply saying why it is declined.
 2. Run the gate (see the `ptah:open-pr` skill, step 1) and push.
-3. Capture again only what `npx ptah present stale <pr>` lists, with the commands it prints, and
+3. Capture again only what `ptah present stale <pr>` lists, with the commands it prints, and
    capture any item the reviewer added to the plan. A docs-only PR has no evidence to capture.
 4. Post one comment answering the round, with an item per finding, numbered as in the round:
 
@@ -110,9 +121,25 @@ and why when starting it.
    the words blocking, important and nit out of an answer's first line, even as ordinary words:
    `present` reads one there as the answer's rating and matches it to the wrong finding.
 
-5. Start the next round. It reviews afresh rather than only checking the fixes. For a docs-only
-   PR, round 2 is the last: once its blocking and important findings are fixed, the PR is ready to
-   merge.
+5. After round 1 or 2, start the next round. After round 3, review has ended once every blocking
+   and important finding is answered `**Fixed.**`: go to [Present the PR](#present-the-pr). For a
+   docs-only PR, round 2 is the last: once its blocking and important findings are answered fixed,
+   the PR is ready to merge.
+
+## At the round cap
+
+Round 3 is the last round, or round 2 for a docs-only PR. Fix every blocking and important finding
+in it, and the cheap, clearly right nits in the same pass, then answer it as above. Do not decline a
+finding at the cap into another round. If one should not be fixed, ask the user, and review stays
+open until they decide:
+
+- **They want it fixed**: fix it and answer `**Fixed.**`.
+- **They want it left, or moved to an issue of its own**: open the issue if they want one, and
+  answer `**Declined.**`, quoting their decision and naming the issue. `ptah present` never
+  runs past a declined finding, so this PR goes to merge without a deck.
+
+When every blocking and important finding is answered fixed, the deck shows that review stopped
+at the round-3 cap.
 
 ## Once a round finds only nits
 
@@ -128,12 +155,13 @@ The PR is then ready to merge. Merging is the user's call: never merge your own 
 
 ## Present the PR
 
-A docs-only PR has no presentation: once its loop ends it is ready to merge, and `npx ptah present`
+A docs-only PR has no presentation: once its loop ends it is ready to merge, and `ptah present`
 refuses it, saying whether review has ended.
 
 Once the loop has ended for any other PR, with a round that found nothing, a `Nits addressed`, or
-the round cap, build the deck with the `ptah:present` skill. A plan with no showcase still gives the story;
+an answered round 3, build the deck with the `ptah:present` skill. One with a round-3 finding
+declined at the cap goes to merge without a deck. A plan with no showcase still gives the story;
 with no plan, the deck tells it from the PR body. Either way it shows the checks and what review
-hardened. If `npx ptah present` says review has not ended, it names the round and why: fix the
+hardened. If `ptah present` says review has not ended, it names the round and why: fix the
 comment's format or finish the loop, never present around it. Then, if a reel is wanted, make it
-with `npx ptah reel`, as that skill's last step says.
+with `ptah reel`, as that skill's last step says.

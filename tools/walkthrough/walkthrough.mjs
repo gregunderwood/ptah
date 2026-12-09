@@ -2,6 +2,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test as playwrightTest } from '@playwright/test';
 import { findTempo } from '../showcase/pacing.mjs';
+import { findBoxHookRefusal } from './box-hooks.mjs';
 import { Director } from './director.mjs';
 import { finishWalkthrough } from './finishing.mjs';
 import { choosePageParts } from './page-parts.mjs';
@@ -85,6 +86,8 @@ export async function recordWalkthrough(page, browser, script, options = {}) {
 
 // A project whose setup needs fixtures of its own passes its own test, or calls recordWalkthrough from one.
 export function walkthrough(script, options = {}) {
+  const boxHookRefusal = findBoxHookRefusal(script);
+  if (boxHookRefusal) throw new Error(boxHookRefusal);
   const test = options.test ?? playwrightTest;
   test.describe(script.title, () => {
     // A paced recording, its setup and its finishing take minutes, far past Playwright's default.

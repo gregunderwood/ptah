@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildManifestItems,
   buildPlayerEntry,
+  chooseWalkthroughs,
   formatClock,
   mergeManifestItems,
   renderWalkthroughComment,
@@ -166,5 +167,119 @@ describe('mergeManifestItems', () => {
     );
 
     assert.deepEqual(merged.items, [screenshots, newer]);
+  });
+});
+
+describe('chooseWalkthroughs', () => {
+  const plan = {
+    version: 1,
+    issue: 320,
+    evidence: [
+      {
+        id: 'report-tabs-from-plan',
+        kind: 'walkthrough',
+        proves: 'The report tabs, recorded from the plan.',
+        setup: '',
+        capture: 'pre-review',
+        details: {
+          script: 'apps/site-e2e/src/walkthroughs/report-tabs.walk.ts',
+        },
+      },
+      {
+        id: 'dashboard-shot',
+        kind: 'screenshots',
+        proves: 'Not a walkthrough.',
+        setup: '',
+        capture: 'pre-review',
+        details: { pages: ['dashboard'], mode: 'after-only', history: false },
+      },
+    ],
+  };
+
+  it('records only the plan’s walkthroughs when no names are given, under their ids', () => {
+    assert.deepEqual(chooseWalkthroughs(plan, [], WALKTHROUGH_SCRIPTS), [
+      { id: 'report-tabs-from-plan', name: 'report-tabs' },
+    ]);
+  });
+
+  it('reads a name as a plan item’s id', () => {
+    assert.deepEqual(
+      chooseWalkthroughs(plan, ['report-tabs-from-plan'], WALKTHROUGH_SCRIPTS),
+      [{ id: 'report-tabs-from-plan', name: 'report-tabs' }],
+    );
+  });
+
+  it('records a named walkthrough under the plan id that names its script', () => {
+    assert.deepEqual(
+      chooseWalkthroughs(
+        plan,
+        ['report-tabs', 'node-configuration'],
+        WALKTHROUGH_SCRIPTS,
+      ),
+      [
+        { id: 'report-tabs-from-plan', name: 'report-tabs' },
+        { id: 'node-configuration', name: 'node-configuration' },
+      ],
+    );
+  });
+
+  it('records named walkthroughs under their own names when there is no plan', () => {
+    assert.deepEqual(
+      chooseWalkthroughs(null, ['node-configuration'], WALKTHROUGH_SCRIPTS),
+      [{ id: 'node-configuration', name: 'node-configuration' }],
+    );
+  });
+
+  it('refuses to choose when there are no names and the plan has no walkthroughs', () => {
+    assert.throws(
+      () =>
+        chooseWalkthroughs(
+          { ...plan, evidence: [plan.evidence[1]] },
+          [],
+          WALKTHROUGH_SCRIPTS,
+        ),
+      /has no walkthrough items/,
+    );
+  });
+});
+
+describe('a walkthrough recorded for a plan item', () => {
+  const playerData = {
+    ...buildPlayerData(),
+    videos: [
+      buildPlayerEntry(
+        SUMMARY,
+        CHAPTERS,
+        2,
+        WALKTHROUGH_SCRIPTS,
+        'send-walkthrough',
+      ),
+    ],
+  };
+
+  it('is recorded in the manifest under the plan item’s id', () => {
+    const [item] = buildManifestItems(
+      playerData,
+      MEDIA,
+      MARKER,
+      '2026-12-08T06:00:00Z',
+    );
+    assert.equal(item.id, 'send-walkthrough');
+    assert.equal(
+      item.script,
+      'apps/site-e2e/src/walkthroughs/node-configuration.walk.ts',
+    );
+  });
+
+  it('names the plan item in its comment section', () => {
+    const comment = renderWalkthroughComment(playerData, MEDIA, MARKER);
+    assert.ok(
+      comment.includes("For the showcase plan's `send-walkthrough` item."),
+    );
+  });
+
+  it('names no plan item when recorded under its own name', () => {
+    const comment = renderWalkthroughComment(buildPlayerData(), MEDIA, MARKER);
+    assert.ok(!comment.includes('For the showcase plan'));
   });
 });

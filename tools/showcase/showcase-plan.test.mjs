@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   PLAN_MARKER,
   findPlanComment,
@@ -502,6 +504,32 @@ describe('renderPlanComment', () => {
     assert.match(
       comment,
       /\| `box-before` \| Terminal \|.*`ptah terminal`: the commands and their output/,
+    );
+  });
+
+  it('names only ptah commands that exist, each with its script', () => {
+    const repositoryRoot = fileURLToPath(new URL('../..', import.meta.url));
+    const launcher = readFileSync(`${repositoryRoot}/bin/ptah`, 'utf8');
+    const comment = renderPlanComment(
+      buildPlan({ evidence: buildEvidenceOfEveryKind() }),
+    );
+    const evidenceTable = comment.slice(0, comment.indexOf('### Capture now'));
+    const commands = [
+      ...new Set(
+        [...evidenceTable.matchAll(/`ptah ([a-z-]+)`/g)].map(
+          ([, command]) => command,
+        ),
+      ),
+    ];
+    const findScript = (command) =>
+      new RegExp(`\\[${command}\\]="([^"]+)"`).exec(launcher)?.[1];
+    assert.ok(commands.length >= 5);
+    assert.deepEqual(
+      commands.filter((command) => {
+        const script = findScript(command);
+        return !script || !existsSync(`${repositoryRoot}/${script}`);
+      }),
+      [],
     );
   });
 

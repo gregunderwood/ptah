@@ -1,0 +1,14 @@
+{
+  "model": "opus",
+  "permissions": {
+    "allow": ["Bash(npm test:*)"]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "~/.claude/statusline.sh",
+    "padding": 0
+  },
+  "enabledPlugins": {
+    "ptah@ptah": true
+  }
+}

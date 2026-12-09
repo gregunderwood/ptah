@@ -11,7 +11,7 @@ hardened. It is built from the showcase plan and the evidence already on the PR,
 anything made up. How the pieces fit is in [the showcase
 reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#presenting-a-pr). Follow these steps in order.
 
-A PR whose showcase plan says `"kindOfWork": "docs-only"` is never presented. `npx ptah present`
+A PR whose showcase plan says `"kindOfWork": "docs-only"` is never presented. `ptah present`
 refuses it, `--draft` and `stale` included, and says whether its review has ended, at round 2 at
 the latest. Tell the user it is ready to merge once it has, and stop.
 
@@ -21,17 +21,17 @@ reviews. With no plan, say which model and why when starting it.
 ## 1. Gather the evidence
 
 ```bash
-npx ptah present <pr>
+ptah present <pr>
 ```
 
 It refuses to run until:
 
 - the review loop has ended: the latest `Review round N` has no findings, or has no blocking or
-  important finding and a later `Nits addressed` or round answer follows it. It has also ended when
-  the latest round is round 3 or later, is answered, and marks every blocking and important finding
-  fixed; the verified slide then says "Review stopped at the round-3 cap". For a docs-only PR the
-  cap is round 2, and present reports it in its refusal. A declined or unanswered blocking or
-  important finding never ends review;
+  important finding and a later `Nits addressed` or round answer follows it. It has also ended, at
+  the `ptah:review-round` skill's round-3 cap, when the latest round is round 3 or later, is
+  answered, and marks every blocking and important finding fixed; the verified slide then says
+  "Review stopped at the round-3 cap". For a docs-only PR the cap is round 2, and present reports
+  it in its refusal. A declined or unanswered blocking or important finding never ends review;
 - every review round is readable. If it says a round holds a rating it could not read, fix the
   round's format or tell the user; never present around it;
 - the check the adapter names in `gate.checkName` has passed on GitHub at the PR's head. If it has
@@ -49,15 +49,15 @@ Then it writes:
   applied, which links each screenshot, still and video straight from the PR's media folder.
 
 For a PR whose body says `Part of #N` rather than `Closes #N`, add `--plan <file>`, the plan saved
-with `npx ptah plan read <issue>`, or the deck has no story to tell from.
+with `ptah plan read <issue>`, or the deck has no story to tell from.
 
 It reads the manifest in this checkout, or the PR's marked comments when there is none. It prints
 as **stale** the evidence a commit since its capture changed a file of, with why, judged by the
 files the adapter's `evidenceDependencies` name for each kind, any planned evidence it left out,
 and a warning for any picture or video the media folder does not answer for.
 
-To look at the deck before review ends, `npx ptah present <pr> --draft` skips the review and gate
-checks, and `npx ptah present publish --draft <pr>` uploads the page, unvoiced, to the PR's
+To look at the deck before review ends, `ptah present <pr> --draft` skips the review and gate
+checks, and `ptah present publish --draft <pr>` uploads the page, unvoiced, to the PR's
 `deck-draft` folder without posting anything. A draft is never the PR's deck: publish refuses it,
 and gathering again once review ends replaces it.
 
@@ -106,7 +106,7 @@ crop beside the phone shot, and `publish` uploads the crop with the page.
 ## 4. Look at the deck
 
 ```bash
-npx ptah present publish --local <pr>
+ptah present publish --local <pr>
 ```
 
 It voices each slide's narration with Amazon Polly into `dist/showcase/<pr>/deck/narration/`, then
@@ -119,7 +119,7 @@ swipe move between slides, and N shows the speaker notes. Fix what reads badly i
 ## 5. Publish the deck
 
 ```bash
-npx ptah present publish <pr>
+ptah present publish <pr>
 ```
 
 It refuses a storyboard built before the PR's head. It voices any slide whose words have no clip
@@ -146,8 +146,13 @@ A reel tells the same story without a presenter, with the same `narration.json` 
 deck's clips as its soundtrack, each part held until its clip ends. Once the narration is final:
 
 ```bash
-npx ptah reel --local <pr>   # render it, then watch dist/showcase/<pr>/reel/player/reel.mp4
-npx ptah reel <pr>           # upload it and post the Reel comment
+ptah reel --local <pr>   # render it, then watch dist/showcase/<pr>/reel/player/reel.mp4
+ptah reel <pr>           # upload it and post the Reel comment
 ```
 
 Details are in [the showcase reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#a-reel-that-plays-by-itself).
+
+## 7. Hand off
+
+The PR's cycle is done. Hand off with the `ptah:handoff` skill, so the next piece of work starts in
+a fresh session.

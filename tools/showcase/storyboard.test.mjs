@@ -5,6 +5,7 @@ import {
   ON_SCREEN_WORDS_AT_MOST,
   buildStoryboard,
   describePullRequestTitle,
+  dropPagesShownUnderTheirPlanId,
   isCapturedAt,
 } from './storyboard.mjs';
 import { countWords } from './markdown-text.mjs';
@@ -33,7 +34,12 @@ import {
   buildCommentsAnsweredAs,
   buildInputs,
 } from './storyboard-fixtures.mjs';
-import { buildManifestItems, buildPlayerEntry } from './walkthrough-media.mjs';
+import {
+  buildManifestItems,
+  buildPlayerEntry,
+  renderWalkthroughComment,
+} from './walkthrough-media.mjs';
+import { describeScreenshotsMarker } from './screenshot-items.mjs';
 
 function buildFullStoryboard() {
   const inputs = buildInputs();
@@ -204,12 +210,10 @@ describe('the storyboard', () => {
         kind: 'api-examples',
         commit: OLD_COMMIT,
         reason: 'the changes since 0ld0000 are unknown',
-        command: 'npx ptah api-examples 270',
+        command: 'ptah api-examples 270',
       },
     ]);
-    assert.deepEqual(storyboard.recaptureCommands, [
-      'npx ptah api-examples 270',
-    ]);
+    assert.deepEqual(storyboard.recaptureCommands, ['ptah api-examples 270']);
     assert.equal(
       findScene(storyboard, 'configuration-api').evidence[0].isStale,
       true,
@@ -311,10 +315,7 @@ describe('finding a walkthrough in the plan', () => {
           'planned, but nothing on the PR or in this checkout’s manifest captured it',
       },
     );
-    assert.equal(
-      storyboard.stale[0].command,
-      'npx ptah walkthrough 270 node-configuration',
-    );
+    assert.equal(storyboard.stale[0].command, 'ptah walkthrough 270');
   });
 });
 
@@ -392,7 +393,7 @@ describe('screenshots of two planned items', () => {
     );
     assert.equal(
       storyboard.stale[0].command,
-      'npx ptah screenshots 270 nodes/sample-node rooms',
+      'ptah screenshots 270 nodes/sample-node rooms',
     );
   });
 });
@@ -493,14 +494,14 @@ describe('two planned screenshot items over the same pages (#301)', () => {
     );
     assert.equal(
       widerStoryboard.stale[0].command,
-      'npx ptah screenshots 270 reports/runtime reports/freeze-margin rooms',
+      'ptah screenshots --item report-loading-state 270',
     );
     assert.ok(
       !widerStoryboard.leftOut.some((item) => item.id === 'rooms-listed'),
     );
   });
 
-  it('recaptures the loading state without the packed item’s history', () => {
+  it('recaptures the loading state from its own plan item', () => {
     const staleStoryboard = buildStoryboard({
       ...buildInputs({ plan, comments: [] }),
       evidence: [
@@ -512,7 +513,7 @@ describe('two planned screenshot items over the same pages (#301)', () => {
     });
     assert.equal(
       staleStoryboard.stale[0].command,
-      'npx ptah screenshots 270 reports/runtime reports/freeze-margin',
+      'ptah screenshots --item report-loading-state 270',
     );
   });
 });
@@ -582,7 +583,7 @@ describe('screenshots no plan lists', () => {
     assert.equal(scene.onScreen, '/nodes/sample-node, before and after');
     assert.equal(
       storyboard.stale[0].command,
-      'npx ptah screenshots 270 nodes/sample-node',
+      'ptah screenshots 270 nodes/sample-node',
     );
   });
 });
@@ -873,7 +874,7 @@ describe('freshness', () => {
     const storyboard = buildStoryboard({ ...inputs, evidence: [screenshots] });
     assert.equal(
       storyboard.stale[0].command,
-      'npx ptah screenshots 270 nodes/sample-node',
+      'ptah screenshots 270 nodes/sample-node',
     );
   });
 });
@@ -940,11 +941,11 @@ describe('evidence captured before head', () => {
       commit: SCREENSHOTS_COMMIT,
       reason:
         'changed since fed4321: apps/site/src/app/nodes/node-card.component.ts',
-      command: 'npx ptah screenshots 270 nodes/sample-node',
+      command: 'ptah screenshots 270 nodes/sample-node',
     });
     assert.deepEqual(storyboard.recaptureCommands, [
-      'npx ptah screenshots 270 nodes/sample-node',
-      'npx ptah walkthrough 270 node-configuration',
+      'ptah screenshots 270 nodes/sample-node',
+      'ptah walkthrough 270',
     ]);
   });
 
@@ -1229,7 +1230,7 @@ describe('a terminal session', () => {
     );
     assert.equal(
       stale.command,
-      'npx ptah terminal 270 agent-update -- tools/agent-update.sh --dry-run',
+      'ptah terminal 270 agent-update -- tools/agent-update.sh --dry-run',
     );
   });
 
@@ -1245,7 +1246,7 @@ describe('a terminal session', () => {
     ).stale;
     assert.equal(
       stale.command,
-      'npx ptah terminal --plan dist/showcase/plans/283.json 270 agent-update -- tools/agent-update.sh --dry-run',
+      'ptah terminal --plan dist/showcase/plans/283.json 270 agent-update -- tools/agent-update.sh --dry-run',
     );
   });
 
@@ -1284,6 +1285,363 @@ describe('a terminal session', () => {
       command: 'tools/agent-update.sh --dry-run',
       files: TERMINAL_ITEM.files,
       summary: '$ tools/agent-update.sh --dry-run',
+    });
+  });
+});
+
+describe('captures recorded under their plan ids', () => {
+  function buildDashboardPlanItem(id, proves, mode) {
+    return {
+      id,
+      kind: 'screenshots',
+      proves,
+      setup: '',
+      capture: 'pre-review',
+      details: { pages: ['dashboard'], mode, history: false },
+    };
+  }
+
+  function buildDashboardComment(marker, imageBase, isAfterOnly) {
+    const sides = isAfterOnly ? ['after'] : ['before', 'after'];
+    const images = ['desktop', 'phone'].flatMap((formFactor) =>
+      sides.map(
+        (side) =>
+          `<img src="${imageBase}/dashboard-${formFactor}-${side}.png" width="400">`,
+      ),
+    );
+    const taken = isAfterOnly
+      ? `Taken at \`${HEAD.slice(0, 7)}\` by \`ptah screenshots\`.`
+      : `Before is the base, \`base000\`; after is this PR, \`${HEAD.slice(0, 7)}\`. Taken by \`ptah screenshots\`.`;
+    return [
+      marker,
+      '## Screenshots',
+      '',
+      taken,
+      '',
+      '### `/dashboard`',
+      '',
+      `| ${images.join(' | ')} |`,
+    ].join('\n');
+  }
+
+  function findScreenshotScenes(storyboard) {
+    return storyboard.scenes.filter((scene) => scene.layout === 'screenshots');
+  }
+
+  describe('two plan items over one page', () => {
+    const plan = {
+      ...structuredClone(PLAN),
+      evidence: [
+        buildDashboardPlanItem(
+          'dashboard-before-after',
+          'The dashboard looks the same before and after.',
+          'before-after',
+        ),
+        buildDashboardPlanItem(
+          'dashboard-after-only',
+          'The dashboard at head, after only.',
+          'after-only',
+        ),
+      ],
+    };
+    const comments = [
+      {
+        body: buildDashboardComment(
+          describeScreenshotsMarker('dashboard-before-after'),
+          `${MEDIA}/dashboard-before-after`,
+          false,
+        ),
+      },
+      {
+        body: buildDashboardComment(
+          describeScreenshotsMarker('dashboard-after-only'),
+          `${MEDIA}/dashboard-after-only`,
+          true,
+        ),
+      },
+    ];
+    const evidence = readEvidenceFromComments(comments);
+    const storyboard = buildStoryboard({
+      ...buildInputs({ plan, comments: [] }),
+      evidence,
+    });
+
+    it('reads each Screenshots comment back under its plan id', () => {
+      assert.deepEqual(
+        evidence.map((item) => [item.id, item.commentMarker]),
+        [
+          [
+            'dashboard-before-after',
+            '<!-- pr-screenshots:dashboard-before-after -->',
+          ],
+          [
+            'dashboard-after-only',
+            '<!-- pr-screenshots:dashboard-after-only -->',
+          ],
+        ],
+      );
+    });
+
+    it('gives each its own slide under its own headline', () => {
+      assert.deepEqual(
+        findScreenshotScenes(storyboard).map((scene) => [
+          scene.id,
+          scene.onScreen,
+          scene.content.hasBefore,
+        ]),
+        [
+          [
+            'dashboard-before-after-dashboard',
+            'The dashboard looks the same before and after',
+            true,
+          ],
+          [
+            'dashboard-after-only-dashboard',
+            'The dashboard at head, after only',
+            false,
+          ],
+        ],
+      );
+      assert.ok(
+        !storyboard.leftOut.some((item) => item.kind === 'screenshots'),
+      );
+    });
+  });
+
+  describe('a screenshots capture read from both its comment and the manifest', () => {
+    const plan = {
+      ...structuredClone(PLAN),
+      evidence: [
+        buildDashboardPlanItem(
+          'dashboard-banner-node-name',
+          'The status banner names the stubbed node sample-node.',
+          'before-after',
+        ),
+      ],
+    };
+    const commentItems = readEvidenceFromComments([
+      {
+        body: buildDashboardComment('<!-- pr-screenshots -->', MEDIA, false),
+      },
+    ]);
+    const recordedByHand = {
+      ...commentItems[0],
+      id: 'dashboard-banner-node-name',
+      commentMarker: undefined,
+      capturedAt: '2026-12-07T06:00:00Z',
+    };
+    const storyboard = buildStoryboard({
+      ...buildInputs({ plan, comments: [] }),
+      evidence: combineEvidence([recordedByHand], commentItems, HEAD),
+    });
+
+    it('still reads an older unnamed comment as pr-screenshots', () => {
+      assert.equal(commentItems[0].id, 'pr-screenshots');
+    });
+
+    it('shows it once, under the plan item’s id and headline', () => {
+      assert.deepEqual(
+        findScreenshotScenes(storyboard).map((scene) => [
+          scene.id,
+          scene.onScreen,
+        ]),
+        [
+          [
+            'dashboard-banner-node-name-dashboard',
+            'The status banner names the stubbed node sample-node',
+          ],
+        ],
+      );
+    });
+  });
+
+  describe('an older unnamed comment beside a reshoot from the plan', () => {
+    const plan = {
+      ...structuredClone(PLAN),
+      evidence: [
+        buildDashboardPlanItem(
+          'dashboard-banner-node-name',
+          'The status banner names the stubbed node sample-node.',
+          'before-after',
+        ),
+      ],
+    };
+    const evidence = readEvidenceFromComments([
+      {
+        body: buildDashboardComment(
+          '<!-- pr-screenshots -->',
+          `${MEDIA}-by-hand`,
+          false,
+        ),
+      },
+      {
+        body: buildDashboardComment(
+          describeScreenshotsMarker('dashboard-banner-node-name'),
+          `${MEDIA}/dashboard-banner-node-name`,
+          false,
+        ),
+      },
+    ]);
+    const storyboard = buildStoryboard({
+      ...buildInputs({ plan, comments: [] }),
+      evidence,
+    });
+
+    it('shows the page once, from the capture under the plan id', () => {
+      assert.deepEqual(
+        findScreenshotScenes(storyboard).map((scene) => [
+          scene.id,
+          scene.content.desktop.after,
+        ]),
+        [
+          [
+            'dashboard-banner-node-name-dashboard',
+            `${MEDIA}/dashboard-banner-node-name/dashboard-desktop-after.png`,
+          ],
+        ],
+      );
+    });
+
+    it('keeps the older comment’s page when no capture under the plan id shows it', () => {
+      const [olderItem] = evidence;
+      assert.deepEqual(dropPagesShownUnderTheirPlanId([olderItem], plan), [
+        olderItem,
+      ]);
+    });
+  });
+
+  describe('a walkthrough whose script has the project’s own suffix', () => {
+    const playerData = {
+      pullRequest: 270,
+      commit: HEAD,
+      kind: 'walkthrough',
+      videos: [
+        buildPlayerEntry(
+          {
+            name: 'notes-tour',
+            title: 'Finding the notes',
+            durationSeconds: 17,
+          },
+          CHAPTERS,
+          1,
+          { folder: 'walkthroughs', suffix: '.walk.mjs' },
+          'notes-tour-from-plan',
+        ),
+      ],
+    };
+    const marker = '<!-- showcase-walkthrough -->';
+    const [manifestItem] = buildManifestItems(
+      playerData,
+      MEDIA,
+      marker,
+      '2026-12-08T06:00:00Z',
+    );
+    const [commentItem] = readEvidenceFromComments([
+      { body: renderWalkthroughComment(playerData, MEDIA, marker) },
+    ]);
+
+    it('is read back from its comment under its plan id, with its script', () => {
+      assert.deepEqual(
+        [commentItem?.id, commentItem?.script],
+        ['notes-tour-from-plan', 'walkthroughs/notes-tour.walk.mjs'],
+      );
+    });
+
+    it('shows one slide when read from both its comment and the manifest', () => {
+      const unnamedCommentItem = { ...commentItem, id: 'notes-tour' };
+      const plan = {
+        ...structuredClone(PLAN),
+        evidence: [
+          {
+            id: 'notes-tour-from-plan',
+            kind: 'walkthrough',
+            proves: 'A reader finds the notes from the home page.',
+            setup: '',
+            capture: 'pre-review',
+            details: { script: 'walkthroughs/notes-tour.walk.mjs' },
+          },
+        ],
+      };
+      const storyboard = buildStoryboard({
+        ...buildInputs({ plan, comments: [] }),
+        evidence: [unnamedCommentItem, manifestItem],
+      });
+      assert.deepEqual(
+        storyboard.scenes
+          .filter((scene) => scene.layout === 'walkthrough')
+          .map((scene) => scene.id),
+        ['notes-tour-from-plan'],
+      );
+    });
+  });
+
+  it('reads a walkthrough with a dotted name back under its whole name', () => {
+    const playerData = {
+      pullRequest: 270,
+      commit: HEAD,
+      kind: 'walkthrough',
+      videos: [
+        buildPlayerEntry(
+          { name: 'notes.v2', title: 'Finding the notes', durationSeconds: 17 },
+          CHAPTERS,
+          1,
+          { folder: 'walkthroughs', suffix: '.walk.mjs' },
+        ),
+      ],
+    };
+    const marker = '<!-- showcase-walkthrough -->';
+    const [commentItem] = readEvidenceFromComments([
+      { body: renderWalkthroughComment(playerData, MEDIA, marker) },
+    ]);
+    assert.equal(commentItem?.id, 'notes.v2');
+  });
+
+  describe('a walkthrough read from both its comment and the manifest', () => {
+    const playerData = {
+      pullRequest: 270,
+      commit: HEAD,
+      kind: 'walkthrough',
+      videos: [
+        buildPlayerEntry(
+          {
+            name: 'node-configuration',
+            title: 'Configuring a node from its page',
+            durationSeconds: 70,
+          },
+          CHAPTERS,
+          CHAPTERS.length + 1,
+          WALKTHROUGH_SCRIPTS,
+          'send-walkthrough',
+        ),
+      ],
+    };
+    const marker = '<!-- showcase-walkthrough -->';
+    const [manifestItem] = buildManifestItems(
+      playerData,
+      MEDIA,
+      marker,
+      '2026-12-08T06:00:00Z',
+    );
+    const [commentItem] = readEvidenceFromComments([
+      { body: renderWalkthroughComment(playerData, MEDIA, marker) },
+    ]);
+
+    it('reads the plan id back from the comment', () => {
+      assert.equal(commentItem.id, 'send-walkthrough');
+    });
+
+    it('shows one walkthrough slide, under the plan id, for a comment that names none', () => {
+      const unnamedCommentItem = { ...commentItem, id: 'node-configuration' };
+      const storyboard = buildStoryboard({
+        ...buildInputs({ comments: [] }),
+        evidence: [unnamedCommentItem, manifestItem],
+      });
+      assert.deepEqual(
+        storyboard.scenes
+          .filter((scene) => scene.layout === 'walkthrough')
+          .map((scene) => scene.id),
+        ['send-walkthrough'],
+      );
     });
   });
 });

@@ -30,5 +30,6 @@
     "stackName": "tempestas-pr-media",
     "region": "ca-central-1",
     "profile": "wayfinder"
-  }
+  },
+  "demos": { "filesFolder": "fixture/demos" }
 }

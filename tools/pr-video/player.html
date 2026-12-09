@@ -245,34 +245,43 @@
 <script>
   // ptah video uploads videos.json beside this page: { pullRequest, commit, videos: [{ spec, file, steps: [{ title, seconds }] }] }.
   // ptah walkthrough adds kind: 'walkthrough', and a title for each video; ptah reel uses kind: 'reel', and ptah terminal kind: 'terminal'.
+  // ptah demo uses kind: 'demo' with the demo's title in place of a pullRequest, since a demo belongs to no PR.
   const WORDING = {
     tests: {
-      heading: (pullRequest) => `PR #${pullRequest}, as it runs`,
+      heading: ({ pullRequest }) => `PR #${pullRequest}, as it runs`,
       meta: (commit) =>
         `Recorded at ${commit} by ptah video, on a real server with the fake driver.`,
       steps: 'Jump to a step',
       note: null,
     },
     walkthrough: {
-      heading: (pullRequest) => `PR #${pullRequest}, walked through`,
+      heading: ({ pullRequest }) => `PR #${pullRequest}, walked through`,
       meta: (commit) =>
         `Recorded at ${commit} by ptah walkthrough, on a real server with the fake driver, paced for reading.`,
       steps: 'Jump to a chapter',
       note: 'A real wait is sped up and labelled with how long it really took.',
     },
     terminal: {
-      heading: (pullRequest) => `PR #${pullRequest}, in a terminal`,
+      heading: ({ pullRequest }) => `PR #${pullRequest}, in a terminal`,
       meta: (commit) =>
         `Recorded at ${commit} by ptah terminal, with any value that looks like a credential masked.`,
       steps: 'Jump to a moment',
       note: 'A pause longer than 2 s is cut to 2 s, and the last screen is held for 3 s.',
     },
     reel: {
-      heading: (pullRequest) => `PR #${pullRequest}, as a reel`,
+      heading: ({ pullRequest }) => `PR #${pullRequest}, as a reel`,
       meta: (commit) =>
         `Made at ${commit} by ptah reel, from the PR's storyboard.`,
       steps: 'Jump to a part',
       note: 'Each card is held long enough to read, and a walkthrough plays at its recorded pace.',
+    },
+    demo: {
+      heading: ({ title }) => title,
+      pageTitle: ({ title }) => title,
+      meta: (commit) =>
+        `Made at ${commit} by ptah demo, from the project's recorded clips.`,
+      steps: 'Jump to a chapter',
+      note: 'Each card is held long enough to read, and each clip plays at its recorded pace.',
     },
   };
   const FRAME_SECONDS = 1 / 25;
@@ -375,10 +384,11 @@
       const response = await fetch('videos.json');
       const recordings = await response.json();
       const wording = WORDING[recordings.kind] ?? WORDING.tests;
-      document.getElementById('heading').textContent = wording.heading(
-        recordings.pullRequest,
-      );
-      document.title = `PR #${recordings.pullRequest} Video`;
+      document.getElementById('heading').textContent =
+        wording.heading(recordings);
+      document.title =
+        wording.pageTitle?.(recordings) ??
+        `PR #${recordings.pullRequest} Video`;
       meta.textContent = wording.meta(recordings.commit);
       if (wording.note)
         document.getElementById('note').textContent = wording.note;

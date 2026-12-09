@@ -1,12 +1,12 @@
 {
   "name": "ptah",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "The development cycle's tools: showcase plans, evidence capture, review rounds and the PR deck, configured per project by ptah.config.",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
   "engines": {
-    "node": ">=22.4"
+    "node": ">=22.5"
   },
   "bin": {
     "ptah": "bin/ptah"
@@ -14,8 +14,12 @@
   "files": [
     "bin/",
     "tools/",
+    "plugins/",
+    ".claude-plugin/",
     "!tools/**/*.test.mjs",
-    "!tools/showcase/review-fixtures/"
+    "!plugins/**/*.test.mjs",
+    "!tools/showcase/review-fixtures/",
+    "!tools/doctor/fixtures/"
   ],
   "exports": {
     "./config": "./tools/config/project-config.mjs",
@@ -32,7 +36,7 @@
     "./pr-video/*": "./tools/pr-video/*"
   },
   "scripts": {
-    "test": "node --test 'tools/**/*.test.mjs' 'scripts/**/*.test.mjs'",
+    "test": "node --test 'tools/**/*.test.mjs' 'plugins/**/*.test.mjs' 'scripts/**/*.test.mjs'",
     "check:project-strings": "scripts/check-project-strings.sh",
     "check:plugin": "claude plugin validate . && claude plugin validate plugins/ptah",
     "format": "prettier --write .",
