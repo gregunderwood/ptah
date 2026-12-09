@@ -91,6 +91,32 @@ It creates or updates the CloudFormation stack named in `media.stackName`. Sever
 one bucket: each uploads under its own prefix, `pr/<repository>` by default, so their PR numbers
 never collide.
 
+## The context-size status line
+
+Every turn re-reads the whole context, so a long session spends most of the usage limit going over
+the same tokens again. ptah's status line shows the model, the branch and how much context each
+turn re-reads, so the moment to hand off and start fresh is plain:
+
+- **green** under 100k tokens;
+- **yellow** from 100k;
+- **red** from 150k, with "hand off and start fresh".
+
+Install it once per machine, from a project that has the tools or from anywhere:
+
+```bash
+npx ptah statusline install
+npx github:gregunderwood/ptah statusline install
+```
+
+It copies the script to `~/.claude/ptah/statusline.sh` and sets `statusLine` in
+`~/.claude/settings.json` to run it, keeping every other setting. Running it again changes nothing,
+or brings the script up to the installed ptah's version. Options added to its entry, such as
+`refreshInterval`, are kept. A status line it replaces is named, and its script left where it
+was; a settings file that is not valid JSON is left alone. The script needs `jq`, and shows
+`ctx ?` without it. The thresholds are named constants at the top of
+[tools/statusline/statusline.sh](tools/statusline/statusline.sh). The context size comes from the
+`context_window` Claude Code sends the status line, so it needs no transcript reading.
+
 ## Write the adapter
 
 `ptah.config.json` at the project's root, or `ptah.config.mjs` default-exporting the same object.
