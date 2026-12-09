@@ -27,6 +27,13 @@ const PLUGIN_VERSION = JSON.parse(
 ).version;
 const SYSTEM_PATH = '/usr/bin:/bin';
 const EXECUTABLE_FILE_MODE = 0o755;
+const SYSTEM_COMMANDS_FOLDER = '/usr/bin';
+const HOOK_AND_PTAH_COMMANDS_BESIDES_TIMEOUT = [
+  'bash',
+  'dirname',
+  'sed',
+  'readlink',
+];
 const INSTALL_COMMAND = `npm install -g github:gregunderwood/ptah#v${PLUGIN_VERSION}`;
 
 let pathFolder;
@@ -88,6 +95,27 @@ describe('the session start check of the ptah tools', () => {
       ),
     );
     assert.ok(outcome.stdout.includes(`\`${INSTALL_COMMAND}\``));
+  });
+
+  it('reads the version where coreutils timeout is missing, as on macOS', () => {
+    makePathFolder();
+    symlinkSync(PTAH_COMMAND, join(pathFolder, 'ptah'));
+    for (const command of HOOK_AND_PTAH_COMMANDS_BESIDES_TIMEOUT) {
+      symlinkSync(
+        join(SYSTEM_COMMANDS_FOLDER, command),
+        join(pathFolder, command),
+      );
+    }
+    const outcome = spawnSync(
+      join(SYSTEM_COMMANDS_FOLDER, 'bash'),
+      [CHECK_TOOLS_HOOK],
+      {
+        encoding: 'utf8',
+        env: { PATH: pathFolder },
+      },
+    );
+    assert.equal(outcome.status, 0, outcome.stderr);
+    assert.equal(outcome.stdout, '');
   });
 
   it('counts tools that cannot say their version as another version', () => {

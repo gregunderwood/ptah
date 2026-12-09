@@ -15,9 +15,17 @@ main() {
     say_tools_missing "$plugin_version"
     return 0
   fi
-  tools_version="$(timeout "$VERSION_WAIT_SECONDS" ptah --version </dev/null 2>/dev/null)"
+  tools_version="$(read_tools_version)"
   [[ "$tools_version" == "$plugin_version" ]] && return 0
   say_tools_differ "$plugin_version" "${tools_version:-$UNVERSIONED_TOOLS}"
+}
+
+read_tools_version() {
+  if command -v timeout >/dev/null; then
+    timeout "$VERSION_WAIT_SECONDS" ptah --version </dev/null 2>/dev/null
+  else
+    ptah --version </dev/null 2>/dev/null
+  fi
 }
 
 read_plugin_version() {
