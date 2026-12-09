@@ -16,7 +16,7 @@ import {
   combineEvidence,
   readEvidenceFromComments,
 } from './evidence-comments.mjs';
-import { fetchPlan, gitHubIssueComments } from './plan-comment.mjs';
+import { fetchPlanIfAny, gitHubIssueComments } from './plan-comment.mjs';
 import { describeReviewState } from './review-rounds.mjs';
 import {
   NARRATION_FILE,
@@ -453,7 +453,10 @@ function readLocalBranchCommit(branch) {
   }
 }
 
-async function readPlanIfAny(pullRequestBody) {
+export async function readPlanIfAny(
+  pullRequestBody,
+  issueComments = gitHubIssueComments,
+) {
   const issue = findClosedIssue(pullRequestBody);
   if (issue === null) {
     console.warn(
@@ -461,12 +464,13 @@ async function readPlanIfAny(pullRequestBody) {
     );
     return null;
   }
-  try {
-    return await fetchPlan(issue);
-  } catch (error) {
-    console.warn(`warning: no showcase plan for #${issue}: ${error.message}`);
-    return null;
+  const plan = await fetchPlanIfAny(issue, issueComments);
+  if (!plan) {
+    console.warn(
+      `warning: #${issue} has no showcase plan, so the story is told from the PR body.`,
+    );
   }
+  return plan;
 }
 
 function readManifestItems(pullRequestNumber) {

@@ -13,8 +13,10 @@ import {
   mediaFileName,
   parseArguments,
   publishMarkedComment,
+  readPlanIfAny,
   renderPresentationComment,
 } from './present.mjs';
+import { renderPlanComment } from './showcase-plan.mjs';
 import {
   SCREENSHOTS_ITEM_ID,
   combineEvidence,
@@ -25,6 +27,7 @@ import {
   API_ITEM,
   HEAD,
   MEDIA,
+  PLAN,
   SCREENSHOTS_COMMENT,
   buildInputs,
 } from './storyboard-fixtures.mjs';
@@ -246,6 +249,46 @@ describe('a docs-only PR', () => {
     assert.match(
       message,
       /Review has not ended: there is no "Review round" comment yet\.$/,
+    );
+  });
+});
+
+describe('reading the plan of the issue a PR closes', () => {
+  const closingBody = `Closes #${PLAN.issue}.`;
+  const docsOnlyPlan = {
+    ...PLAN,
+    kindOfWork: 'docs-only',
+    noShowcase: true,
+    evidence: [],
+  };
+
+  function listingOnly(comments) {
+    return { list: async () => comments };
+  }
+
+  it('reads a valid plan', async () => {
+    const comments = [{ id: 1, body: renderPlanComment(docsOnlyPlan) }];
+    assert.deepEqual(
+      await readPlanIfAny(closingBody, listingOnly(comments)),
+      docsOnlyPlan,
+    );
+  });
+
+  it('goes on without a plan when the issue has no plan comment', async () => {
+    assert.equal(
+      await readPlanIfAny(closingBody, listingOnly([{ id: 1, body: 'Hi' }])),
+      null,
+    );
+  });
+
+  it('fails, naming what is wrong, when the plan comment does not validate', async () => {
+    const brokenComment = renderPlanComment(docsOnlyPlan).replace(
+      '"model": "opus"',
+      '"model": "opsu"',
+    );
+    await assert.rejects(
+      readPlanIfAny(closingBody, listingOnly([{ id: 1, body: brokenComment }])),
+      /#244's plan comment cannot be used: [\s\S]*models\.builder\.model must be sonnet or opus/,
     );
   });
 });

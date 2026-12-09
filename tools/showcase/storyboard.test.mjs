@@ -790,6 +790,28 @@ describe('a review stopped at the round-3 cap', () => {
     assert.match(verified.narration, /Review stopped at the round-3 cap/);
   });
 
+  it('names the round-2 cap for a docs-only plan', () => {
+    const roundTwo = REVIEW_COMMENT.replace('Review round 1', 'Review round 2');
+    const storyboard = buildStoryboard(
+      buildInputs({
+        plan: {
+          ...buildInputs().plan,
+          kindOfWork: 'docs-only',
+          noShowcase: true,
+          evidence: [],
+        },
+        comments: [
+          { id: 1, body: roundTwo },
+          { id: 2, body: ADDRESSED_COMMENT.replace('Round 1', 'Round 2') },
+        ],
+      }),
+    );
+    assert.equal(
+      findScene(storyboard, 'verified').content.reviewNote,
+      'Review stopped at the round-2 cap',
+    );
+  });
+
   it('is not claimed for a review that ended clean', () => {
     const verified = findScene(buildFullStoryboard(), 'verified');
     assert.equal(verified.content.reviewNote, null);

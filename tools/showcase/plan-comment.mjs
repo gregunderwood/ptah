@@ -61,12 +61,21 @@ export async function fetchPlan(
   issueNumber,
   issueComments = gitHubIssueComments,
 ) {
-  const planComment = findPlanComment(await issueComments.list(issueNumber));
-  if (!planComment) {
+  const plan = await fetchPlanIfAny(issueNumber, issueComments);
+  if (!plan) {
     throw new Error(
       `#${issueNumber} has no comment starting with ${PLAN_MARKER}`,
     );
   }
+  return plan;
+}
+
+export async function fetchPlanIfAny(
+  issueNumber,
+  issueComments = gitHubIssueComments,
+) {
+  const planComment = findPlanComment(await issueComments.list(issueNumber));
+  if (!planComment) return null;
   try {
     return parsePlanComment(planComment.body);
   } catch (error) {
