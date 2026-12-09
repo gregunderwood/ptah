@@ -77,6 +77,10 @@ says how each step applies there: run `npx ptah config show` to read it.
 7. **Hand off** with the `ptah:handoff` skill, then start a fresh session for the next piece of
    work.
 
+**Process changes go to ptah.** A change to the skills, review, the showcase or session habits is a
+ptah issue, never an edit to a project's copy, so it reaches every project at once. Each project's
+gate runs `npx ptah doctor`, which refuses such a copy.
+
 Hand off too when switching issues, and when the context passes 150k tokens. A session cannot see
 its own size, so that one is the user's call, from `/context` or a status line that shows it.
 Every turn re-reads the whole context, so a long session costs more with each turn.
