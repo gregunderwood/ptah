@@ -74,6 +74,7 @@ const EVERY_KEY_CONFIG = {
     safetySetTriggers: ['src/rules/'],
   },
   terminal: { refusedHosts: ['production-box'] },
+  doctor: { allowedCopies: ['tools/lib/console.sh'] },
   evidenceDependencies: { screenshots: ['src/'] },
   media: {
     stackName: 'notes-pr-media',
@@ -213,6 +214,16 @@ describe('validating a project config', () => {
       ['routes.apiRoutes: {"path":"/api/notes"} needs a method and a path'],
     );
   });
+
+  it('refuses an allowed copy that names no path', () => {
+    assert.deepEqual(
+      validateProjectConfig({
+        ...MINIMAL_CONFIG,
+        doctor: { allowedCopies: [''] },
+      }),
+      ['doctor.allowedCopies must be a list of strings'],
+    );
+  });
 });
 
 describe('filling in the defaults', () => {
@@ -239,6 +250,7 @@ describe('filling in the defaults', () => {
     });
     assert.equal(config.redGreen.projectMarker, 'package.json');
     assert.deepEqual(config.terminal.refusedHosts, []);
+    assert.deepEqual(config.doctor.allowedCopies, []);
     assert.equal(config.app.apiReadyPath, '/');
   });
 });

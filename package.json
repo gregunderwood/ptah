@@ -6,7 +6,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "engines": {
-    "node": ">=22.4"
+    "node": ">=22.5"
   },
   "bin": {
     "ptah": "bin/ptah"
@@ -14,8 +14,11 @@
   "files": [
     "bin/",
     "tools/",
+    "plugins/",
+    ".claude-plugin/",
     "!tools/**/*.test.mjs",
-    "!tools/showcase/review-fixtures/"
+    "!tools/showcase/review-fixtures/",
+    "!tools/doctor/fixtures/"
   ],
   "exports": {
     "./config": "./tools/config/project-config.mjs",
