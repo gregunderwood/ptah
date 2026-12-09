@@ -263,7 +263,8 @@ choose_demos() {
   done
 }
 
-is_stack_walkthrough() {
+# Runs in a subshell so loading each app leaves the caller's app settings as they were.
+is_stack_walkthrough() (
   local name=$1
   local app
   for app in $PTAH_APP_NAMES; do
@@ -271,7 +272,7 @@ is_stack_walkthrough() {
     [[ -n "$PTAH_WALKTHROUGHS_FOLDER" && -f "$PTAH_WALKTHROUGHS_FOLDER/$name$PTAH_WALKTHROUGHS_SUFFIX" ]] && return 0
   done
   return 1
-}
+)
 
 record_demos() {
   say "Recording ${REQUESTED_NAMES[*]} on $BOX_ADDRESS"

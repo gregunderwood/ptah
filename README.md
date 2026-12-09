@@ -289,6 +289,9 @@ under `apps` in place of `app`, `routes` and `walkthroughs`:
 - **The capture tools follow the item's app**, starting one app's stack at a time with its own
   start and stop commands, ready paths and ports, and reading its own walkthrough folder and
   recorder. Pages or walkthroughs given by hand take `--app <name>`.
+- **`ptah config show` prints every config under `apps`**, a single-app one included, with no
+  top-level `app`, `routes` or `walkthroughs`: a script that read `.app.start` from it reads
+  `.apps.default.start` now.
 - **`ptah config shell --app <name>`** prints that app's variables for a script of the project's
   own.
 
