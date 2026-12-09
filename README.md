@@ -69,7 +69,7 @@ npx ptah config check
 
 The tag pins the version; move it on purpose. The tools need:
 
-- Node 22.4 or later, `git`, the `gh` CLI signed in, and util-linux's `script` and `flock`;
+- Node 22.5 or later, `git`, the `gh` CLI signed in, and util-linux's `script` and `flock`;
 - Chrome, for screenshots, terminal sessions, walkthroughs and the reel;
 - `@playwright/test` in the project, for walkthroughs, which are Playwright tests written with
   `ptah/walkthrough`;

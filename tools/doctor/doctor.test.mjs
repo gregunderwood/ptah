@@ -1,7 +1,14 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -106,6 +113,14 @@ describe('ptah doctor', () => {
     assert.match(outcome.stderr, /\.claude\/settings\.json: missing/);
   });
 
+  it('names settings that are JSON but not an object', () => {
+    const projectRoot = makeScratchFolder();
+    writeFiles(projectRoot, { '.claude/settings.json': 'null' });
+    const { problems } = examineProject({ projectRoot });
+    assert.equal(problems.length, 1);
+    assert.match(problems[0].remedy, /^is not a JSON object/);
+  });
+
   it('names settings that are not JSON', () => {
     const projectRoot = makeScratchFolder();
     writeFiles(projectRoot, {
@@ -120,6 +135,10 @@ describe('ptah doctor', () => {
 describe('what doctor counts as a copy', () => {
   it('reads the skills and tools from the package it runs from, so new ones are covered without a change', () => {
     const packageRoot = join(makeScratchFolder(), 'package');
+    cpSync(
+      join(PACKAGE_ROOT, 'package.json'),
+      join(packageRoot, 'package.json'),
+    );
     cpSync(
       join(PACKAGE_ROOT, '.claude-plugin'),
       join(packageRoot, '.claude-plugin'),
@@ -152,6 +171,47 @@ describe('what doctor counts as a copy', () => {
     assert.deepEqual(
       problems.filter((problem) => problem.path !== PROJECT_SETTINGS_FILE),
       [],
+    );
+  });
+
+  it('does not count a symlink into the installed package as a copy', () => {
+    const projectRoot = makeScratchFolder();
+    cpSync(join(FIXTURES, 'clean'), projectRoot, { recursive: true });
+    mkdirSync(join(projectRoot, 'tools/showcase'), { recursive: true });
+    symlinkSync(
+      join(PACKAGE_ROOT, 'plugins/ptah/skills/review-round'),
+      join(projectRoot, '.claude/skills/review-round'),
+    );
+    symlinkSync(
+      join(PACKAGE_ROOT, 'tools/showcase/deck.mjs'),
+      join(projectRoot, 'tools/showcase/deck.mjs'),
+    );
+    assert.deepEqual(examineProject({ projectRoot }).problems, []);
+  });
+
+  it("counts only the tools the package ships, so ptah's checkout and an install agree", () => {
+    const projectRoot = makeScratchFolder();
+    cpSync(join(FIXTURES, 'clean'), projectRoot, { recursive: true });
+    writeFiles(projectRoot, {
+      'tools/showcase/deck.test.mjs': 'A test the package does not ship.',
+      'tools/doctor/fixtures/clean/tools/release.sh':
+        'A fixture it does not ship.',
+    });
+    assert.deepEqual(examineProject({ projectRoot }).problems, []);
+  });
+
+  it('names an allowed copy that is no longer there, so the exemption does not linger', () => {
+    const { problems } = examineProject({
+      projectRoot: join(FIXTURES, 'clean'),
+      allowedCopies: ['tools/lib/console.sh'],
+    });
+    assert.deepEqual(
+      problems.map((problem) => problem.path),
+      ['ptah.config'],
+    );
+    assert.match(
+      problems[0].remedy,
+      /names tools\/lib\/console\.sh, which is not a copy/,
     );
   });
 

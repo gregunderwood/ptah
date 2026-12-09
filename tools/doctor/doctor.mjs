@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { basename, join, normalize, relative } from 'node:path';
+import { basename, join, matchesGlob, normalize, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   CONFIG_FILE_NAMES,
@@ -13,6 +13,7 @@ const MARKETPLACE_FILE = '.claude-plugin/marketplace.json';
 const TOOLS_FOLDER = 'tools';
 const PROJECT_SKILLS_FOLDER = '.claude/skills';
 const PROJECT_SETTINGS_FILE = '.claude/settings.json';
+const EXCLUDED_MARK = '!';
 const SEND_CHANGES_TO_PTAH = 'propose any change to it in a ptah issue';
 
 export function examineProject({
@@ -25,15 +26,24 @@ export function examineProject({
     ...findCopiedSkills(projectRoot, packageRoot),
     ...findCopiedTools(projectRoot, packageRoot),
   ];
+  const copiedPaths = new Set(copies.map((copy) => copy.path));
   return {
     problems: [
       ...copies.filter((copy) => !allowedPaths.has(copy.path)),
+      ...findStaleAllowedCopies(allowedPaths, copiedPaths),
       ...findPluginSettingsProblems(projectRoot, packageRoot),
     ],
-    allowedCopies: copies
-      .map((copy) => copy.path)
-      .filter((path) => allowedPaths.has(path)),
+    allowedCopies: [...copiedPaths].filter((path) => allowedPaths.has(path)),
   };
+}
+
+function findStaleAllowedCopies(allowedPaths, copiedPaths) {
+  return [...allowedPaths]
+    .filter((path) => !copiedPaths.has(path))
+    .map((path) => ({
+      path: 'ptah.config',
+      remedy: `doctor.allowedCopies names ${path}, which is not a copy of a ptah skill or tool. Remove it, so a copy that comes back later is refused.`,
+    }));
 }
 
 function normalizeProjectPath(path) {
@@ -72,6 +82,15 @@ function findPluginSettingsProblems(projectRoot, packageRoot) {
   const { pluginKey, marketplaceName } = readPluginIdentity(packageRoot);
   const settings = readProjectSettings(projectRoot);
   if (settings.problem) return [settings.problem];
+  if (!isPlainObject(settings.values)) {
+    return [
+      {
+        path: PROJECT_SETTINGS_FILE,
+        remedy:
+          "is not a JSON object, so it does not enable the ptah plugin. Make it one, as ptah's README shows.",
+      },
+    ];
+  }
   const problems = [];
   if (!settings.values.extraKnownMarketplaces?.[marketplaceName]?.source) {
     problems.push({
@@ -98,10 +117,26 @@ function listSkillNames(packageRoot) {
 
 function listToolFiles(packageRoot) {
   const toolsRoot = join(packageRoot, TOOLS_FOLDER);
+  const unshippedPatterns = readUnshippedPatterns(packageRoot);
   return readdirSync(toolsRoot, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => relative(toolsRoot, join(entry.parentPath, entry.name)))
+    .filter(
+      (toolFile) =>
+        !unshippedPatterns.some((pattern) =>
+          matchesGlob(join(TOOLS_FOLDER, toolFile), pattern),
+        ),
+    )
     .sort();
+}
+
+// The package's own exclusions, so ptah's checkout and an installed package give a project one answer.
+function readUnshippedPatterns(packageRoot) {
+  const { files = [] } = readJson(join(packageRoot, 'package.json'));
+  return files
+    .filter((pattern) => pattern.startsWith(EXCLUDED_MARK))
+    .map((pattern) => pattern.slice(EXCLUDED_MARK.length))
+    .map((pattern) => (pattern.endsWith('/') ? `${pattern}**` : pattern));
 }
 
 // A project run from ptah's own checkout reaches the shipped files themselves, which are not copies.
@@ -141,6 +176,10 @@ function readProjectSettings(projectRoot) {
       },
     };
   }
+}
+
+function isPlainObject(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function readJson(path) {
