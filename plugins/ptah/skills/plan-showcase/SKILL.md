@@ -68,8 +68,9 @@ The plan decides how much cycle the change needs, in two fields `npx ptah plan c
     auth, infrastructure, hardware control, failsafes or anything else the adapter's
     `safety.triggers` name. That includes docs whose claims must be checked against safety code.
 
-Whoever starts a subagent for the issue, the builder or a reviewer, starts it on the plan's model
-for that role. With no plan, choose by the same rule and say which model and why when starting it.
+Whoever starts the builder or the reviewers for the issue starts them on the plan's model for that
+role: anything that builds or fixes runs on the builder's model, and anything that reviews on the
+reviewer's. With no plan, choose by the same rule and say which model and why when starting it.
 
 ## 6. Write the story
 

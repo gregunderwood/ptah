@@ -120,10 +120,10 @@ npx ptah plan read <issue>               # prints the issue's plan as JSON
 - **Both halves of the comment are rendered from the JSON**, so they cannot disagree. Change the
   plan by changing the file and posting again, never by editing the comment.
 - **The check refuses** an unknown kind, a missing field, a plan without `kindOfWork` or `models`
-  or with a model other than `sonnet` or `opus`, a docs-only plan with a showcase, an id that is not kebab-case or is
-  repeated, a key the plan does not take, a screenshot page written as a route pattern, a kind the
-  adapter's `evidenceKinds` leaves out, a walkthrough script outside `walkthroughs.folder`, and a
-  request outside `app.apiPrefix`.
+  or with a model other than `sonnet` or `opus`, a docs-only plan with a showcase, an id that is
+  not kebab-case or is repeated, a key the plan does not take, a screenshot page written as a route
+  pattern, a kind the adapter's `evidenceKinds` leaves out, a walkthrough script outside
+  `walkthroughs.folder`, and a request outside `app.apiPrefix`.
 - **It warns** about a screenshot page or request no route in the adapter's `routes` matches, and a
   scenario with no file in `scenarios.folder`. That is right only when the issue adds it. An
   adapter that names no routes is not checked for them.

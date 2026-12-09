@@ -89,6 +89,9 @@ Count: 1 blocking, 1 important, 1 nit.
 
 ## As the author, after a round with blocking or important findings
 
+The author fixes and answers on the plan's `models.builder.model`. With no plan, say which model
+and why when starting it.
+
 1. Fix every blocking and important finding, or reply saying why it is declined.
 2. Run the gate (see the `ptah:open-pr` skill, step 1) and push.
 3. Capture again only what `npx ptah present stale <pr>` lists, with the commands it prints, and
