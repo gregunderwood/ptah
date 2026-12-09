@@ -1,0 +1,20 @@
+{
+  "title": "Getting started with the notes app",
+  "chapters": [
+    {
+      "card": "List the notes from a terminal",
+      "narration": "Start at the command line. One command lists every note, marks the ones that are done, and counts them.",
+      "clips": ["terminal/notes-listed"]
+    },
+    {
+      "card": "Find the notes in the browser",
+      "narration": "Then open the app. From the home page, the notes are one click away.",
+      "clips": ["walkthrough-player/notes-tour.mp4"]
+    },
+    {
+      "card": "Choose how notes are shown",
+      "narration": "Last, the settings page is where you choose how the notes are shown.",
+      "clips": ["walkthrough-player/choosing-options.mp4"]
+    }
+  ]
+}

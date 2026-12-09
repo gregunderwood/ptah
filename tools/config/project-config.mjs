@@ -21,6 +21,7 @@ export const DEFAULT_MEDIA_PREFIX = `pr/${REPOSITORY_PLACEHOLDER}`;
 export const DEFAULT_GATE_CHECK_NAME = 'gate';
 export const DEFAULT_NARRATION_VOICE = { voiceId: 'Ruth', engine: 'neural' };
 export const DEFAULT_MEDIA_RETENTION_DAYS = 180;
+export const DEFAULT_DEMO_FILES_FOLDER = 'demos';
 export const WHOLE_CHECKOUT = '';
 
 const KEBAB_CASE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -45,6 +46,7 @@ const TOP_LEVEL_KEYS = [
   'evidenceDependencies',
   'media',
   'narration',
+  'demoFiles',
 ];
 
 // Every section's keys, so a misspelt key anywhere is refused rather than quietly ignored.
@@ -83,6 +85,7 @@ const KEYS_BY_SECTION = {
   evidenceDependencies: EVIDENCE_KINDS,
   media: ['stackName', 'region', 'profile', 'prefix', 'retentionDays'],
   narration: ['voiceId', 'engine', 'region'],
+  demoFiles: ['folder'],
 };
 const LIST_MARK = '[]';
 const DEMO_COMMAND_KEYS = ['folder', 'suffix', 'record', 'recordingsFolder'];
@@ -159,6 +162,7 @@ export function validateProjectConfig(config) {
     ...checkStringList(config.doctor?.allowedCopies, 'doctor.allowedCopies', {
       allowEmpty: false,
     }),
+    ...checkDemoFiles(config.demoFiles),
   ];
 }
 
@@ -201,6 +205,14 @@ function checkMedia(media) {
       ? []
       : ['media.prefix must be a folder such as pr/{repository}'];
   return [...missing, ...prefixProblems];
+}
+
+function checkDemoFiles(demoFiles) {
+  if (demoFiles === undefined) return [];
+  if (!isPlainObject(demoFiles) || !isFilledString(demoFiles.folder)) {
+    return ['demoFiles.folder must name the folder that holds the demo files'];
+  }
+  return [];
 }
 
 function checkAppFor(evidenceKinds, app) {
@@ -347,6 +359,7 @@ export function applyDefaults(config, { projectRoot, repositoryName }) {
       region: config.media.region,
       ...config.narration,
     },
+    demoFiles: { folder: DEFAULT_DEMO_FILES_FOLDER, ...config.demoFiles },
   };
 }
 

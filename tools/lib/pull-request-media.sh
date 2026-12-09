@@ -1,5 +1,5 @@
-# Sourced by the ptah capture tools and tools/pr-media/deploy.sh, after tools/lib/project.sh: what the PR tools make goes to S3 and is posted on the PR.
-# The PR tools set PULL_REQUEST, TOOL_NAME and WORK_DIR, and define fail; deploy.sh reads only the constants.
+# Sourced by the ptah capture tools, ptah demo and tools/pr-media/deploy.sh, after tools/lib/project.sh: what the PR tools make goes to S3 and is posted on the PR.
+# The PR tools set PULL_REQUEST, TOOL_NAME and WORK_DIR, and define fail; ptah demo sets TOOL_NAME; deploy.sh reads only the constants and media_root.
 
 readonly MEDIA_STACK_NAME="$PTAH_MEDIA_STACK_NAME"
 readonly MEDIA_STACK_REGION="$PTAH_MEDIA_STACK_REGION"
@@ -34,17 +34,32 @@ require_pull_request_checked_out() {
 
 # Checked before anything is recorded, since a recording can take minutes and an expired sign-in is the usual failure.
 require_media_storage() {
+  find_media_storage
+  MEDIA_FOLDER="$MEDIA_PREFIX/$PULL_REQUEST/${HEAD_SHA:0:7}-$(date -u +%Y%m%dT%H%M%SZ)"
+}
+
+find_media_storage() {
   MEDIA_BUCKET="$(read_media_stack_output BucketName)" || fail_to_find_media_storage
   MEDIA_DOMAIN="$(read_media_stack_output MediaDomain)" || fail_to_find_media_storage
   if is_missing_output "$MEDIA_BUCKET" || is_missing_output "$MEDIA_DOMAIN"; then
     fail "the $MEDIA_STACK_NAME stack has no bucket or address in its outputs. Redeploy it with ptah media-deploy."
   fi
-  MEDIA_FOLDER="$MEDIA_PREFIX/$PULL_REQUEST/${HEAD_SHA:0:7}-$(date -u +%Y%m%dT%H%M%SZ)"
 }
 
 use_replaceable_media_folder() {
   local folder_name=$1
   MEDIA_FOLDER="$MEDIA_PREFIX/$PULL_REQUEST/$folder_name"
+}
+
+# A demo belongs to no PR, so it keeps one replaceable folder per repository and name, under the media root the bucket already serves.
+use_demo_media_folder() {
+  local demo_name=$1
+  MEDIA_FOLDER="$(media_root)/demo/$PTAH_REPOSITORY/$demo_name"
+}
+
+# The top folder of the media prefix, which the media stack serves and lets the publisher write to.
+media_root() {
+  echo "${MEDIA_PREFIX%%/*}"
 }
 
 # Read by a tool that reuses what another publishes in a replaceable folder, such as the reel reusing the deck's narration.

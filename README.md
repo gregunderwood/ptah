@@ -40,7 +40,7 @@ only run what this command installed, and a missing install fails with `ptah: co
 The tools need:
 
 - Node 22.5 or later, `git`, the `gh` CLI signed in, and util-linux's `script` and `flock`;
-- Chrome, for screenshots, terminal sessions, walkthroughs and the reel;
+- Chrome, for screenshots, terminal sessions, walkthroughs, the reel and demos;
 - `@playwright/test` in the project, for walkthroughs, which are Playwright tests written with
   `ptah/walkthrough`. A per-machine install does not yet make that import resolve in a project:
   [#25](https://github.com/gregunderwood/ptah/issues/25);
@@ -229,6 +229,7 @@ in any section, and
 | `evidenceDependencies` | no                                   | Per kind, the files and folders (ending in `/`) whose change makes its evidence stale. A kind left out counts the whole checkout.                                                                                                                                                                                                                               |
 | `media`                | yes                                  | `stackName`, `region`, `profile`; `prefix`, `pr/{repository}` by default; `retentionDays`, 180 by default.                                                                                                                                                                                                                                                      |
 | `narration`            | no                                   | The Polly voice: `voiceId` (`Ruth`), `engine` (`neural`), `region` (the media region).                                                                                                                                                                                                                                                                          |
+| `demoFiles`            | no                                   | `folder`, where `ptah demo` finds each `<name>.demo.json`, `demos` by default. The demo file's format is in the showcase reference.                                                                                                                                                                                                                             |
 
 ### Starting the app
 
@@ -273,6 +274,16 @@ bin/ptah present offline fixture/showcase/stub-pull-request.json
 
 The last builds `fixture/dist/showcase/101/deck/index.html` from the stub manifest in
 [fixture/showcase](fixture/showcase).
+
+The fixture's demo files are in [fixture/demos](fixture/demos). `record-clips.sh` records the
+terminal session they name and generates stand-ins for their walkthroughs; `missing-clip` names a
+clip that is never recorded, so it is refused:
+
+```bash
+fixture/stand-ins/record-clips.sh
+AWS_PROFILE=<profile> bin/ptah demo --local getting-started   # muted without AWS
+bin/ptah demo --local missing-clip
+```
 
 A tool that posts on a PR runs on the fixture too, from a clean checkout, with
 [fixture/stand-ins](fixture/stand-ins) ahead on the `PATH` in place of `gh` and the AWS CLI. They

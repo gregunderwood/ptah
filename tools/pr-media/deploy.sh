@@ -28,7 +28,7 @@ deploy_stack() {
     --stack-name "$MEDIA_STACK_NAME" \
     --template-file "$TEMPLATE" \
     --capabilities CAPABILITY_IAM \
-    --parameter-overrides "RetentionDays=$MEDIA_RETENTION_DAYS" "MediaRoot=${MEDIA_PREFIX%%/*}" \
+    --parameter-overrides "RetentionDays=$MEDIA_RETENTION_DAYS" "MediaRoot=$(media_root)" \
     --no-fail-on-empty-changeset
 }
 

@@ -91,6 +91,7 @@ const EVERY_KEY_CONFIG = {
     retentionDays: 90,
   },
   narration: { voiceId: 'Ruth', engine: 'neural', region: 'us-east-1' },
+  demoFiles: { folder: 'showcase/demos' },
 };
 
 const PROJECT = { projectRoot: '/work/notes-app', repositoryName: 'notes-app' };
@@ -269,6 +270,20 @@ describe('validating a project config', () => {
     );
   });
 
+  it('refuses a demo files section that names no folder', () => {
+    assert.deepEqual(
+      validateProjectConfig({ ...MINIMAL_CONFIG, demoFiles: { folder: '' } }),
+      ['demoFiles.folder must name the folder that holds the demo files'],
+    );
+    assert.deepEqual(
+      validateProjectConfig({
+        ...MINIMAL_CONFIG,
+        demoFiles: { folder: 'demos', suffix: '.json' },
+      }),
+      ['demoFiles has a key it does not take: suffix'],
+    );
+  });
+
   it('refuses an allowed copy that names no path', () => {
     assert.deepEqual(
       validateProjectConfig({
@@ -307,6 +322,19 @@ describe('filling in the defaults', () => {
     assert.deepEqual(config.doctor.allowedCopies, []);
     assert.equal(config.demos, null);
     assert.equal(config.app.apiReadyPath, '/');
+  });
+
+  it('looks for demo files in demos unless the project names another folder', () => {
+    assert.deepEqual(applyDefaults(MINIMAL_CONFIG, PROJECT).demoFiles, {
+      folder: 'demos',
+    });
+    assert.deepEqual(
+      applyDefaults(
+        { ...MINIMAL_CONFIG, demoFiles: { folder: 'showcase/demos' } },
+        PROJECT,
+      ).demoFiles,
+      { folder: 'showcase/demos' },
+    );
   });
 });
 
