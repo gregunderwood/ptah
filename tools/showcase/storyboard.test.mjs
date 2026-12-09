@@ -1290,8 +1290,8 @@ describe('captures recorded under their plan ids', () => {
       ),
     );
     const taken = isAfterOnly
-      ? `Taken at \`${HEAD.slice(0, 7)}\` by \`tools/pr-screenshots.sh\`.`
-      : `Before is the base, \`base000\`; after is this PR, \`${HEAD.slice(0, 7)}\`. Taken by \`tools/pr-screenshots.sh\`.`;
+      ? `Taken at \`${HEAD.slice(0, 7)}\` by \`ptah screenshots\`.`
+      : `Before is the base, \`base000\`; after is this PR, \`${HEAD.slice(0, 7)}\`. Taken by \`ptah screenshots\`.`;
     return [
       marker,
       '## Screenshots',
@@ -1487,6 +1487,71 @@ describe('captures recorded under their plan ids', () => {
       assert.deepEqual(dropPagesShownUnderTheirPlanId([olderItem], plan), [
         olderItem,
       ]);
+    });
+  });
+
+  describe('a walkthrough whose script has the project’s own suffix', () => {
+    const playerData = {
+      pullRequest: 270,
+      commit: HEAD,
+      kind: 'walkthrough',
+      videos: [
+        buildPlayerEntry(
+          {
+            name: 'notes-tour',
+            title: 'Finding the notes',
+            durationSeconds: 17,
+          },
+          CHAPTERS,
+          1,
+          { folder: 'walkthroughs', suffix: '.walk.mjs' },
+          'notes-tour-from-plan',
+        ),
+      ],
+    };
+    const marker = '<!-- showcase-walkthrough -->';
+    const [manifestItem] = buildManifestItems(
+      playerData,
+      MEDIA,
+      marker,
+      '2026-12-08T06:00:00Z',
+    );
+    const [commentItem] = readEvidenceFromComments([
+      { body: renderWalkthroughComment(playerData, MEDIA, marker) },
+    ]);
+
+    it('is read back from its comment under its plan id, with its script', () => {
+      assert.deepEqual(
+        [commentItem?.id, commentItem?.script],
+        ['notes-tour-from-plan', 'walkthroughs/notes-tour.walk.mjs'],
+      );
+    });
+
+    it('shows one slide when read from both its comment and the manifest', () => {
+      const unnamedCommentItem = { ...commentItem, id: 'notes-tour' };
+      const plan = {
+        ...structuredClone(PLAN),
+        evidence: [
+          {
+            id: 'notes-tour-from-plan',
+            kind: 'walkthrough',
+            proves: 'A reader finds the notes from the home page.',
+            setup: '',
+            capture: 'pre-review',
+            details: { script: 'walkthroughs/notes-tour.walk.mjs' },
+          },
+        ],
+      };
+      const storyboard = buildStoryboard({
+        ...buildInputs({ plan, comments: [] }),
+        evidence: [unnamedCommentItem, manifestItem],
+      });
+      assert.deepEqual(
+        storyboard.scenes
+          .filter((scene) => scene.layout === 'walkthrough')
+          .map((scene) => scene.id),
+        ['notes-tour-from-plan'],
+      );
     });
   });
 

@@ -30,7 +30,8 @@ const IMAGE_SOURCE = /<img src="([^"]+)"/g;
 const IMAGE_SOURCE_ONCE = /<img src="([^"]+)"/;
 const PAGE_HEADING = /^### `\/([^`]*)`(?:, before at `\/([^`]*)`)?\s*$/gm;
 const WALKTHROUGH_HEADING = /^### (?!`)(.+)$/gm;
-const WALKTHROUGH_SCRIPT = /^`([^`]+\/([^/`]+)\.walk\.ts)`/m;
+// The script's suffix is the project's own, so it is found by its place before the length, and named up to its first dot.
+const WALKTHROUGH_SCRIPT = /^`([^`]+\/([^/`.]+)[^/`]*)`, \d+:\d{2} long/m;
 const PLAN_ITEM_LINE = /^For the showcase plan's `([a-z0-9-]+)` item\.$/m;
 const CHAPTER_LINE = /^\d+\. (\d+:\d{2}) (.+)$/gm;
 const PLAYER_LINK = /\[Watch in the player\]\((https:[^)\s]+)\)/;
