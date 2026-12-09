@@ -11,6 +11,10 @@ hardened. It is built from the showcase plan and the evidence already on the PR,
 anything made up. How the pieces fit is in [the showcase
 reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#presenting-a-pr). Follow these steps in order.
 
+A PR whose showcase plan says `"kindOfWork": "docs-only"` is never presented. `npx ptah present`
+refuses it, `--draft` and `stale` included, and says whether its review has ended, at round 2 at
+the latest. Tell the user it is ready to merge once it has, and stop.
+
 ## 1. Gather the evidence
 
 ```bash
@@ -22,8 +26,9 @@ It refuses to run until:
 - the review loop has ended: the latest `Review round N` has no findings, or has no blocking or
   important finding and a later `Nits addressed` or round answer follows it. It has also ended when
   the latest round is round 3 or later, is answered, and marks every blocking and important finding
-  fixed; the verified slide then says "Review stopped at the round-3 cap". A declined or unanswered
-  blocking or important finding never ends review;
+  fixed; the verified slide then says "Review stopped at the round-3 cap". For a docs-only PR the
+  cap is round 2, and present reports it in its refusal. A declined or unanswered blocking or
+  important finding never ends review;
 - every review round is readable. If it says a round holds a rating it could not read, fix the
   round's format or tell the user; never present around it;
 - the check the adapter names in `gate.checkName` has passed on GitHub at the PR's head. If it has

@@ -66,10 +66,14 @@ says how each step applies there: run `npx ptah config show` to read it.
 
 1. **Issue**: what and why, and how we will know it is done.
 2. **Plan the showcase** with the `ptah:plan-showcase` skill: the evidence the PR will show, posted
-   on the issue before any code.
+   on the issue before any code. The plan also sizes the cycle: docs-only or code, and the model
+   the builder and the reviewers run on. Start every subagent on the plan's model for its role, or,
+   with no plan, say which model and why.
 3. **Build** on a branch `<issue#>-<short-slug>` off `main`, including the plan's build obligations.
 4. **Open the PR** with the `ptah:open-pr` skill: the gate, the PR body, and every planned piece
    of evidence captured, or named under `## Not captured` with the reason.
 5. **Review in rounds** with the `ptah:review-round` skill, by someone other than the author, until
    a round finds only nits; the author then posts `Nits addressed` and no further round follows.
-6. **Present** with the `ptah:present` skill: a deck built from the plan and the evidence.
+   A docs-only change has at most 2 rounds, code at most 3.
+6. **Present** with the `ptah:present` skill: a deck built from the plan and the evidence. A
+   docs-only change has none, and is ready to merge once review ends.

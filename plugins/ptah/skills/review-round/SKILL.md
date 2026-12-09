@@ -5,7 +5,12 @@ description: Review a pull request in rated rounds, or answer one as its author.
 
 # Review a PR in rounds
 
-The review loop runs for up to three rounds. It ends when a round finds only nits.
+The review loop runs for up to three rounds, or two when the showcase plan's `kindOfWork` is
+`docs-only`. It ends when a round finds only nits, or at that cap once the round's blocking and
+important findings are fixed.
+
+Start each round's reviewer on the plan's `models.reviewer.model`. With no plan, choose by the
+`ptah:plan-showcase` skill's step 5 and say which model and why when starting it.
 
 ## As the reviewer
 
@@ -87,7 +92,7 @@ Count: 1 blocking, 1 important, 1 nit.
 1. Fix every blocking and important finding, or reply saying why it is declined.
 2. Run the gate (see the `ptah:open-pr` skill, step 1) and push.
 3. Capture again only what `npx ptah present stale <pr>` lists, with the commands it prints, and
-   capture any item the reviewer added to the plan.
+   capture any item the reviewer added to the plan. A docs-only PR has no evidence to capture.
 4. Post one comment answering the round, with an item per finding, numbered as in the round:
 
    ```markdown
@@ -102,7 +107,9 @@ Count: 1 blocking, 1 important, 1 nit.
    the words blocking, important and nit out of an answer's first line, even as ordinary words:
    `present` reads one there as the answer's rating and matches it to the wrong finding.
 
-5. Start the next round. It reviews afresh rather than only checking the fixes.
+5. Start the next round. It reviews afresh rather than only checking the fixes. For a docs-only
+   PR, round 2 is the last: once its blocking and important findings are fixed, the PR is ready to
+   merge.
 
 ## Once a round finds only nits
 
@@ -118,8 +125,11 @@ The PR is then ready to merge. Merging is the user's call: never merge your own 
 
 ## Present the PR
 
-Once the loop has ended, with a round that found nothing or a `Nits addressed`, build the deck with
-the `ptah:present` skill. Every PR can be presented. A plan with no showcase still gives the story;
+A docs-only PR has no presentation: once its loop ends it is ready to merge, and `npx ptah present`
+refuses it, saying whether review has ended.
+
+Once the loop has ended for any other PR, with a round that found nothing, a `Nits addressed`, or
+the round cap, build the deck with the `ptah:present` skill. A plan with no showcase still gives the story;
 with no plan, the deck tells it from the PR body. Either way it shows the checks and what review
 hardened. If `npx ptah present` says review has not ended, it names the round and why: fix the
 comment's format or finish the loop, never present around it. Then, if a reel is wanted, make it

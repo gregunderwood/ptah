@@ -44,14 +44,20 @@ its own item. A project captures only the kinds its adapter lists in `evidenceKi
 ## The plan
 
 `ptah:plan-showcase` posts one comment on the issue. It starts with the marker
-`<!-- showcase-plan -->`, then the readable sections (the story, the evidence table, what to
-capture now, the build obligations), then a fenced block tagged `json showcase-plan` holding:
+`<!-- showcase-plan -->`, then the readable sections (the story, the cycle, the evidence table,
+what to capture now, the build obligations), then a fenced block tagged `json showcase-plan`
+holding:
 
 ```json
 {
   "version": 1,
   "issue": 12,
   "audience": "developers and product owners",
+  "kindOfWork": "docs-only | code",
+  "models": {
+    "builder": { "model": "sonnet | opus", "reason": "one line" },
+    "reviewer": { "model": "sonnet | opus", "reason": "one line" }
+  },
   "noShowcase": false,
   "story": {
     "before": "…pain before…",
@@ -92,6 +98,12 @@ Two conventions the format leaves to prose:
 - **A path segment in braces**, such as `/api/users/{ada}/settings`, is a value the capture tool
   looks up: here, the id of the entity in `/api/users` whose slug, name or id is `ada`.
 
+`kindOfWork` sizes the cycle: a `docs-only` plan has `"noShowcase": true`, no presentation and at
+most 2 review rounds; `code` has up to 3 rounds and a deck. `models` names the model the builder
+and the reviewers run on, chosen as the `ptah:plan-showcase` skill's step 5 says. The comment's
+Cycle section reads, for a docs-only plan, "No presentation, at most 2 review rounds, reviewers on
+Sonnet", then each role's model with its reason.
+
 `capture: "now"` is for a before state that cannot be rebuilt from the merge-base later, such as
 real hardware or production. The plan lists those under "Capture now", to be taken before any code
 changes.
@@ -107,7 +119,8 @@ npx ptah plan read <issue>               # prints the issue's plan as JSON
 
 - **Both halves of the comment are rendered from the JSON**, so they cannot disagree. Change the
   plan by changing the file and posting again, never by editing the comment.
-- **The check refuses** an unknown kind, a missing field, an id that is not kebab-case or is
+- **The check refuses** an unknown kind, a missing field, a plan without `kindOfWork` or `models`
+  or with a model other than `sonnet` or `opus`, a docs-only plan with a showcase, an id that is not kebab-case or is
   repeated, a key the plan does not take, a screenshot page written as a route pattern, a kind the
   adapter's `evidenceKinds` leaves out, a walkthrough script outside `walkthroughs.folder`, and a
   request outside `app.apiPrefix`.
