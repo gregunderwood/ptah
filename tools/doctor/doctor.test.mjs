@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -11,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describeExamination, examineProject } from './doctor.mjs';
 
@@ -22,11 +23,13 @@ const PROJECT_SETTINGS_FILE = '.claude/settings.json';
 
 const INSTALLED_TAG = `v${JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')).version}`;
 
-let scratchFolder;
+let scratchFolders = [];
 
 afterEach(() => {
-  if (scratchFolder) rmSync(scratchFolder, { recursive: true, force: true });
-  scratchFolder = null;
+  for (const folder of scratchFolders) {
+    rmSync(folder, { recursive: true, force: true });
+  }
+  scratchFolders = [];
 });
 
 function runDoctorIn(projectRoot) {
@@ -51,13 +54,33 @@ function settingsPinnedTo(source) {
 }
 
 function makeScratchFolder() {
-  scratchFolder = mkdtempSync(join(tmpdir(), 'ptah-doctor-'));
-  return scratchFolder;
+  const folder = mkdtempSync(join(tmpdir(), 'ptah-doctor-'));
+  scratchFolders.push(folder);
+  return folder;
+}
+
+// A copy whose marketplace is pinned to the release under test, so a version bump needs no fixture edit.
+function copyFixturePinned(fixturePath, projectRoot) {
+  cpSync(fixturePath, projectRoot, { recursive: true });
+  const settingsPath = join(projectRoot, PROJECT_SETTINGS_FILE);
+  if (!existsSync(settingsPath)) return projectRoot;
+  const settings = JSON.parse(readFileSync(settingsPath, 'utf8'));
+  const marketplaceSource = settings.extraKnownMarketplaces?.ptah?.source;
+  if (marketplaceSource) marketplaceSource.ref = INSTALLED_TAG;
+  writeFileSync(settingsPath, JSON.stringify(settings));
+  return projectRoot;
+}
+
+function pinnedFixture(fixturePath) {
+  return copyFixturePinned(
+    fixturePath,
+    join(makeScratchFolder(), basename(fixturePath)),
+  );
 }
 
 describe('ptah doctor', () => {
   it('passes a project that enables the plugin and keeps only its own skills and tools', () => {
-    const outcome = runDoctorIn(join(FIXTURES, 'clean'));
+    const outcome = runDoctorIn(pinnedFixture(join(FIXTURES, 'clean')));
     assert.equal(outcome.status, 0);
     assert.equal(
       outcome.stdout,
@@ -66,12 +89,12 @@ describe('ptah doctor', () => {
   });
 
   it("passes ptah's own fixture project", () => {
-    const outcome = runDoctorIn(join(PACKAGE_ROOT, 'fixture'));
+    const outcome = runDoctorIn(pinnedFixture(join(PACKAGE_ROOT, 'fixture')));
     assert.equal(outcome.status, 0, outcome.stderr);
   });
 
   it('fails a project holding a skill named like one the plugin ships, naming it and what to do', () => {
-    const outcome = runDoctorIn(join(FIXTURES, 'copied-skill'));
+    const outcome = runDoctorIn(pinnedFixture(join(FIXTURES, 'copied-skill')));
     assert.equal(outcome.status, 1);
     assert.match(outcome.stderr, /copied-skill has 1 problem:/);
     assert.match(
@@ -81,7 +104,7 @@ describe('ptah doctor', () => {
   });
 
   it('fails a project holding a tool at the path the package ships it, naming it and what to do', () => {
-    const outcome = runDoctorIn(join(FIXTURES, 'copied-tool'));
+    const outcome = runDoctorIn(pinnedFixture(join(FIXTURES, 'copied-tool')));
     assert.equal(outcome.status, 1);
     assert.match(
       outcome.stderr,
@@ -90,7 +113,9 @@ describe('ptah doctor', () => {
   });
 
   it('fails a project whose checked-in settings neither declare the marketplace nor enable the plugin', () => {
-    const outcome = runDoctorIn(join(FIXTURES, 'plugin-not-enabled'));
+    const outcome = runDoctorIn(
+      pinnedFixture(join(FIXTURES, 'plugin-not-enabled')),
+    );
     assert.equal(outcome.status, 1);
     assert.match(
       outcome.stderr,
@@ -103,7 +128,7 @@ describe('ptah doctor', () => {
   });
 
   it('names every problem of a drifted project, including settings it never committed', () => {
-    const outcome = runDoctorIn(join(FIXTURES, 'drifted'));
+    const outcome = runDoctorIn(pinnedFixture(join(FIXTURES, 'drifted')));
     assert.equal(outcome.status, 1);
     assert.deepEqual(
       outcome.stderr
@@ -183,7 +208,7 @@ describe('what doctor counts as ptah in CI', () => {
     /ptah is installed once per machine and runs only in the project's local gate, never in CI/;
 
   it('fails a project that lists ptah in package.json and runs it in a workflow, naming the line', () => {
-    const outcome = runDoctorIn(join(FIXTURES, 'runs-in-ci'));
+    const outcome = runDoctorIn(pinnedFixture(join(FIXTURES, 'runs-in-ci')));
     assert.equal(outcome.status, 1);
     assert.match(
       outcome.stderr,
@@ -198,7 +223,7 @@ describe('what doctor counts as ptah in CI', () => {
 
   it('finds ptah under another name, by the git specifier it is installed from', () => {
     const projectRoot = makeScratchFolder();
-    cpSync(join(FIXTURES, 'clean'), projectRoot, { recursive: true });
+    copyFixturePinned(join(FIXTURES, 'clean'), projectRoot);
     writeFiles(projectRoot, {
       'package.json': JSON.stringify({
         optionalDependencies: { 'cycle-tools': 'github:gregunderwood/ptah' },
@@ -215,9 +240,10 @@ describe('what doctor counts as ptah in CI', () => {
 
   it("reads a composite action's steps as well as the workflows, and passes over comments", () => {
     const projectRoot = makeScratchFolder();
-    cpSync(join(FIXTURES, 'clean'), projectRoot, { recursive: true });
+    copyFixturePinned(join(FIXTURES, 'clean'), projectRoot);
     writeFiles(projectRoot, {
-      '.github/workflows/release.yml': '# Never install ptah here.\non: push\n',
+      '.github/workflows/release.yml':
+        '# Never install ptah here.\non: push\njobs:\n  test:\n    steps:\n      - run: npm test # ptah runs on each machine, not here\n',
       '.github/actions/install/action.yaml':
         'runs:\n  using: composite\n  steps:\n    - run: npm install -g github:gregunderwood/ptah\n',
     });
@@ -232,7 +258,7 @@ describe('what doctor counts as ptah in CI', () => {
 
   it('names every line of a workflow that names ptah', () => {
     const projectRoot = makeScratchFolder();
-    cpSync(join(FIXTURES, 'clean'), projectRoot, { recursive: true });
+    copyFixturePinned(join(FIXTURES, 'clean'), projectRoot);
     writeFiles(projectRoot, {
       '.github/workflows/gate.yml':
         'steps:\n  - run: npm install -g github:gregunderwood/ptah\n  - run: ptah doctor\n',
@@ -245,7 +271,7 @@ describe('what doctor counts as ptah in CI', () => {
 
   it('leaves a package.json that is not JSON to npm', () => {
     const projectRoot = makeScratchFolder();
-    cpSync(join(FIXTURES, 'clean'), projectRoot, { recursive: true });
+    copyFixturePinned(join(FIXTURES, 'clean'), projectRoot);
     writeFiles(projectRoot, { 'package.json': '{ "devDependencies": ' });
     assert.deepEqual(examineProject({ projectRoot }).problems, []);
   });
@@ -253,7 +279,8 @@ describe('what doctor counts as ptah in CI', () => {
 
 describe('what doctor counts as a copy', () => {
   it('reads the skills and tools from the package it runs from, so new ones are covered without a change', () => {
-    const packageRoot = join(makeScratchFolder(), 'package');
+    const packageFolder = makeScratchFolder();
+    const packageRoot = join(packageFolder, 'package');
     cpSync(
       join(PACKAGE_ROOT, 'package.json'),
       join(packageRoot, 'package.json'),
@@ -272,8 +299,8 @@ describe('what doctor counts as a copy', () => {
       'plugins/ptah/skills/tidy-up/SKILL.md': 'A skill added later.',
       'tools/tidy/sweep.sh': 'A tool added later.',
     });
-    const projectRoot = join(scratchFolder, 'project');
-    cpSync(join(FIXTURES, 'clean'), projectRoot, { recursive: true });
+    const projectRoot = join(packageFolder, 'project');
+    copyFixturePinned(join(FIXTURES, 'clean'), projectRoot);
     writeFiles(projectRoot, {
       '.claude/skills/tidy-up/SKILL.md': 'A copy.',
       'tools/tidy/sweep.sh': 'A copy.',
@@ -295,7 +322,7 @@ describe('what doctor counts as a copy', () => {
 
   it('does not count a symlink into the installed package as a copy', () => {
     const projectRoot = makeScratchFolder();
-    cpSync(join(FIXTURES, 'clean'), projectRoot, { recursive: true });
+    copyFixturePinned(join(FIXTURES, 'clean'), projectRoot);
     mkdirSync(join(projectRoot, 'tools/showcase'), { recursive: true });
     symlinkSync(
       join(PACKAGE_ROOT, 'plugins/ptah/skills/review-round'),
@@ -310,7 +337,7 @@ describe('what doctor counts as a copy', () => {
 
   it("counts only the tools the package ships, so ptah's checkout and an install agree", () => {
     const projectRoot = makeScratchFolder();
-    cpSync(join(FIXTURES, 'clean'), projectRoot, { recursive: true });
+    copyFixturePinned(join(FIXTURES, 'clean'), projectRoot);
     writeFiles(projectRoot, {
       'tools/showcase/deck.test.mjs': 'A test the package does not ship.',
       'tools/doctor/fixtures/clean/.claude/settings.json':
@@ -323,7 +350,7 @@ describe('what doctor counts as a copy', () => {
 
   it('names an allowed copy that is no longer there, so the exemption does not linger', () => {
     const { problems } = examineProject({
-      projectRoot: join(FIXTURES, 'clean'),
+      projectRoot: pinnedFixture(join(FIXTURES, 'clean')),
       allowedCopies: ['tools/lib/console.sh'],
     });
     assert.deepEqual(
@@ -338,7 +365,7 @@ describe('what doctor counts as a copy', () => {
 
   it("passes a copy the project's ptah.config allows, and says so", () => {
     const examination = examineProject({
-      projectRoot: join(FIXTURES, 'copied-tool'),
+      projectRoot: pinnedFixture(join(FIXTURES, 'copied-tool')),
       allowedCopies: ['./tools/showcase/deck.mjs'],
     });
     assert.deepEqual(examination, {
@@ -353,7 +380,7 @@ describe('what doctor counts as a copy', () => {
 
   it('reads the allowed copies from the project ptah.config', () => {
     const projectRoot = makeScratchFolder();
-    cpSync(join(FIXTURES, 'copied-tool'), projectRoot, { recursive: true });
+    copyFixturePinned(join(FIXTURES, 'copied-tool'), projectRoot);
     writeFiles(projectRoot, {
       'ptah.config.json': JSON.stringify({
         name: 'notes-app',

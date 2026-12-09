@@ -22,7 +22,7 @@ const DEPENDENCY_FIELDS = [
 ];
 const CONTINUOUS_INTEGRATION_FOLDERS = ['.github/workflows', '.github/actions'];
 const WORKFLOW_FILE = /\.ya?ml$/;
-const YAML_COMMENT = /^\s*#/;
+const YAML_COMMENT = /(?:^|\s)#.*$/;
 const NAMES_PTAH = /\bptah\b/i;
 const KEEP_PTAH_PER_MACHINE =
   "ptah is installed once per machine and runs only in the project's local gate, never in CI, as ptah's README shows";
@@ -212,7 +212,7 @@ function findLinesNamingPtah(workflowPath) {
   return readFileSync(workflowPath, 'utf8')
     .split('\n')
     .map((line, index) => ({ line, lineNumber: index + 1 }))
-    .filter(({ line }) => !YAML_COMMENT.test(line) && NAMES_PTAH.test(line))
+    .filter(({ line }) => NAMES_PTAH.test(line.replace(YAML_COMMENT, '')))
     .map(({ lineNumber }) => lineNumber);
 }
 
