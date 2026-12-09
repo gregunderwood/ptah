@@ -63,7 +63,7 @@ rules travel with every project that enables the plugin rather than living in on
 ### 2. The tools
 
 ```bash
-npm install --save-dev github:gregunderwood/ptah#v0.1.0
+npm install --save-dev github:gregunderwood/ptah#v0.2.0
 npx ptah config check
 ```
 
