@@ -203,7 +203,7 @@ take_screenshot() {
   local side_path
   side_path="$(path_on_side "$page" "$side")"
   node "$FULL_PAGE_SCREENSHOT" "$form_factor" "http://localhost:$WEB_PORT/${side_path#/}" "$file" \
-    "$WORK_DIR/chrome-profile-$side" 2>>"$WORK_DIR/chrome.log" ||
+    "$WORK_DIR/chrome-profile-$(describe_app_label "$side")" 2>>"$WORK_DIR/chrome.log" ||
     fail_with_log "no screenshot of $page at $form_factor width" chrome.log
   echo "  ${ITEM_IDS[$index]}: $page, $form_factor, $side"
 }

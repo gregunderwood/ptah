@@ -33,9 +33,16 @@ app_environment() {
   echo PTAH_SEED_HISTORY="$($SHOULD_SEED_HISTORY && echo 1 || echo 0)"
 }
 
+# Apps for one side with and without seeded history each keep their own log and browser profile.
+describe_app_label() {
+  local side=$1
+  if $SHOULD_SEED_HISTORY; then echo "$side-history"; else echo "$side"; fi
+}
+
 start_app() {
   local checkout=$1 side=$2 ready_url=$3
-  local log_name="$side-app.log"
+  local log_name
+  log_name="$(describe_app_label "$side")-app.log"
   say "Starting the app for $side, from $(git -C "$checkout" rev-parse --short HEAD), on ports $SERVER_PORT and $WEB_PORT"
   local environment
   mapfile -t environment < <(app_environment "$checkout" "$side")
@@ -78,8 +85,7 @@ are_ports_free() {
   ! is_port_listening "$SERVER_PORT" && ! is_port_listening "$WEB_PORT"
 }
 
-# The adapter's stop command clears what its start left behind, such as a database, once each app has stopped,
-# so the next app started for the same side, such as one with seeded history, starts clean.
+# Run as each app stops, so the next app for the same side, such as one with seeded history, starts clean.
 run_app_stop_command() {
   local side="$APP_SIDE"
   APP_SIDE=""
