@@ -76,8 +76,8 @@ The tag pins the version; move it on purpose. The tools need:
 - ffmpeg and ffprobe, for video;
 - the AWS CLI signed in with `aws login`, for uploads and narration.
 
-`npx ptah` with no command lists every command. Each is described in the plugin's
-[showcase reference](plugins/ptah/reference/showcase.md).
+`npx ptah` with no command lists every command. Each capture command is described in the plugin's
+[showcase reference](plugins/ptah/reference/showcase.md), and `doctor` in step 4.
 
 ### 3. The media bucket
 
@@ -90,6 +90,27 @@ npx ptah media-deploy
 It creates or updates the CloudFormation stack named in `media.stackName`. Several repos can share
 one bucket: each uploads under its own prefix, `pr/<repository>` by default, so their PR numbers
 never collide.
+
+### 4. The doctor, in the gate
+
+Add `npx ptah doctor` to the project's gate, in CI and in `gate.commands`. It exits non-zero,
+naming each path and what to do, when the project:
+
+- **holds a skill the plugin ships**: a folder under `.claude/skills/` with the name of any skill
+  in [plugins/ptah/skills](plugins/ptah/skills);
+- **holds a tool the package ships**: a file at the same path under the project's `tools/` as one
+  under ptah's [tools/](tools), such as `tools/showcase/deck.mjs`. A project's own tools at other
+  paths are its business;
+- **does not enable the plugin** in its checked-in `.claude/settings.json`: the `ptah` marketplace
+  under `extraKnownMarketplaces` and `"ptah@ptah": true` under `enabledPlugins`, as in step 1.
+
+Both lists are read from the installed package each run, so a skill or tool ptah adds is covered
+without a change in the project. A clean project gets one line saying so. A copy kept on purpose,
+such as a shell helper the project's own scripts source, goes in `doctor.allowedCopies`, and the
+pass line names it.
+
+A copy drifts: it gets edited in place and stops matching what every other project runs. A change
+to a skill or tool is a ptah issue instead, so it reaches every project at once.
 
 ## The context-size status line
 
@@ -154,6 +175,7 @@ in any section, and
 | `redGreen`             | no                                   | `projectMarker`, the file marking a spec's project, `package.json` by default; `projectFolders` and `sharedPaths`, what a spec's staleness counts.                                                                                                                                                                                                              |
 | `scenarios`            | for `scenario-comparison`            | `folder` and `suffix` of the scenario files; `capture`, the project's own comparison command; `safetySet`, the scenarios a change to `safetySetTriggers` must play.                                                                                                                                                                                             |
 | `terminal`             | no                                   | `refusedHosts`, real hosts a recorded command may never name.                                                                                                                                                                                                                                                                                                   |
+| `doctor`               | no                                   | `allowedCopies`, the paths of copies of ptah skills or tools the project keeps on purpose, such as `tools/lib/console.sh`; `npx ptah doctor` passes them and names them.                                                                                                                                                                                        |
 | `evidenceDependencies` | no                                   | Per kind, the files and folders (ending in `/`) whose change makes its evidence stale. A kind left out counts the whole checkout.                                                                                                                                                                                                                               |
 | `media`                | yes                                  | `stackName`, `region`, `profile`; `prefix`, `pr/{repository}` by default; `retentionDays`, 180 by default.                                                                                                                                                                                                                                                      |
 | `narration`            | no                                   | The Polly voice: `voiceId` (`Ruth`), `engine` (`neural`), `region` (the media region).                                                                                                                                                                                                                                                                          |
@@ -193,6 +215,7 @@ bin/ptah plan check fixture/showcase/plan.json
 bin/ptah plan render fixture/showcase/plan.json
 bin/ptah terminal --local notes-listed -- node app/list-notes.mjs
 bin/ptah walkthrough --local --plan fixture/showcase/plan.json
+bin/ptah doctor
 bin/ptah present offline fixture/showcase/stub-pull-request.json
 ```
 

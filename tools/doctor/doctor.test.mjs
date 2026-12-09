@@ -1,0 +1,190 @@
+import { describe, it, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describeExamination, examineProject } from './doctor.mjs';
+
+const PACKAGE_ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const PTAH = join(PACKAGE_ROOT, 'bin/ptah');
+const FIXTURES = join(PACKAGE_ROOT, 'tools/doctor/fixtures');
+const PROJECT_SETTINGS_FILE = '.claude/settings.json';
+
+let scratchFolder;
+
+afterEach(() => {
+  if (scratchFolder) rmSync(scratchFolder, { recursive: true, force: true });
+  scratchFolder = null;
+});
+
+function runDoctorIn(projectRoot) {
+  return spawnSync(PTAH, ['doctor'], {
+    encoding: 'utf8',
+    env: { ...process.env, PTAH_PROJECT_ROOT: projectRoot },
+  });
+}
+
+function writeFiles(root, filesByPath) {
+  for (const [path, content] of Object.entries(filesByPath)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), content);
+  }
+}
+
+function makeScratchFolder() {
+  scratchFolder = mkdtempSync(join(tmpdir(), 'ptah-doctor-'));
+  return scratchFolder;
+}
+
+describe('ptah doctor', () => {
+  it('passes a project that enables the plugin and keeps only its own skills and tools', () => {
+    const outcome = runDoctorIn(join(FIXTURES, 'clean'));
+    assert.equal(outcome.status, 0);
+    assert.equal(
+      outcome.stdout,
+      'ptah doctor: clean enables the ptah plugin and holds no copy of a ptah skill or tool.\n',
+    );
+  });
+
+  it("passes ptah's own fixture project", () => {
+    const outcome = runDoctorIn(join(PACKAGE_ROOT, 'fixture'));
+    assert.equal(outcome.status, 0, outcome.stderr);
+  });
+
+  it('fails a project holding a skill named like one the plugin ships, naming it and what to do', () => {
+    const outcome = runDoctorIn(join(FIXTURES, 'copied-skill'));
+    assert.equal(outcome.status, 1);
+    assert.match(
+      outcome.stderr,
+      /copied-skill has 1 problem\. Process changes go to a ptah issue, never to a project's copy\./,
+    );
+    assert.match(
+      outcome.stderr,
+      /\.claude\/skills\/review-round: a copy of the ptah:review-round skill\. Delete it/,
+    );
+  });
+
+  it('fails a project holding a tool at the path the package ships it, naming it and what to do', () => {
+    const outcome = runDoctorIn(join(FIXTURES, 'copied-tool'));
+    assert.equal(outcome.status, 1);
+    assert.match(
+      outcome.stderr,
+      /tools\/showcase\/deck\.mjs: a copy of ptah's tools\/showcase\/deck\.mjs\. Delete it/,
+    );
+  });
+
+  it('fails a project whose checked-in settings neither declare the marketplace nor enable the plugin', () => {
+    const outcome = runDoctorIn(join(FIXTURES, 'plugin-not-enabled'));
+    assert.equal(outcome.status, 1);
+    assert.match(
+      outcome.stderr,
+      /\.claude\/settings\.json: does not declare the ptah marketplace/,
+    );
+    assert.match(
+      outcome.stderr,
+      /\.claude\/settings\.json: does not enable the ptah plugin\. Set "enabledPlugins": \{ "ptah@ptah": true \}/,
+    );
+  });
+
+  it('names every problem of a drifted project, including settings it never committed', () => {
+    const outcome = runDoctorIn(join(FIXTURES, 'drifted'));
+    assert.equal(outcome.status, 1);
+    assert.deepEqual(
+      outcome.stderr
+        .split('\n')
+        .filter((line) => line.startsWith('  '))
+        .map((line) => line.trim().split(':')[0]),
+      [
+        '.claude/skills/review-round',
+        'tools/pr-screenshots.sh',
+        'tools/showcase/deck.mjs',
+        '.claude/settings.json',
+      ],
+    );
+    assert.match(outcome.stderr, /\.claude\/settings\.json: missing/);
+  });
+
+  it('names settings that are not JSON', () => {
+    const projectRoot = makeScratchFolder();
+    writeFiles(projectRoot, {
+      '.claude/settings.json': '{ "enabledPlugins": ',
+    });
+    const { problems } = examineProject({ projectRoot });
+    assert.equal(problems.length, 1);
+    assert.match(problems[0].remedy, /^cannot be read as JSON/);
+  });
+});
+
+describe('what doctor counts as a copy', () => {
+  it('reads the skills and tools from the package it runs from, so new ones are covered without a change', () => {
+    const packageRoot = join(makeScratchFolder(), 'package');
+    cpSync(
+      join(PACKAGE_ROOT, '.claude-plugin'),
+      join(packageRoot, '.claude-plugin'),
+      { recursive: true },
+    );
+    cpSync(
+      join(PACKAGE_ROOT, 'plugins/ptah/.claude-plugin'),
+      join(packageRoot, 'plugins/ptah/.claude-plugin'),
+      { recursive: true },
+    );
+    writeFiles(packageRoot, {
+      'plugins/ptah/skills/tidy-up/SKILL.md': 'A skill added later.',
+      'tools/tidy/sweep.sh': 'A tool added later.',
+    });
+    const projectRoot = join(scratchFolder, 'project');
+    cpSync(join(FIXTURES, 'clean'), projectRoot, { recursive: true });
+    writeFiles(projectRoot, {
+      '.claude/skills/tidy-up/SKILL.md': 'A copy.',
+      'tools/tidy/sweep.sh': 'A copy.',
+    });
+    const { problems } = examineProject({ projectRoot, packageRoot });
+    assert.deepEqual(
+      problems.map((problem) => problem.path),
+      ['.claude/skills/tidy-up', 'tools/tidy/sweep.sh'],
+    );
+  });
+
+  it("does not count ptah's own files as copies of themselves", () => {
+    const { problems } = examineProject({ projectRoot: PACKAGE_ROOT });
+    assert.deepEqual(
+      problems.filter((problem) => problem.path !== PROJECT_SETTINGS_FILE),
+      [],
+    );
+  });
+
+  it("passes a copy the project's ptah.config allows, and says so", () => {
+    const examination = examineProject({
+      projectRoot: join(FIXTURES, 'copied-tool'),
+      allowedCopies: ['./tools/showcase/deck.mjs'],
+    });
+    assert.deepEqual(examination, {
+      problems: [],
+      allowedCopies: ['tools/showcase/deck.mjs'],
+    });
+    assert.equal(
+      describeExamination('copied-tool', examination),
+      'ptah doctor: copied-tool enables the ptah plugin and holds no copy of a ptah skill or tool beyond the 1 its ptah.config allows: tools/showcase/deck.mjs.',
+    );
+  });
+
+  it('reads the allowed copies from the project ptah.config', () => {
+    const projectRoot = makeScratchFolder();
+    cpSync(join(FIXTURES, 'copied-tool'), projectRoot, { recursive: true });
+    writeFiles(projectRoot, {
+      'ptah.config.json': JSON.stringify({
+        name: 'notes-app',
+        evidenceKinds: ['terminal'],
+        gate: { commands: ['npm test'] },
+        media: { stackName: 'notes-pr-media', region: 'us-east-2' },
+        repository: 'notes-app',
+        doctor: { allowedCopies: ['tools/showcase/deck.mjs'] },
+      }),
+    });
+    const outcome = runDoctorIn(projectRoot);
+    assert.equal(outcome.status, 0, outcome.stderr);
+    assert.match(outcome.stdout, /beyond the 1 its ptah\.config allows/);
+  });
+});

@@ -40,6 +40,7 @@ const TOP_LEVEL_KEYS = [
   'redGreen',
   'scenarios',
   'terminal',
+  'doctor',
   'evidenceDependencies',
   'media',
   'narration',
@@ -76,6 +77,7 @@ const KEYS_BY_SECTION = {
   redGreen: ['projectMarker', 'projectFolders', 'sharedPaths'],
   scenarios: ['folder', 'suffix', 'capture', 'safetySet', 'safetySetTriggers'],
   terminal: ['refusedHosts'],
+  doctor: ['allowedCopies'],
   evidenceDependencies: EVIDENCE_KINDS,
   media: ['stackName', 'region', 'profile', 'prefix', 'retentionDays'],
   narration: ['voiceId', 'engine', 'region'],
@@ -147,6 +149,9 @@ export function validateProjectConfig(config) {
       ['folder', 'suffix', 'capture'],
     ),
     ...checkStringList(config.terminal?.refusedHosts, 'terminal.refusedHosts'),
+    ...checkStringList(config.doctor?.allowedCopies, 'doctor.allowedCopies', {
+      allowEmpty: false,
+    }),
   ];
 }
 
@@ -283,6 +288,7 @@ export function applyDefaults(config, { projectRoot, repositoryName }) {
       ? { safetySet: [], safetySetTriggers: [], ...config.scenarios }
       : null,
     terminal: { refusedHosts: [], ...config.terminal },
+    doctor: { allowedCopies: [], ...config.doctor },
     evidenceDependencies: config.evidenceDependencies ?? {},
     media: {
       prefix: DEFAULT_MEDIA_PREFIX,
