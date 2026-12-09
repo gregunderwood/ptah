@@ -6,8 +6,9 @@ readonly STARTUP_ATTEMPTS=240
 readonly STARTUP_POLL_SECONDS=1
 
 APP_PROCESS=""
+APP_CHECKOUT=""
+APP_SIDE=""
 SHOULD_SEED_HISTORY=false
-STARTED_SIDES=()
 
 require_free_port() {
   local port=$1
@@ -40,7 +41,8 @@ start_app() {
   mapfile -t environment < <(app_environment "$checkout" "$side")
   (cd "$checkout" && exec setsid env "${environment[@]}" bash -c "$PTAH_APP_START") >"$WORK_DIR/$log_name" 2>&1 &
   APP_PROCESS=$!
-  STARTED_SIDES+=("$checkout:$side")
+  APP_CHECKOUT="$checkout"
+  APP_SIDE="$side"
   remember_stack_process_group "$APP_PROCESS"
   wait_until_answering "$ready_url" "$APP_PROCESS" "$log_name"
 }
@@ -60,6 +62,7 @@ stop_app() {
   stop_process_group "$APP_PROCESS"
   APP_PROCESS=""
   wait_until_ports_free || fail "ports $SERVER_PORT and $WEB_PORT are still in use after stopping the app"
+  run_app_stop_command
 }
 
 wait_until_ports_free() {
@@ -75,22 +78,21 @@ are_ports_free() {
   ! is_port_listening "$SERVER_PORT" && ! is_port_listening "$WEB_PORT"
 }
 
-# The adapter's stop command clears what its start left behind, such as a database, once per side started.
-run_app_stop_commands() {
-  [[ -n "$PTAH_APP_STOP" ]] || return 0
-  local started checkout side environment
-  for started in "${STARTED_SIDES[@]}"; do
-    checkout="${started%:*}"
-    side="${started##*:}"
-    mapfile -t environment < <(app_environment "$checkout" "$side")
-    (cd "$checkout" && env "${environment[@]}" bash -c "$PTAH_APP_STOP") >>"$WORK_DIR/stop.log" 2>&1 ||
-      echo "$TOOL_NAME: the app's stop command failed for $side; see what it left behind." >&2
-  done
+# The adapter's stop command clears what its start left behind, such as a database, once each app has stopped,
+# so the next app started for the same side, such as one with seeded history, starts clean.
+run_app_stop_command() {
+  local side="$APP_SIDE"
+  APP_SIDE=""
+  [[ -n "$PTAH_APP_STOP" && -n "$side" ]] || return 0
+  local environment
+  mapfile -t environment < <(app_environment "$APP_CHECKOUT" "$side")
+  (cd "$APP_CHECKOUT" && env "${environment[@]}" bash -c "$PTAH_APP_STOP") >>"$WORK_DIR/stop.log" 2>&1 ||
+    echo "$TOOL_NAME: the app's stop command failed for $side; see what it left behind." >&2
 }
 
 tear_down_app() {
   stop_process_group "$APP_PROCESS"
-  run_app_stop_commands
+  run_app_stop_command
   warn_if_still_listening "$SERVER_PORT"
   warn_if_still_listening "$WEB_PORT"
 }

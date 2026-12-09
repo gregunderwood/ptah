@@ -1,5 +1,13 @@
 import { API_EXAMPLES_KIND, API_EXAMPLES_MARKER } from './api-examples.mjs';
 import { RED_GREEN_KIND, RED_GREEN_MARKER } from './red-green-proof.mjs';
+import {
+  AD_HOC_SCREENSHOTS_ID,
+  AD_HOC_SCREENSHOTS_MARKER,
+  SCREENSHOTS_KIND,
+  SCREENSHOTS_MARKER_PREFIX,
+  describeScreenshotsMarker,
+  readScreenshotsMarkerId,
+} from './screenshot-items.mjs';
 import { isCapturedAt } from './storyboard.mjs';
 import {
   TERMINAL_KIND,
@@ -8,9 +16,9 @@ import {
   describeTerminalMarker,
 } from './terminal-session.mjs';
 
-export const SCREENSHOTS_MARKER = '<!-- pr-screenshots -->';
-export const SCREENSHOTS_KIND = 'screenshots';
-export const SCREENSHOTS_ITEM_ID = 'pr-screenshots';
+export const SCREENSHOTS_MARKER = AD_HOC_SCREENSHOTS_MARKER;
+export const SCREENSHOTS_ITEM_ID = AD_HOC_SCREENSHOTS_ID;
+export { SCREENSHOTS_KIND };
 export const WALKTHROUGH_MARKER = '<!-- showcase-walkthrough -->';
 export const WALKTHROUGH_KIND = 'walkthrough';
 
@@ -23,6 +31,7 @@ const IMAGE_SOURCE_ONCE = /<img src="([^"]+)"/;
 const PAGE_HEADING = /^### `\/([^`]*)`(?:, before at `\/([^`]*)`)?\s*$/gm;
 const WALKTHROUGH_HEADING = /^### (?!`)(.+)$/gm;
 const WALKTHROUGH_SCRIPT = /^`([^`]+\/([^/`]+)\.walk\.ts)`/m;
+const PLAN_ITEM_LINE = /^For the showcase plan's `([a-z0-9-]+)` item\.$/m;
 const CHAPTER_LINE = /^\d+\. (\d+:\d{2}) (.+)$/gm;
 const PLAYER_LINK = /\[Watch in the player\]\((https:[^)\s]+)\)/;
 const MP4_LINK = /\[Download the mp4\]\((https:[^)\s]+)\)/;
@@ -36,10 +45,6 @@ const CONSOLE_COMMAND = /^`{3,}console\n\$ (.+)$/m;
 const SECONDS_PER_MINUTE = 60;
 
 const READERS = [
-  {
-    marker: SCREENSHOTS_MARKER,
-    read: readScreenshotsComment,
-  },
   {
     marker: WALKTHROUGH_MARKER,
     read: readWalkthroughComment,
@@ -74,7 +79,19 @@ export function readEvidenceFromComments(comments) {
     );
     return comment ? read(comment.body) : [];
   });
-  return [...singleCommentItems, ...readTerminalComments(comments)];
+  return [
+    ...readScreenshotsComments(comments),
+    ...singleCommentItems,
+    ...readTerminalComments(comments),
+  ];
+}
+
+// Each screenshots plan item has a comment of its own, marked with its plan id; an older PR has one unnamed comment.
+function readScreenshotsComments(comments) {
+  return comments
+    .map((comment) => comment.body ?? '')
+    .filter((body) => body.startsWith(SCREENSHOTS_MARKER_PREFIX))
+    .flatMap(readScreenshotsComment);
 }
 
 // Each terminal item has a comment of its own, marked with its plan id.
@@ -136,6 +153,8 @@ function isCapturedEarlier(item, otherItem) {
 }
 
 function readScreenshotsComment(body) {
+  const id = readScreenshotsMarkerId(body);
+  if (!id) return [];
   const commit =
     AFTER_COMMIT.exec(body)?.[1] ?? TAKEN_AT_COMMIT.exec(body)?.[1] ?? null;
   const files = {};
@@ -145,10 +164,10 @@ function readScreenshotsComment(body) {
   if (Object.keys(files).length === 0) return [];
   return [
     {
-      id: SCREENSHOTS_ITEM_ID,
+      id,
       kind: SCREENSHOTS_KIND,
       commit,
-      commentMarker: SCREENSHOTS_MARKER,
+      commentMarker: describeScreenshotsMarker(id),
       pages: readPageArguments(body),
       files,
       summary: `${Object.keys(files).length} screenshots`,
@@ -181,7 +200,7 @@ function readWalkthroughComment(body) {
     };
     return [
       {
-        id: script[2],
+        id: PLAN_ITEM_LINE.exec(text)?.[1] ?? script[2],
         kind: WALKTHROUGH_KIND,
         commit,
         commentMarker: WALKTHROUGH_MARKER,
