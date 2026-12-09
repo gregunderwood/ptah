@@ -5,9 +5,12 @@ description: Review a pull request in rated rounds, or answer one as its author.
 
 # Review a PR in rounds
 
-The review loop runs for at most three rounds. It ends when a round finds nothing or only nits,
-or when round 3's blocking and important findings are all answered fixed. There is never a
-round 4.
+The review loop runs for at most three rounds, or two when the showcase plan's `kindOfWork` is
+`docs-only`. It ends when a round finds nothing or only nits, or when the last round's blocking and
+important findings are all answered fixed. There is never a round past that cap.
+
+Start each round's reviewer on the plan's `models.reviewer.model`. With no plan, choose by the
+`ptah:plan-showcase` skill's step 5 and say which model and why when starting it.
 
 ## As the reviewer
 
@@ -97,10 +100,13 @@ Count: 1 blocking, 1 important, 1 nit.
 
 ## As the author, after a round with blocking or important findings
 
+The author fixes and answers on the plan's `models.builder.model`. With no plan, say which model
+and why when starting it.
+
 1. Fix every blocking and important finding, or reply saying why it is declined.
 2. Run the gate (see the `ptah:open-pr` skill, step 1) and push.
 3. Capture again only what `ptah present stale <pr>` lists, with the commands it prints, and
-   capture any item the reviewer added to the plan.
+   capture any item the reviewer added to the plan. A docs-only PR has no evidence to capture.
 4. Post one comment answering the round, with an item per finding, numbered as in the round:
 
    ```markdown
@@ -116,13 +122,16 @@ Count: 1 blocking, 1 important, 1 nit.
    `present` reads one there as the answer's rating and matches it to the wrong finding.
 
 5. After round 1 or 2, start the next round. After round 3, review has ended once every blocking
-   and important finding is answered `**Fixed.**`: go to [Present the PR](#present-the-pr).
+   and important finding is answered `**Fixed.**`: go to [Present the PR](#present-the-pr). For a
+   docs-only PR, round 2 is the last: once its blocking and important findings are answered fixed,
+   the PR is ready to merge.
 
-## At the round-3 cap
+## At the round cap
 
-Round 3 is the last round. Fix every blocking and important finding in it, and the cheap, clearly
-right nits in the same pass, then answer it as above. Do not decline a round-3 finding into a
-round 4. If one should not be fixed, ask the user, and review stays open until they decide:
+Round 3 is the last round, or round 2 for a docs-only PR. Fix every blocking and important finding
+in it, and the cheap, clearly right nits in the same pass, then answer it as above. Do not decline a
+finding at the cap into another round. If one should not be fixed, ask the user, and review stays
+open until they decide:
 
 - **They want it fixed**: fix it and answer `**Fixed.**`.
 - **They want it left, or moved to an issue of its own**: open the issue if they want one, and
@@ -146,10 +155,13 @@ The PR is then ready to merge. Merging is the user's call: never merge your own 
 
 ## Present the PR
 
-Once the loop has ended, with a round that found nothing, a `Nits addressed`, or an answered
-round 3, build the deck with the `ptah:present` skill. Every PR whose review has ended can be
-presented; one with a round-3 finding declined at the cap goes to merge without a deck. A plan
-with no showcase still gives the story; with no plan, the deck tells it from the PR body. Either
-way it shows the checks and what review hardened. If `ptah present` says review has not ended,
-it names the round and why: fix the comment's format or finish the loop, never present around it.
-Then, if a reel is wanted, make it with `ptah reel`, as that skill's last step says.
+A docs-only PR has no presentation: once its loop ends it is ready to merge, and `ptah present`
+refuses it, saying whether review has ended.
+
+Once the loop has ended for any other PR, with a round that found nothing, a `Nits addressed`, or
+an answered round 3, build the deck with the `ptah:present` skill. One with a round-3 finding
+declined at the cap goes to merge without a deck. A plan with no showcase still gives the story;
+with no plan, the deck tells it from the PR body. Either way it shows the checks and what review
+hardened. If `ptah present` says review has not ended, it names the round and why: fix the
+comment's format or finish the loop, never present around it. Then, if a reel is wanted, make it
+with `ptah reel`, as that skill's last step says.

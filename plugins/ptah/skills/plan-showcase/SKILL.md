@@ -1,6 +1,6 @@
 ---
 name: plan-showcase
-description: Decide what evidence an issue's PR will show, before it is built, and post it on the issue as one showcase plan comment. Covers the story, the evidence list by kind, the build obligations, and what to capture now, within what the project's ptah.config allows. Use when an issue starts, when its scope changes, or when asked what an issue's PR should show.
+description: Decide what evidence an issue's PR will show, before it is built, and post it on the issue as one showcase plan comment. Covers the story, sizing the cycle (docs-only or code, and the model the builder and reviewers run on), the evidence list by kind, the build obligations, and what to capture now, within what the project's ptah.config allows. Use when an issue starts, when its scope changes, or when asked what an issue's PR should show.
 ---
 
 # Plan an issue's showcase
@@ -51,10 +51,30 @@ read that doc first.
 ## 4. Decide whether there is a showcase
 
 Docs-only and refactor-only work has **no showcase**: there is nothing to see beyond the diff and
-the gate. Write the story, set `"noShowcase": true` with an empty `evidence` list, and go to
-step 8. A refactor that changes what a page shows or what an endpoint answers is not refactor-only.
+the gate. Set `"noShowcase": true` with an empty `evidence` list, size the cycle in step 5, write
+the story in step 6, and go to step 9. A refactor that changes what a page shows or what an
+endpoint answers is not refactor-only.
 
-## 5. Write the story
+## 5. Size the cycle
+
+The plan decides how much cycle the change needs, in two fields `ptah plan check` requires:
+
+- **`kindOfWork`**: `docs-only` when only docs, plans or process text change, even a doc that
+  cites code; otherwise `code`. A docs-only change has no showcase, no presentation and at most 2
+  review rounds: once round 2's findings are fixed, the PR is ready to merge. Code keeps the full
+  cycle, up to 3 rounds and a deck.
+- **`models`**: a `builder` and a `reviewer`, each `{ "model": "sonnet" | "opus", "reason": "…" }`,
+  the reason one line naming what decided it. Choose by how deep into code the work must dig:
+  - **Sonnet** for docs, plans and process text, and for small changes contained in one place.
+  - **Opus** for the builder of anything non-trivial, and for reviewers when the change touches
+    auth, infrastructure, hardware control, failsafes or anything else the adapter's
+    `safety.triggers` name. That includes docs whose claims must be checked against safety code.
+
+Whoever starts the builder or the reviewers for the issue starts them on the plan's model for that
+role: anything that builds or fixes runs on the builder's model, and anything that reviews on the
+reviewer's. With no plan, choose by the same rule and say which model and why when starting it.
+
+## 6. Write the story
 
 Three sentences in `story`, in plain words a product owner follows:
 
@@ -62,7 +82,7 @@ Three sentences in `story`, in plain words a product owner follows:
 - `change`: what changes for them.
 - `why`: why it matters.
 
-## 6. List the evidence
+## 7. List the evidence
 
 One item per thing to prove, each with:
 
@@ -95,19 +115,19 @@ These rules are not optional:
   id. Every path starts with the item's app's `apiPrefix`.
 - **Evidence from a second app names that app**, so its pages, script and requests are checked
   and captured against that app, not the default one. One plan can hold items from several apps.
-- **Use only page paths, API routes and scenarios that exist**, or that the issue adds. Step 8's
+- **Use only page paths, API routes and scenarios that exist**, or that the issue adds. Step 9's
   check warns about any it cannot find in the item's app's `routes`. A screenshot page is a
   concrete path, such as `users/ada`, never a pattern like `users/:slug`. A page found in another
   app means the item needs that app's name.
 - **On a rerun, keep the id of every item that still exists**, and only add or remove ids. The
   manifest matches captures to items by id, so a renamed item loses its capture.
 
-## 7. List the build obligations
+## 8. List the build obligations
 
 One sentence for each thing the implementation must add so the evidence can be captured: a stub,
 a seed, a refusal the app must answer, a walkthrough script.
 
-## 8. Check, read, and post
+## 9. Check, read, and post
 
 Write the plan as JSON to `dist/showcase/plans/<n>.json`, in the format in [the
 reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#the-plan). Then:
@@ -124,8 +144,8 @@ scenario, or correct the name, or the item's `app`. `post` puts **one** comment 
 rendered from the same JSON, so never edit the comment by hand: change the file and post again,
 and the same comment is updated.
 
-## 9. Hand over
+## 10. Hand over
 
 - Capture every `now` item straight away, before any code changes.
-- The implementation builds the obligations along with the change.
+- The implementation builds the obligations along with the change, on the plan's builder model.
 - When the PR opens, the `ptah:open-pr` skill captures the rest.

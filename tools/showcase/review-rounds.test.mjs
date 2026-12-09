@@ -213,6 +213,34 @@ describe('reading review rounds', () => {
     assert.equal(oneUnanswered.hasEnded, false);
   });
 
+  it('ends a docs-only review at the round-2 cap once its findings are fixed', () => {
+    const roundTwo = ROUND_ONE.replace('Review round 1', 'Review round 2');
+    const roundTwoFixed =
+      '## Round 2 addressed\n\n1. **Blocking, fixed.** A.\n2. **Important, fixed.** B.';
+    const docsOnly = describeReviewState(
+      asComments(roundTwo, roundTwoFixed),
+      2,
+    );
+    assert.equal(docsOnly.hasEnded, true);
+    assert.equal(docsOnly.isCapped, true);
+    assert.match(docsOnly.reason, /reached the round-2 cap/);
+    const code = describeReviewState(asComments(roundTwo, roundTwoFixed));
+    assert.equal(code.hasEnded, false);
+    assert.match(code.reason, /not at the round-3 cap/);
+  });
+
+  it('keeps a docs-only review open at round 2 while a finding is declined', () => {
+    const roundTwo = ROUND_ONE.replace('Review round 1', 'Review round 2');
+    const state = describeReviewState(
+      asComments(
+        roundTwo,
+        '## Round 2 addressed\n\n1. **Blocking, fixed.** A.\n2. **Important, declined.** B.',
+      ),
+      2,
+    );
+    assert.equal(state.hasEnded, false);
+  });
+
   it('opens again when a round with blocking findings follows a Nits addressed', () => {
     const state = describeReviewState(
       asComments(

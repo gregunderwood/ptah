@@ -12,6 +12,11 @@ function buildPlan(
     version: 1,
     issue: ISSUE,
     audience: 'developers and product owners',
+    kindOfWork: 'code',
+    models: {
+      builder: { model: 'opus', reason: 'A new skill and its tool.' },
+      reviewer: { model: 'sonnet', reason: 'No safety path is touched.' },
+    },
     noShowcase: false,
     story: {
       before: 'Evidence was decided at the PR.',
@@ -105,6 +110,23 @@ describe('fetchPlan', () => {
       { id: 2, body: renderPlanComment(buildPlan()) },
     ]);
     assert.deepEqual(await fetchPlan(ISSUE, issueComments), buildPlan());
+  });
+
+  it('names the fields an older plan on the issue lacks', async () => {
+    const olderPlan = buildPlan();
+    delete olderPlan.kindOfWork;
+    delete olderPlan.models;
+    const olderComment = renderPlanComment(buildPlan()).replace(
+      /```json showcase-plan\n[\s\S]*?\n```/,
+      '```json showcase-plan\n' + JSON.stringify(olderPlan, null, 2) + '\n```',
+    );
+    await assert.rejects(
+      fetchPlan(
+        ISSUE,
+        createFakeIssueComments([{ id: 2, body: olderComment }]),
+      ),
+      /#259's plan comment cannot be used: the showcase plan is not valid:\n- kindOfWork is missing[\s\S]*models is missing[\s\S]*Copy the JSON block/,
+    );
   });
 
   it('says so when the issue has no plan', async () => {

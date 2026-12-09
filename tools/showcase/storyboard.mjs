@@ -1,5 +1,6 @@
 import { isAsExpected } from './api-examples.mjs';
 import { findClosedIssue } from './capture-plan.mjs';
+import { findReviewRoundCap } from './showcase-plan.mjs';
 import { VERDICTS, describeRun } from './red-green-proof.mjs';
 import { listMaskedCredentials } from './terminal-session.mjs';
 import {
@@ -51,7 +52,6 @@ const SPEAKER_NOTES_LENGTH_AT_MOST = 4000;
 const SLIDE_ID_LENGTH_AT_MOST = 64;
 const RESERVED_SLIDE_IDS = ['cover'];
 const BENCH_LEAD = /^(?:\*\*)?Bench run on ([A-Za-z0-9_-]+)(?::\*\*|\*\*:|:)/;
-const CAPPED_REVIEW_NOTE = 'Review stopped at the round-3 cap';
 const CONVENTIONAL_PREFIX = /^\w+(\([^)]*\))?!?:\s*/;
 const CLOSING_KEYWORD =
   /^\s*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#\d+\.?\s*$/i;
@@ -1122,8 +1122,9 @@ function buildVerifiedScenes(context) {
     .filter((bullet) => !isGateCheck(bullet))
     .map(describeCheck);
   const gate = context.gate ? describeGatePassed(context.gate) : null;
-  const reviewNote = describeReviewState(context.comments).isCapped
-    ? CAPPED_REVIEW_NOTE
+  const roundCap = findReviewRoundCap(context.plan);
+  const reviewNote = describeReviewState(context.comments, roundCap).isCapped
+    ? `Review stopped at the round-${roundCap} cap`
     : null;
   if (checks.length === 0 && !gate && !reviewNote) return [];
   const parts =

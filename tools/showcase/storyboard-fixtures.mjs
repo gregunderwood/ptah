@@ -20,6 +20,17 @@ export const PLAN = {
   version: 1,
   issue: 244,
   audience: 'developers and product owners',
+  kindOfWork: 'code',
+  models: {
+    builder: {
+      model: 'opus',
+      reason: 'The card, the endpoint and the cut-off checks change together.',
+    },
+    reviewer: {
+      model: 'opus',
+      reason: 'A send claims a cut-off line, a failsafe path.',
+    },
+  },
   noShowcase: false,
   story: {
     before:

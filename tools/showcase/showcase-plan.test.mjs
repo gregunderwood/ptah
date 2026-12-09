@@ -5,16 +5,40 @@ import { fileURLToPath } from 'node:url';
 import {
   PLAN_MARKER,
   findPlanComment,
+  findReviewRoundCap,
+  isDocsOnly,
   parsePlanComment,
   renderPlanComment,
   validatePlan,
 } from './showcase-plan.mjs';
+
+const SAFETY_CODE_MODELS = {
+  builder: {
+    model: 'opus',
+    reason: 'The card, the endpoint and the cut-off checks change together.',
+  },
+  reviewer: {
+    model: 'opus',
+    reason:
+      'The send claims a cut-off line, a failsafe path the review must check.',
+  },
+};
+
+const DOCS_ONLY_MODELS = {
+  builder: { model: 'sonnet', reason: 'One section of AGENTS.md changes.' },
+  reviewer: {
+    model: 'sonnet',
+    reason: 'The section names a command, not safety code.',
+  },
+};
 
 function buildPlan(overrides = {}) {
   return {
     version: 1,
     issue: 244,
     audience: 'developers and product owners',
+    kindOfWork: 'code',
+    models: SAFETY_CODE_MODELS,
     noShowcase: false,
     story: {
       before: 'Configuring a node meant calling the API by hand.',
@@ -126,6 +150,8 @@ function buildEvidenceOfEveryKind() {
 function buildNoShowcasePlan() {
   return buildPlan({
     issue: 86,
+    kindOfWork: 'docs-only',
+    models: DOCS_ONLY_MODELS,
     noShowcase: true,
     evidence: [],
     story: {
@@ -303,7 +329,7 @@ describe('validatePlan', () => {
       evidence: [buildScreenshots({ setpu: 'oops' })],
     });
     assert.deepEqual(validatePlan(plan), [
-      'the plan has captureNow, but takes only version, issue, audience, noShowcase, story, evidence, buildObligations',
+      'the plan has captureNow, but takes only version, issue, audience, kindOfWork, models, noShowcase, story, evidence, buildObligations',
       'story has moral, but takes only before, change, why',
       'evidence[0] (configuration-card) has setpu, but takes only id, kind, app, proves, setup, capture, details',
     ]);
@@ -389,6 +415,86 @@ describe('validatePlan', () => {
   });
 });
 
+describe('validatePlan on the kind of work and the models', () => {
+  it('names both fields when a plan written before them leaves them out', () => {
+    const olderPlan = buildPlan();
+    delete olderPlan.kindOfWork;
+    delete olderPlan.models;
+    assert.deepEqual(validatePlan(olderPlan), [
+      'kindOfWork is missing: say whether the change is docs-only or code',
+      'models is missing: give a builder and a reviewer model, each sonnet or opus with a one-line reason',
+    ]);
+  });
+
+  it('refuses a kind of work other than docs-only or code', () => {
+    assert.deepEqual(validatePlan(buildPlan({ kindOfWork: 'refactor' })), [
+      'kindOfWork must be docs-only or code',
+    ]);
+  });
+
+  it('refuses a docs-only plan that keeps a showcase', () => {
+    assert.deepEqual(validatePlan(buildPlan({ kindOfWork: 'docs-only' })), [
+      'a docs-only plan has no showcase, so noShowcase must be true',
+    ]);
+  });
+
+  it('accepts a code plan with no showcase, such as a refactor', () => {
+    assert.deepEqual(
+      validatePlan({ ...buildNoShowcasePlan(), kindOfWork: 'code' }),
+      [],
+    );
+  });
+
+  it('refuses a missing role, an unknown model, a reason that is not one line, and an unknown key', () => {
+    const problems = validatePlan(
+      buildPlan({
+        models: {
+          builder: { model: 'haiku', reason: 'Cheap.\nAnd quick.' },
+          tester: { model: 'opus', reason: 'x' },
+        },
+      }),
+    );
+    assert.deepEqual(problems, [
+      'models has tester, but takes only builder, reviewer',
+      'models.builder.model must be sonnet or opus',
+      'models.builder.reason must be one line saying why',
+      'models.reviewer is missing: give its model, sonnet or opus, and a one-line reason',
+    ]);
+  });
+
+  it('refuses a model choice with no reason or an unexpected key', () => {
+    const problems = validatePlan(
+      buildPlan({
+        models: {
+          ...SAFETY_CODE_MODELS,
+          reviewer: { model: 'opus', effort: 'high' },
+        },
+      }),
+    );
+    assert.deepEqual(problems, [
+      'models.reviewer has effort, but takes only model, reason',
+      'models.reviewer.reason must be one line saying why',
+    ]);
+  });
+});
+
+describe('sizing the cycle from the plan', () => {
+  it('caps a docs-only review at round 2 and a code review at round 3', () => {
+    assert.equal(findReviewRoundCap(buildNoShowcasePlan()), 2);
+    assert.equal(findReviewRoundCap(buildPlan()), 3);
+  });
+
+  it('treats no plan as code, so a PR without one keeps the full cycle', () => {
+    assert.equal(findReviewRoundCap(null), 3);
+    assert.equal(isDocsOnly(null), false);
+  });
+
+  it('knows a docs-only plan', () => {
+    assert.equal(isDocsOnly(buildNoShowcasePlan()), true);
+    assert.equal(isDocsOnly(buildPlan()), false);
+  });
+});
+
 describe('renderPlanComment', () => {
   it('starts with the marker, so a rerun finds and updates the same comment', () => {
     assert.ok(renderPlanComment(buildPlan()).startsWith(`${PLAN_MARKER}\n`));
@@ -400,6 +506,7 @@ describe('renderPlanComment', () => {
     );
     const headings = [
       '## Showcase plan',
+      '### Cycle',
       '### Evidence',
       '### Capture now',
       '### Build obligations',
@@ -515,6 +622,37 @@ describe('renderPlanComment', () => {
     assert.doesNotMatch(comment, /### Evidence/);
   });
 
+  it('sizes a docs-only cycle: no presentation, 2 rounds, and each model with its reason', () => {
+    const comment = renderPlanComment(buildNoShowcasePlan());
+    assert.match(
+      comment,
+      /### Cycle\n\n\*\*Docs-only\.\*\* No presentation, at most 2 review rounds, reviewers on Sonnet\.\n\n- \*\*Builder on Sonnet\.\*\* One section of AGENTS\.md changes\.\n- \*\*Reviewers on Sonnet\.\*\* The section names a command, not safety code\./,
+    );
+    assert.ok(comment.indexOf('### Cycle') < comment.indexOf('```json'));
+  });
+
+  it('puts Opus on both roles of a code plan that touches a safety path, with the reasons', () => {
+    const comment = renderPlanComment(buildPlan());
+    assert.match(
+      comment,
+      /\*\*Code\.\*\* A presentation once review ends, at most 3 review rounds, reviewers on Opus\./,
+    );
+    assert.match(
+      comment,
+      /- \*\*Builder on Opus\.\*\* The card, the endpoint and the cut-off checks change together\./,
+    );
+    assert.match(
+      comment,
+      /- \*\*Reviewers on Opus\.\*\* The send claims a cut-off line, a failsafe path the review must check\./,
+    );
+  });
+
+  it('refuses to render a plan that leaves out the kind of work or the models', () => {
+    const withoutModels = buildPlan();
+    delete withoutModels.models;
+    assert.throws(() => renderPlanComment(withoutModels), /models is missing/);
+  });
+
   it('refuses to render a plan that is not valid', () => {
     assert.throws(
       () => renderPlanComment(buildPlan({ version: 2 })),
@@ -563,6 +701,20 @@ describe('parsePlanComment', () => {
     );
   });
 
+  it('names what an older plan comment lacks, rather than crashing', () => {
+    const olderPlan = buildPlan();
+    delete olderPlan.kindOfWork;
+    delete olderPlan.models;
+    const olderComment = renderPlanComment(buildPlan()).replace(
+      /```json showcase-plan\n[\s\S]*?\n```/,
+      '```json showcase-plan\n' + JSON.stringify(olderPlan, null, 2) + '\n```',
+    );
+    assert.throws(
+      () => parsePlanComment(olderComment),
+      /not valid:\n- kindOfWork is missing: .*\n- models is missing: /,
+    );
+  });
+
   it('refuses a plan comment whose JSON was edited into something invalid', () => {
     const edited = renderPlanComment(buildPlan()).replace(
       '"pre-review"',
@@ -586,6 +738,37 @@ describe('findPlanComment', () => {
     assert.equal(
       findPlanComment([{ id: 1, body: 'Done when it works' }]),
       null,
+    );
+  });
+});
+
+describe('the fixture plans', () => {
+  const repositoryRoot = fileURLToPath(new URL('../..', import.meta.url));
+  const fixturePlanPaths = [
+    'fixture/showcase/plan.json',
+    'fixture/showcase/safety-plan.json',
+    'fixture/showcase/docs-only-plan.json',
+    'fixture/two-apps/showcase/plan.json',
+    'fixture/two-apps/showcase/wrong-app-plan.json',
+  ];
+  const readFixturePlan = (path) =>
+    JSON.parse(readFileSync(`${repositoryRoot}/${path}`, 'utf8'));
+
+  for (const path of fixturePlanPaths) {
+    it(`finds ${path} well formed, with its kind of work and models`, () => {
+      assert.deepEqual(validatePlan(readFixturePlan(path)), []);
+    });
+  }
+
+  it('renders the two-app plan with both its cycle and the app each item captures', () => {
+    const comment = renderPlanComment(
+      readFixturePlan('fixture/two-apps/showcase/plan.json'),
+    );
+    assert.match(comment, /### Cycle/);
+    assert.match(comment, /\*\*Builder on Opus\.\*\*/);
+    assert.match(
+      comment,
+      /\| `admin-pages` \| Screenshots \|.*`ptah screenshots` on the `admin` app/,
     );
   });
 });
