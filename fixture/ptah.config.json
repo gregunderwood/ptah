@@ -35,6 +35,13 @@
     "record": "npx playwright test --config walkthroughs/playwright.config.mjs",
     "recordingsFolder": "dist/showcase/walkthroughs"
   },
+  "demos": {
+    "folder": "demos",
+    "suffix": ".demo.mjs",
+    "record": "npx playwright test --config demos/playwright.config.mjs",
+    "recordingsFolder": "dist/showcase/local/demos",
+    "devBoxes": ["localhost"]
+  },
   "terminal": {
     "refusedHosts": ["production-box"]
   },
