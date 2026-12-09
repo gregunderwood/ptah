@@ -20,9 +20,9 @@ Four pieces make a showcase, each run by a skill:
    renders to a reel that plays by itself.
 
 Every tool is `ptah <command>`, from the ptah tools installed once per machine, run in the
-project's checkout. Each reads the project's adapter,
-`ptah.config.json` or `ptah.config.mjs` at the checkout's root. `ptah config show` prints it
-with its defaults filled in. The ptah README describes every key.
+project's checkout. Each reads the project's adapter, `ptah.config.json` or `ptah.config.mjs` at
+the checkout's root. `ptah config show` prints it with its defaults filled in. The ptah README
+describes every key.
 
 ## Evidence kinds
 

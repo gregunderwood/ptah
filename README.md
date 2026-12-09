@@ -295,3 +295,10 @@ specific to a project belongs in that project's adapter.
 ptah runs its own cycle: [ptah.config.json](ptah.config.json) at the root is its adapter, capturing
 terminal evidence, and the [Gate workflow](.github/workflows/gate.yml) runs `npm run gate` on every
 PR as the `gate` check that `ptah present` waits for.
+
+**A release** is its own PR, `chore(release): <version>`. It moves the version in `package.json`,
+`package-lock.json` and the plugin's
+[plugin.json](plugins/ptah/.claude-plugin/plugin.json), which the session start check compares
+with `ptah --version`, and the tag everywhere this README names it and in
+[fixture/.claude/settings.json](fixture/.claude/settings.json). The merge commit is tagged
+`v<version>`.
