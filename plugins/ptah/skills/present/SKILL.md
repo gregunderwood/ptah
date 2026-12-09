@@ -144,3 +144,8 @@ npx ptah reel <pr>           # upload it and post the Reel comment
 ```
 
 Details are in [the showcase reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#a-reel-that-plays-by-itself).
+
+## 7. Hand off
+
+The PR's cycle is done. Hand off with the `ptah:handoff` skill, so the next piece of work starts in
+a fresh session.

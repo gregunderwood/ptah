@@ -7,8 +7,8 @@ and presentation, and the tools that capture and present each PR's evidence.
 It comes in two parts, and a project takes both:
 
 - **A Claude Code plugin**, from this repo as its own marketplace. It gives every session the
-  shared rules and the development cycle, and the four skills that run it: `ptah:plan-showcase`,
-  `ptah:open-pr`, `ptah:review-round` and `ptah:present`.
+  shared rules and the development cycle, and the five skills that run it: `ptah:plan-showcase`,
+  `ptah:open-pr`, `ptah:review-round`, `ptah:present` and `ptah:handoff`.
 - **A Node package of the tools**, installed as a pinned git dependency, run as `npx ptah <command>`.
 
 A small adapter in each project, `ptah.config.json`, tells both what that project is: how to start
@@ -50,8 +50,8 @@ so a teammate who trusts the folder is offered the same plugin:
 }
 ```
 
-Then `/ptah:plan-showcase`, `/ptah:open-pr`, `/ptah:review-round` and `/ptah:present` are
-available, and Claude uses them when the work calls for them.
+Then `/ptah:plan-showcase`, `/ptah:open-pr`, `/ptah:review-round`, `/ptah:present` and
+`/ptah:handoff` are available, and Claude uses them when the work calls for them.
 
 **How the rules reach every session.** A plugin cannot ship a CLAUDE.md, so the plugin has a
 `SessionStart` hook, [plugins/ptah/hooks/hooks.json](plugins/ptah/hooks/hooks.json), that prints
