@@ -1,0 +1,319 @@
+import { expect } from '@playwright/test';
+import {
+  chapterCardMilliseconds,
+  dwellMilliseconds,
+  emphasisHoldMilliseconds,
+  glideMilliseconds,
+  hoverMilliseconds,
+  planTimelapse,
+  planTyping,
+  scrollMilliseconds,
+} from '../showcase/pacing.mjs';
+import { findCaptionBandPixels } from '../showcase/caption-placement.mjs';
+import {
+  findRestingPoint,
+  isCursorOver,
+} from '../showcase/cursor-placement.mjs';
+import { CaptionStage } from './caption-stage.mjs';
+import { renderCursor, renderSpotlight } from './overlays.mjs';
+import { scrollIntoViewSmoothly } from './smooth-scroll.mjs';
+
+const SETTLE_CHECK_MILLISECONDS = 50;
+const SETTLE_AT_MOST_MILLISECONDS = 2000;
+
+function pause(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function distanceBetween(from, to) {
+  return Math.hypot(to.x - from.x, to.y - from.y);
+}
+
+function centreOf(box) {
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+function hasTarget(step) {
+  return step !== undefined && 'target' in step;
+}
+
+function hasViewChanged(before, after) {
+  return after.url !== before.url || after.hasDialog !== before.hasDialog;
+}
+
+// Plays a walkthrough's scenes on the page at reading pace, noting when each thing happens for the finished video.
+export class Director {
+  timeline = {
+    chapters: [],
+    captions: [],
+    captionPlacements: [],
+    timelapses: [],
+    actions: [],
+    scenes: [],
+    endMilliseconds: 0,
+  };
+  cursorPoint;
+  cursorOverlay = null;
+  caption;
+  players = {
+    caption: (step, nextStep) => this.playCaption(step, nextStep),
+    click: (step) =>
+      this.pointAndClick(step.target(this.page), {
+        isNavigating: step.isNavigating,
+      }),
+    type: (step) => this.playType(step),
+    choose: (step) => this.playChoose(step),
+    waitFor: (step) => this.playWaitFor(step),
+    emphasis: (step) => this.playEmphasis(step),
+  };
+
+  page;
+  tempo;
+  elapsedMilliseconds;
+  pageParts;
+
+  constructor(page, tempo, elapsedMilliseconds, pageParts) {
+    this.page = page;
+    this.tempo = tempo;
+    this.elapsedMilliseconds = elapsedMilliseconds;
+    this.pageParts = pageParts;
+    this.cursorPoint = pageParts.startingCursorPoint;
+    this.caption = new CaptionStage(page, tempo, elapsedMilliseconds, (page) =>
+      pageParts.findOpenDialog(page),
+    );
+  }
+
+  async play(scenes) {
+    for (const scene of scenes) await this.playScene(scene);
+    this.timeline.endMilliseconds = this.elapsedMilliseconds();
+    this.timeline.captions = this.caption.listCaptions();
+    this.timeline.captionPlacements = this.caption.listPlacements();
+    return this.timeline;
+  }
+
+  async playScene(scene) {
+    const fromMilliseconds = this.elapsedMilliseconds();
+    await this.showChapter(scene);
+    for (const [index, step] of scene.steps.entries()) {
+      await this.playStep(step, scene.steps[index + 1]);
+    }
+    await this.caption.hide();
+    this.timeline.scenes.push({
+      title: scene.title,
+      fromMilliseconds,
+      toMilliseconds: this.elapsedMilliseconds(),
+    });
+  }
+
+  async showChapter(scene) {
+    this.timeline.chapters.push({
+      title: scene.title,
+      description: scene.description,
+      atMilliseconds: this.elapsedMilliseconds(),
+    });
+    await this.page.screencast.showChapter(scene.title, {
+      description: scene.description,
+      duration: chapterCardMilliseconds(this.tempo),
+    });
+  }
+
+  async playStep(step, nextStep) {
+    const startedAtMilliseconds = this.elapsedMilliseconds();
+    const player = this.players[step.verb];
+    const plannedMilliseconds = await player(step, nextStep);
+    this.timeline.actions.push({
+      verb: step.verb,
+      startedAtMilliseconds,
+      endedAtMilliseconds: this.elapsedMilliseconds(),
+      plannedMilliseconds,
+    });
+  }
+
+  async playCaption(step, nextStep) {
+    await this.waitForPageToSettle();
+    const subjectBox = await this.bringSubjectIntoView(nextStep);
+    await this.caption.show(step.text, subjectBox);
+    const dwell = dwellMilliseconds(step.text, this.tempo);
+    await pause(dwell);
+    return { dwell };
+  }
+
+  // A caption describes the step after it, so that step's target is on screen while it is read.
+  async bringSubjectIntoView(nextStep) {
+    if (!hasTarget(nextStep)) return null;
+    const subject = nextStep.target(this.page);
+    const isOnPage = await subject.isVisible();
+    return isOnPage ? this.bringIntoView(subject) : null;
+  }
+
+  async playType(step) {
+    const field = step.target(this.page);
+    const planned = await this.pointAndClick(field);
+    const typing = planTyping(step.text, this.tempo);
+    await field.fill('');
+    if (typing.method === 'paste') {
+      await field.fill(step.text);
+      return planned;
+    }
+    for (const [index, character] of [...step.text].entries()) {
+      await this.page.keyboard.type(character);
+      await pause(typing.keystrokeDelays[index]);
+    }
+    const typingMilliseconds = typing.keystrokeDelays.reduce(
+      (total, delay) => total + delay,
+      0,
+    );
+    return { ...planned, typing: typingMilliseconds };
+  }
+
+  async playChoose(step) {
+    const openSelect = await this.pointAndClick(
+      this.pageParts.findSelect(this.page, step.field),
+    );
+    const pickOption = await this.pointAndClick(
+      this.pageParts.findOption(this.page, step.option),
+    );
+    return {
+      glide: openSelect['glide'] + pickOption['glide'],
+      hover: openSelect['hover'] + pickOption['hover'],
+    };
+  }
+
+  // The wait is watched where it happens, and a time-lapse's badge says what the caption would.
+  async playWaitFor(step) {
+    const box = await this.bringIntoView(step.target(this.page));
+    const fromMilliseconds = this.elapsedMilliseconds();
+    await this.caption.keepClearOf(box);
+    if (step.isTimelapse) await this.caption.hide();
+    await expect(step.target(this.page)).toContainText(step.text, {
+      timeout: step.timeoutMilliseconds,
+    });
+    const toMilliseconds = this.elapsedMilliseconds();
+    const timelapse = step.isTimelapse
+      ? planTimelapse(toMilliseconds - fromMilliseconds)
+      : null;
+    if (timelapse) {
+      this.timeline.timelapses.push({
+        fromMilliseconds,
+        toMilliseconds,
+        speed: timelapse.speed,
+        label: timelapse.label,
+      });
+    }
+    return { realWait: toMilliseconds - fromMilliseconds };
+  }
+
+  async playEmphasis(step) {
+    const box = await this.bringIntoView(step.target(this.page));
+    await this.caption.keepClearOf(box);
+    await this.waitForPageToSettle();
+    const glide = await this.moveCursorOutOf(box);
+    const spotlight = await this.page.screencast.showOverlay(
+      renderSpotlight(box),
+    );
+    await this.caption.raise();
+    const hold = emphasisHoldMilliseconds(this.tempo);
+    await pause(hold);
+    await spotlight.dispose();
+    return { glide, hold };
+  }
+
+  async pointAndClick(target, { isNavigating } = { isNavigating: false }) {
+    const box = await this.bringIntoView(target);
+    await this.caption.keepClearOf(box);
+    const hover = hoverMilliseconds(this.tempo);
+    const glide = await this.moveCursor(centreOf(box), {
+      hoverMilliseconds: hover,
+      isClicking: true,
+    });
+    await pause(hover);
+    const viewBefore = await this.readView();
+    await target.click();
+    if (isNavigating) await this.waitForUrlToChange(viewBefore.url);
+    await this.hideCaptionIfViewChanged(viewBefore);
+    return { glide, hover };
+  }
+
+  // Glides the cursor and waits for it to arrive, giving back how long the glide took.
+  async moveCursor(to, { hoverMilliseconds, isClicking }) {
+    const glide = glideMilliseconds(
+      distanceBetween(this.cursorPoint, to),
+      this.tempo,
+    );
+    const previousCursor = this.cursorOverlay;
+    this.cursorOverlay = await this.page.screencast.showOverlay(
+      renderCursor({
+        from: this.cursorPoint,
+        to,
+        glideMilliseconds: glide,
+        hoverMilliseconds,
+        isClicking,
+      }),
+    );
+    await previousCursor?.dispose();
+    this.cursorPoint = to;
+    await pause(glide);
+    return glide;
+  }
+
+  async moveCursorOutOf(box) {
+    if (!isCursorOver(this.cursorPoint, box)) return 0;
+    const viewport = this.page.viewportSize() ?? { width: 0, height: 0 };
+    return this.moveCursor(
+      findRestingPoint(box, viewport, this.pageParts.headerPixels),
+      { hoverMilliseconds: 0, isClicking: false },
+    );
+  }
+
+  async readView() {
+    return {
+      url: this.page.url(),
+      hasDialog: await this.pageParts.findOpenDialog(this.page).isVisible(),
+    };
+  }
+
+  async waitForUrlToChange(urlBefore) {
+    await this.page.waitForURL((url) => url.href !== urlBefore);
+  }
+
+  // A caption describes what was on screen, so it goes when a click moves to another page or closes a dialog.
+  async hideCaptionIfViewChanged(viewBefore) {
+    await this.waitForPageToSettle();
+    if (hasViewChanged(viewBefore, await this.readView())) {
+      await this.caption.hide();
+    }
+  }
+
+  async bringIntoView(target) {
+    await target.waitFor({ state: 'visible' });
+    const hasScrolled = await target.evaluate(scrollIntoViewSmoothly, {
+      milliseconds: scrollMilliseconds(this.tempo),
+      topClearancePixels: this.pageParts.headerPixels,
+      bottomClearancePixels: findCaptionBandPixels(
+        this.tempo.captionFontPixels,
+      ),
+    });
+    if (hasScrolled) await this.waitForPageToSettle();
+    const box = await target.boundingBox();
+    if (!box) throw new Error('the walkthrough target has no box on the page');
+    return box;
+  }
+
+  // Settled once no finite animation is running; spinners run forever, so they do not count.
+  async waitForPageToSettle() {
+    const giveUpAt = this.elapsedMilliseconds() + SETTLE_AT_MOST_MILLISECONDS;
+    while (this.elapsedMilliseconds() < giveUpAt) {
+      const isMoving = await this.page.evaluate(() =>
+        document
+          .getAnimations()
+          .some(
+            (animation) =>
+              animation.playState === 'running' &&
+              animation.effect?.getComputedTiming().endTime !== Infinity,
+          ),
+      );
+      if (!isMoving) return;
+      await pause(SETTLE_CHECK_MILLISECONDS);
+    }
+  }
+}

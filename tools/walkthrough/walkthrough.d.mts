@@ -1,0 +1,94 @@
+import type { Browser, Locator, Page, TestType } from '@playwright/test';
+
+export type Target = (page: Page) => Locator;
+
+export type Step =
+  | { verb: 'caption'; text: string }
+  | { verb: 'click'; target: Target; isNavigating: boolean }
+  | { verb: 'type'; target: Target; text: string }
+  | { verb: 'choose'; field: string; option: string }
+  | {
+      verb: 'waitFor';
+      target: Target;
+      text: string;
+      isTimelapse: boolean;
+      timeoutMilliseconds: number;
+    }
+  | { verb: 'emphasis'; target: Target };
+
+export interface Scene {
+  title: string;
+  description: string;
+  steps: Step[];
+}
+
+export interface ClickOptions {
+  navigates?: boolean;
+}
+
+export interface WaitOptions {
+  timelapse?: boolean;
+  timeoutMilliseconds?: number;
+}
+
+export function scene(title: string, description: string, steps: Step[]): Scene;
+export function caption(text: string): Step;
+export function click(target: Target, options?: ClickOptions): Step;
+export function type(target: Target, text: string): Step;
+export function choose(field: string, option: string): Step;
+export function waitFor(
+  target: Target,
+  text: string,
+  options?: WaitOptions,
+): Step;
+export function emphasis(target: Target): Step;
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface PageParts {
+  headerPixels: number;
+  startingCursorPoint: Point;
+  findOpenDialog: (page: Page) => Locator;
+  findSelect: (page: Page, label: string) => Locator;
+  findOption: (page: Page, option: string) => Locator;
+}
+
+export const ACCESSIBLE_PAGE_PARTS: PageParts;
+
+export interface WalkthroughHands {
+  browser: Browser;
+  baseURL: string | undefined;
+}
+
+export interface Walkthrough {
+  name: string;
+  title: string;
+  startAt: string;
+  preparePage?: (page: Page) => Promise<void>;
+  prepare?: (hands: WalkthroughHands) => Promise<void>;
+  cleanUp?: (hands: WalkthroughHands) => Promise<void>;
+  scenes: Scene[];
+}
+
+export interface RecordingOptions {
+  pageParts?: Partial<PageParts>;
+}
+
+export interface WalkthroughOptions extends RecordingOptions {
+  test?: TestType<any, any>;
+}
+
+export function recordWalkthrough(
+  page: Page,
+  browser: Browser,
+  script: Walkthrough,
+  options?: RecordingOptions,
+): Promise<void>;
+
+export function walkthrough(
+  script: Walkthrough,
+  options?: WalkthroughOptions,
+): void;

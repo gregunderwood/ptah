@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # ptah walkthrough <pr> [walkthrough...]
+# ptah walkthrough --local [walkthrough...]
 # Records the paced walkthroughs with the project's recorder, uploads them with a player page, and posts them on the PR.
+# With --local it records them and writes the player page, and uploads and posts nothing.
 # When and how to use it: the showcase reference in the ptah plugin.
 
 set -euo pipefail
 
-readonly USAGE="Usage: ptah walkthrough <pr> [walkthrough...]"
+readonly USAGE="Usage: ptah walkthrough <pr> [walkthrough...]   or   ptah walkthrough --local [walkthrough...]"
 readonly TOOLS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$TOOLS_ROOT/tools/lib/project.sh"
 readonly TOOL_NAME="walkthrough"
@@ -23,6 +25,7 @@ source "$TOOLS_ROOT/tools/lib/pull-request-media.sh"
 source "$TOOLS_ROOT/tools/lib/stack-lock.sh"
 
 PULL_REQUEST=""
+IS_LOCAL=false
 WALKTHROUGHS=()
 WORK_DIR=""
 PLAYER_FOLDER=""
@@ -32,8 +35,7 @@ main() {
   parse_arguments "$@"
   cd "$PROJECT_ROOT"
   require_walkthroughs_configured
-  require_pull_request_checked_out
-  require_media_storage
+  require_publishing_ready
   FFMPEG_PATH="$(find_ffmpeg)"
   take_stack_lock e2e
   WORK_DIR="$(mktemp -d -t walkthrough.XXXXXX)"
@@ -43,16 +45,34 @@ main() {
   record_walkthroughs
   write_player
   convert_videos_to_gifs
+  if $IS_LOCAL; then
+    say_nothing_posted
+    return
+  fi
   publish_media "$PLAYER_FOLDER"/*
   post_walkthrough_comment
   update_manifest
 }
 
 parse_arguments() {
-  [[ $# -ge 1 && "$1" =~ ^[0-9]+$ ]] || usage_error
-  PULL_REQUEST="$1"
+  if [[ "${1:-}" == --local ]]; then
+    IS_LOCAL=true
+    PULL_REQUEST="local"
+  else
+    [[ $# -ge 1 && "$1" =~ ^[0-9]+$ ]] || usage_error
+    PULL_REQUEST="$1"
+  fi
   shift
   WALKTHROUGHS=("$@")
+}
+
+require_publishing_ready() {
+  if $IS_LOCAL; then
+    HEAD_SHA="$(git -C "$PROJECT_ROOT" rev-parse HEAD)"
+    return
+  fi
+  require_pull_request_checked_out
+  require_media_storage
 }
 
 require_walkthroughs_configured() {
@@ -125,6 +145,11 @@ update_manifest() {
   local manifest="$PROJECT_ROOT/dist/showcase/$PULL_REQUEST/manifest.json"
   node "$MEDIA_SCRIPT" manifest "$PLAYER_FOLDER" "$(media_url_base)" "$COMMENT_MARKER" "$manifest"
   say "Updated $manifest"
+}
+
+say_nothing_posted() {
+  say "Nothing posted or uploaded. The player page:"
+  echo "  $PLAYER_FOLDER/index.html"
 }
 
 tear_down() {

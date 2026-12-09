@@ -19,6 +19,10 @@
   ],
   "exports": {
     "./config": "./tools/config/project-config.mjs",
+    "./walkthrough": {
+      "types": "./tools/walkthrough/walkthrough.d.mts",
+      "default": "./tools/walkthrough/walkthrough.mjs"
+    },
     "./showcase/*": "./tools/showcase/*",
     "./lib/*": "./tools/lib/*",
     "./pr-video/*": "./tools/pr-video/*"
@@ -35,7 +39,16 @@
     "playwright-core": "1.65.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "jsdom": "~22.1.0",
     "prettier": "^3.3.0"
+  },
+  "peerDependencies": {
+    "@playwright/test": "^1.65.2"
+  },
+  "peerDependenciesMeta": {
+    "@playwright/test": {
+      "optional": true
+    }
   }
 }

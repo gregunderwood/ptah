@@ -1,24 +1,39 @@
 {
   "name": "fixture-notes",
   "repository": "fixture-notes",
-  "evidenceKinds": ["terminal", "screenshots"],
+  "evidenceKinds": ["terminal", "screenshots", "walkthrough"],
   "gate": {
     "commands": ["node --test"],
     "checkName": "gate"
   },
   "codeMap": [
-    { "area": "pages", "paths": ["app/pages.mjs"] },
-    { "area": "command line", "paths": ["app/list-notes.mjs"] }
+    {
+      "area": "pages",
+      "paths": ["app/pages.mjs"]
+    },
+    {
+      "area": "command line",
+      "paths": ["app/list-notes.mjs"]
+    }
   ],
   "app": {
     "start": "node app/serve.mjs",
     "readyPath": "/",
     "ports": {
-      "screenshots": { "server": 8611, "web": 8610 }
+      "screenshots": {
+        "server": 8611,
+        "web": 8610
+      }
     }
   },
   "routes": {
     "pages": ["", "notes"]
+  },
+  "walkthroughs": {
+    "folder": "walkthroughs",
+    "suffix": ".walk.mjs",
+    "record": "npx playwright test --config walkthroughs/playwright.config.mjs",
+    "recordingsFolder": "dist/showcase/walkthroughs"
   },
   "terminal": {
     "refusedHosts": ["production-box"]

@@ -178,14 +178,25 @@ npx ptah screenshots 192 reports=reports/monthly       # a page that moved: <bef
 ```bash
 npx ptah walkthrough 270                      # every walkthrough, posted on PR #270
 npx ptah walkthrough 270 user-settings        # only this one
+npx ptah walkthrough --local                  # record them and write the player, post nothing
 npx ptah video 164 [spec...]                  # the end-to-end specs at test speed
 ```
 
-- **The adapter's `walkthroughs.record` records them.** It gets the script paths as arguments, with
-  `FFMPEG` and `PTAH_RECORDINGS_FOLDER` set, and writes one folder per walkthrough there (the
-  video, `chapters.json`, `captions.vtt`, `poster-<n>.png`, `walkthrough.json`,
-  `timeline.json`). The pacing, caption placement, cursor, frame timeline and encoding modules a
-  recorder builds on are exported as `ptah/showcase/<module>.mjs`.
+- **A walkthrough is a Playwright test written with `ptah/walkthrough`.** Its scenes use only the
+  verbs `caption`, `click`, `type`, `choose`, `waitFor` and `emphasis`, and `walkthrough(script)`
+  makes it a test that records a paced screencast with chapter cards, captions placed clear of
+  their subject, a drawn cursor, spotlights and time-lapses. Every pause comes from the pacing
+  module, so a script never writes a wait. Dialogs, selects and options are found by their
+  accessible roles; an app whose components are not accessible, or whose header covers the top of
+  the page, passes `pageParts` with its own finders. A walkthrough whose setup needs the project's
+  own fixtures passes its own `test`, or calls `recordWalkthrough(page, browser, script)` from one.
+  `PTAH_WALKTHROUGH_TEMPO=present` records at the slower presenting tempo.
+- **The adapter's `walkthroughs.record` runs them.** It gets the script paths as arguments, with
+  `FFMPEG` and `PTAH_RECORDINGS_FOLDER` set, and is usually `npx playwright test --config <its
+config>` with the app started by the config's `webServer` or by the project's own stack script.
+  The recorder writes one folder per walkthrough there (the video, `chapters.json`,
+  `captions.vtt`, `poster-<n>.png`, `walkthrough.json`, `timeline.json`). The fixture project's
+  [walkthroughs](../../../fixture/walkthroughs) are a small working example.
 - **`ptah walkthrough` posts them** with one player page, the mp4s, GIFs, captions and posters, and
   one comment marked `<!-- showcase-walkthrough -->`, and records a `walkthrough` item per
   walkthrough in the manifest.
