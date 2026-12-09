@@ -1,0 +1,16 @@
+{
+  "model": { "id": "claude-opus-4-5", "display_name": "Opus" },
+  "cwd": ".",
+  "workspace": { "current_dir": ".", "project_dir": "." },
+  "context_window": {
+    "total_input_tokens": 99999,
+    "total_output_tokens": 1200,
+    "context_window_size": 200000,
+    "current_usage": {
+      "input_tokens": 9,
+      "output_tokens": 1200,
+      "cache_creation_input_tokens": 2000,
+      "cache_read_input_tokens": 97990
+    }
+  }
+}

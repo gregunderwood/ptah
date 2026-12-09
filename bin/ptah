@@ -9,6 +9,7 @@ readonly TOOLS_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." &
 declare -A NODE_COMMANDS=(
   [plan]="tools/showcase/plan-comment.mjs"
   [config]="tools/config/config-command.mjs"
+  [statusline]="tools/statusline/statusline-command.mjs"
 )
 
 declare -A SHELL_COMMANDS=(
@@ -42,6 +43,7 @@ fail_with_usage() {
     echo
     echo "  plan check|render|post|read     the issue's showcase plan"
     echo "  config check|show|shell         this project's ptah.config"
+    echo "  statusline install              the context-size status line, in ~/.claude"
     echo "  screenshots <pr> <page>...      before and after screenshots of pages"
     echo "  walkthrough <pr> [name...]      paced walkthrough videos"
     echo "  video <pr> [spec...]            the end-to-end specs at test speed"
