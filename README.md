@@ -70,7 +70,9 @@ npx ptah config check
 The tag pins the version; move it on purpose. The tools need:
 
 - Node 22.4 or later, `git`, the `gh` CLI signed in, and util-linux's `script` and `flock`;
-- Chrome, for screenshots, terminal sessions and the reel;
+- Chrome, for screenshots, terminal sessions, walkthroughs and the reel;
+- `@playwright/test` in the project, for walkthroughs, which are Playwright tests written with
+  `ptah/walkthrough`;
 - ffmpeg and ffprobe, for video;
 - the AWS CLI signed in with `aws login`, for uploads and narration.
 
@@ -92,7 +94,8 @@ never collide.
 ## Write the adapter
 
 `ptah.config.json` at the project's root, or `ptah.config.mjs` default-exporting the same object.
-`npx ptah config check` says whether it is valid, naming every problem, and
+`npx ptah config check` says whether it is valid, naming every problem, including a misspelt key
+in any section, and
 `npx ptah config show` prints it with the defaults filled in. The smallest one:
 
 ```json
@@ -120,7 +123,7 @@ never collide.
 | `safety`               | no                                   | `doc`, the safety doc to read first, and `triggers`, what a change must touch to need a safety item.                                                                                                                                                                                                                                   |
 | `app`                  | for `screenshots` and `api-examples` | `start`, the command that starts the app in a checkout; `stop`, one that clears what it left, run once per side; `ports.screenshots` and `ports.apiExamples`, each `{ "server": …, "web": … }`; `readyPath` (`/`) on the web port and `apiReadyPath` on the server port; `apiPrefix` (`/api`); `curlBaseUrl`, shown in the curl lines. |
 | `routes`               | no                                   | What exists, for the plan's check: `pages` and `apiRoutes` (`{ "method", "path" }`) listed; `fromSources`, Angular-style `pageFiles: [{ "file", "prefix" }]` and Nest-style `controllerFolder`, `controllerSuffix` and `apiPrefix`, read from source; or `discover`, a command printing `{ "pages", "apiRoutes" }` as JSON.            |
-| `walkthroughs`         | for `walkthrough`                    | `folder` and `suffix` of the scripts; `record`, the command that records the scripts it is given into `$PTAH_RECORDINGS_FOLDER`; `recordingsFolder`.                                                                                                                                                                                   |
+| `walkthroughs`         | for `walkthrough`                    | `folder` and `suffix` of the scripts; `record`, the command that runs the scripts it is given, such as `npx playwright test --config walkthroughs/playwright.config.mjs`; `recordingsFolder`, where it writes them.                                                                                                                    |
 | `video`                | for `ptah video`                     | `record`, the command that runs the end-to-end specs it is given and writes each test's webm into `$PTAH_VIDEOS_FOLDER`; `videosFolder`.                                                                                                                                                                                               |
 | `redGreen`             | no                                   | `projectMarker`, the file marking a spec's project, `package.json` by default; `projectFolders` and `sharedPaths`, what a spec's staleness counts.                                                                                                                                                                                     |
 | `scenarios`            | for `scenario-comparison`            | `folder` and `suffix` of the scenario files; `capture`, the project's own comparison command; `safetySet`, the scenarios a change to `safetySetTriggers` must play.                                                                                                                                                                    |
@@ -144,7 +147,7 @@ never collide.
 | `PTAH_SEED_HISTORY` | `1` when the screenshots asked for `--history`, otherwise `0` |
 
 It keeps running until ptah stops its process group, so it should build, migrate and seed whatever
-the side needs, then serve. A project whose stack needs a database or a simulator wraps that in a
+the side needs, then serve. A project whose stack needs a database or an emulated device wraps that in a
 script of its own and names the script here.
 
 ### Moving a project that already has the cycle
@@ -163,6 +166,7 @@ export PTAH_PROJECT_ROOT="$PWD/fixture"
 bin/ptah plan check fixture/showcase/plan.json
 bin/ptah plan render fixture/showcase/plan.json
 bin/ptah terminal --local notes-listed -- node app/list-notes.mjs
+bin/ptah walkthrough --local
 bin/ptah present offline fixture/showcase/stub-pull-request.json
 ```
 
@@ -178,5 +182,9 @@ npm run check:plugin   # claude plugin validate, on the marketplace and the plug
 ```
 
 `scripts/check-project-strings.sh` searches the package, the plugin and the fixture for the paths,
-names, ports and buckets of the project the cycle was extracted from. Anything specific to a
-project belongs in that project's adapter.
+names, ports, buckets and domain words of the project the cycle was extracted from. Anything
+specific to a project belongs in that project's adapter.
+
+ptah runs its own cycle: [ptah.config.json](ptah.config.json) at the root is its adapter, capturing
+terminal evidence, and the [Gate workflow](.github/workflows/gate.yml) runs `npm run gate` on every
+PR as the `gate` check that `ptah present` waits for.
