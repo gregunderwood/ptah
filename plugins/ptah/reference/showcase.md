@@ -1,0 +1,336 @@
+# Showcase reference
+
+## What it is
+
+A PR's showcase is the evidence that tells its story to developers and product owners: what hurt
+before, what changes, and why it can be trusted. It is decided when the issue starts, not when the
+PR opens, so the implementation can build what the evidence needs, such as a stubbed state the app
+cannot reach by itself.
+
+Four pieces make a showcase, each run by a skill:
+
+1. **Plan**, when the issue starts: `ptah:plan-showcase` posts one plan comment on the issue.
+2. **Capture**, before review: `ptah:open-pr` runs the tool for each planned item, which posts it
+   on the PR. A planned item that was not captured is named in the PR body with the reason.
+3. **Review**: `ptah:review-round` checks the evidence against the plan. Missing planned evidence
+   is important, and evidence that shows wrong behaviour is blocking. The reviewer may add items
+   to the plan.
+4. **Present**, after review: `ptah:present` builds a deck from the plan and the evidence,
+   publishes it to the PR's media folder, and posts its link on the PR. The same storyboard also
+   renders to a reel that plays by itself.
+
+Every tool is `npx ptah <command>`, run in the project's checkout, and reads the project's adapter,
+`ptah.config.json` or `ptah.config.mjs` at the checkout's root. `npx ptah config show` prints it
+with its defaults filled in. The ptah README describes every key.
+
+## Evidence kinds
+
+The signal in the issue decides the evidence. One change can raise several signals, and each gets
+its own item. A project captures only the kinds its adapter lists in `evidenceKinds`.
+
+| Signal in the issue                           | Evidence                                                                          | `kind`                |
+| --------------------------------------------- | --------------------------------------------------------------------------------- | --------------------- |
+| A page shows something new                    | Before and after screenshots at desktop and phone                                 | `screenshots`         |
+| The user does something                       | A paced walkthrough                                                               | `walkthrough`         |
+| A REST endpoint is new or changed             | API examples: the happy path and each error code                                  | `api-examples`        |
+| Socket or message changes                     | An event timeline captured during the walkthrough                                 | `event-timeline`      |
+| A bug fix                                     | A red-green proof: the regression spec fails at the merge-base and passes at head | `red-green`           |
+| A rule or control change                      | A scenario comparison: the same scenarios on the base and the branch              | `scenario-comparison` |
+| Anything the adapter's `safety.triggers` name | A safety scene, always: the invariant, plus the test or bench run that proves it  | `safety`              |
+| Reports or charts                             | Screenshots with seeded history                                                   | `screenshots`         |
+| Install or command-line work                  | A terminal session                                                                | `terminal`            |
+| Docs or refactor only                         | No showcase                                                                       | none                  |
+
+## The plan
+
+`ptah:plan-showcase` posts one comment on the issue. It starts with the marker
+`<!-- showcase-plan -->`, then the readable sections (the story, the evidence table, what to
+capture now, the build obligations), then a fenced block tagged `json showcase-plan` holding:
+
+```json
+{
+  "version": 1,
+  "issue": 12,
+  "audience": "developers and product owners",
+  "noShowcase": false,
+  "story": {
+    "before": "…pain before…",
+    "change": "…what changes…",
+    "why": "…why it matters…"
+  },
+  "evidence": [
+    {
+      "id": "kebab-case-id",
+      "kind": "screenshots | walkthrough | api-examples | red-green | event-timeline | scenario-comparison | safety | terminal",
+      "proves": "one sentence",
+      "setup": "what state it needs, or empty",
+      "capture": "pre-review | now",
+      "details": {}
+    }
+  ],
+  "buildObligations": ["one sentence each"]
+}
+```
+
+`details` depends on the kind:
+
+| `kind`                | `details`                                                                                                                         |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `screenshots`         | `{ "pages": ["users/ada", "reports=reports/monthly"], "mode": "before-after \| after-only", "history": false }`                   |
+| `walkthrough`         | `{ "script": "<walkthroughs.folder>/<name><walkthroughs.suffix>" }`                                                               |
+| `api-examples`        | `{ "requests": [{ "name": "…", "method": "GET\|POST\|PUT\|PATCH\|DELETE", "path": "/api/…", "body": {}, "expectStatus": 200 }] }` |
+| `red-green`           | `{ "specs": ["packages/api/src/…/x.spec.ts"] }`, Vitest specs run by their project                                                |
+| `safety`              | `{ "invariant": "…", "provenBy": ["spec or bench run"] }`                                                                         |
+| `scenario-comparison` | `{ "scenarios": ["cold-start"] }`, names of files in the adapter's `scenarios.folder`                                             |
+| `event-timeline`      | `{}` for now, described in `proves` and `setup`                                                                                   |
+| `terminal`            | `{}`; `setup` names the command, run by `npx ptah terminal <pr> <id> -- <command>`                                                |
+
+Two conventions the format leaves to prose:
+
+- **A `setup` starting with `Stub:`** is a state the app cannot reach by itself, such as a
+  refusal. It is shot from stubbed responses, and the plan lists the stub as a build obligation.
+- **A path segment in braces**, such as `/api/users/{ada}/settings`, is a value the capture tool
+  looks up: here, the id of the entity in `/api/users` whose slug, name or id is `ada`.
+
+`capture: "now"` is for a before state that cannot be rebuilt from the merge-base later, such as
+real hardware or production. The plan lists those under "Capture now", to be taken before any code
+changes.
+
+### Posting and reading a plan
+
+```bash
+npx ptah plan check <plan.json>          # refuses an invalid plan or one the adapter does not allow, warns about unknown pages, routes and scenarios
+npx ptah plan render <plan.json>         # prints the comment
+npx ptah plan post <issue> <plan.json>   # posts it, or updates the issue's plan comment
+npx ptah plan read <issue>               # prints the issue's plan as JSON
+```
+
+- **Both halves of the comment are rendered from the JSON**, so they cannot disagree. Change the
+  plan by changing the file and posting again, never by editing the comment.
+- **The check refuses** an unknown kind, a missing field, an id that is not kebab-case or is
+  repeated, a key the plan does not take, a screenshot page written as a route pattern, a kind the
+  adapter's `evidenceKinds` leaves out, a walkthrough script outside `walkthroughs.folder`, and a
+  request outside `app.apiPrefix`.
+- **It warns** about a screenshot page or request no route in the adapter's `routes` matches, and a
+  scenario with no file in `scenarios.folder`. That is right only when the issue adds it. An
+  adapter that names no routes is not checked for them.
+
+## The evidence manifest
+
+Each capture tool adds or replaces its own items in `dist/showcase/<pr>/manifest.json`, matched by
+`id`, and keeps everyone else's:
+
+```json
+{
+  "pullRequest": 265,
+  "items": [
+    {
+      "id": "kebab-case-id",
+      "kind": "api-examples",
+      "commit": "abc1234",
+      "capturedAt": "2026-12-02T06:00:00Z",
+      "commentMarker": "<!-- showcase-api-examples -->",
+      "files": { "data": "https://…/api.json" },
+      "summary": "one line"
+    }
+  ]
+}
+```
+
+`present` reads the plan and the manifest. An item is stale only when a commit since its capture
+changed a file it shows, read from `git diff --name-only --no-renames <capture> <head>`. Every kind
+counts `package-lock.json`, since a dependency bump, ptah's own included, changes what is captured.
+The files each kind shows are the adapter's `evidenceDependencies`; a kind it names none for counts
+the whole checkout. A red-green proof counts its spec, the spec's project under one of
+`redGreen.projectFolders`, and `redGreen.sharedPaths`. A terminal session counts the whole
+checkout, since its command can run anything. Markdown files never count, and specs count only for
+the red-green proof that runs them. `npx ptah present stale <pr>` lists stale items, with why and
+the command for each, at any point in review. The manifest lives only in the checkout that
+captured, so `present` elsewhere reads the same items back from the PR's marked comments.
+
+## Capturing
+
+Every capture tool runs from the PR's pushed, clean head, refuses otherwise, and reads the plan of
+the issue the PR body closes (`Closes #N`). `--plan <file>` reads a plan file instead. Each posts
+one comment, updated on a rerun, and uploads its media to the PR media bucket.
+
+### Screenshots
+
+```bash
+npx ptah screenshots 138 dashboard users users/ada     # <pr> then page paths
+npx ptah screenshots --after-only 138 reports/new      # a page that did not exist before
+npx ptah screenshots --history 139 reports/monthly     # with seeded history
+npx ptah screenshots 192 reports=reports/monthly       # a page that moved: <before>=<after>
+```
+
+- **Each side runs the adapter's `app.start`** in its own checkout: the merge-base in a temporary
+  worktree for "before", then head. It is started in its own process group with `PTAH_SIDE`
+  (`before` or `after`), `PTAH_CHECKOUT`, `PTAH_PULL_REQUEST`, `PTAH_SERVER_PORT`, `PTAH_WEB_PORT`
+  (from `app.ports.screenshots`), `PTAH_WORK_DIR` and `PTAH_SEED_HISTORY` (`1` with `--history`),
+  and is ready when `http://localhost:<web port><app.readyPath>` answers. After the shots its
+  process group is stopped, and `app.stop`, if set, runs once per side with the same variables.
+- **Each page is shot at 1280 px and 390 px, the full height of the page**, with headless Chrome
+  over its DevTools protocol. It needs Node 22.4 or later.
+- **One "Screenshots" comment**, a Before and After table per page, is posted or updated.
+
+### Walkthroughs and the PR video
+
+```bash
+npx ptah walkthrough 270                      # every walkthrough, posted on PR #270
+npx ptah walkthrough 270 user-settings        # only this one
+npx ptah video 164 [spec...]                  # the end-to-end specs at test speed
+```
+
+- **The adapter's `walkthroughs.record` records them.** It gets the script paths as arguments, with
+  `FFMPEG` and `PTAH_RECORDINGS_FOLDER` set, and writes one folder per walkthrough there (the
+  video, `chapters.json`, `captions.vtt`, `poster-<n>.png`, `walkthrough.json`,
+  `timeline.json`). The pacing, caption placement, cursor, frame timeline and encoding modules a
+  recorder builds on are exported as `ptah/showcase/<module>.mjs`.
+- **`ptah walkthrough` posts them** with one player page, the mp4s, GIFs, captions and posters, and
+  one comment marked `<!-- showcase-walkthrough -->`, and records a `walkthrough` item per
+  walkthrough in the manifest.
+- **The adapter's `video.record` records the specs** with `PTAH_VIDEOS_FOLDER` set, writing each
+  test's webm in run order. `ptah video` joins each spec's tests into one mp4 and posts them with a
+  player. It needs ffmpeg: `$FFMPEG`, or `ffmpeg` on the `PATH`.
+
+### API examples
+
+```bash
+npx ptah api-examples <pr>
+npx ptah api-examples --local origin/main --plan dist/showcase/plans/<issue>.json   # post and upload nothing
+```
+
+- **Each side runs `app.start`** as for the screenshots, on `app.ports.apiExamples`, and is ready
+  when `http://127.0.0.1:<server port><app.apiReadyPath>` answers.
+- **A braced path segment is looked up** in the collection before it, under `app.apiPrefix`. When
+  nothing matches, or that side has no such route, the text in the braces is used as it is.
+- **A route the base lacks answers 404**, and that is the "before" of a new endpoint.
+- **Each request records** the curl line, against `app.curlBaseUrl`, the status, the error code
+  from the body's `code`, and the response. A status other than the plan's `expectStatus` is
+  flagged and warned about, but does not stop the run.
+- **Secrets are redacted**: any field whose name has a secret word, such as `token`, `password` or
+  `apiKey`; any bearer token or JWT; and the password in a URL.
+
+### Red-green proof
+
+```bash
+npx ptah red-green <pr>
+npx ptah red-green <pr> packages/api/src/rules/limits.spec.ts   # only these specs
+npx ptah red-green --local 948a1fc^ packages/api/src/rules/limits.spec.ts
+```
+
+- **Each spec, as it is at head, is copied into a worktree at the merge-base** and run there with
+  its project's own Vitest config: the nearest folder holding `redGreen.projectMarker`
+  (`package.json` by default). Then it is run at head.
+- **It must fail at the base and pass at head.** A spec that passes at the base proves nothing,
+  and one that fails at head is an error: the tool prints the report, posts nothing and exits 3.
+
+### Scenario comparison
+
+A project with scenarios names its own capture command in `scenarios.capture`, given the PR
+number, and keeps the comparison's report in the project, since what a scenario measures belongs
+to it. ptah checks the plan's scenario names against `scenarios.folder` and lists the
+`scenarios.safetySet` the planner must include.
+
+### Terminal sessions
+
+```bash
+npx ptah terminal <pr> <id> -- <command>...                    # posts it on the PR
+npx ptah terminal --plan <file> <pr> <id> -- <command>...      # for a PR that says "Part of #N"
+npx ptah terminal --local <id> -- <command>...                 # into dist/showcase/local/terminal/<id>/
+```
+
+- **script(1) from util-linux records it**, in a pty sized 100 × 28, and ptah turns its logs into
+  an asciicast, `terminal.cast`, opening with the command at a `$` prompt. A pause longer than
+  2 s is cut to 2 s. The command runs in the checkout, through `env`, so leading `NAME=value` words
+  set variables.
+- **It is drawn by ptah's own renderer** in Chrome and encoded to an mp4, a GIF and a still.
+- **A credential never reaches the recording.** Any variable whose name has a secret word has its
+  value replaced with `[redacted]` wherever it is printed, and so does any bearer token, JWT and
+  password in a URL. A credential under 4 characters is refused instead. One set inside an
+  `sh -c` script is refused, since it could not be masked.
+- **A command that names a host in the adapter's `terminal.refusedHosts` is refused**, in any case
+  and inside an address.
+- **A command that fails is still posted**, with its exit code, since a refusal can be the point.
+- **The comment**, marked `<!-- showcase-terminal:<id> -->`, one per item, gives the plan's proof,
+  the command, how long it ran and how it exited, what was masked, the GIF, the player, the mp4,
+  the asciicast and the transcript's end.
+
+## Waiting for a stack
+
+Each throwaway stack takes one run at a time: the screenshots and the API examples are named by
+their server port, and the walkthroughs and the PR video share the `e2e` stack. When several
+agents reach capture together, the tools queue instead of refusing.
+
+- **Each stack has a lock**, `$XDG_RUNTIME_DIR/<project name>/<stack>.lock` (or under `/tmp`),
+  held with `flock` for the whole run.
+- **A run that has to wait says once who it waits for**: the PR and the worktree.
+- **A run that dies frees the stack, however it ends**, even killed: a small watcher stops the
+  process groups the run started, then lets the lock go.
+- **It gives up after 45 minutes**, or `SHOWCASE_LOCK_WAIT` seconds, naming the holder.
+- **The port check still follows the lock**, for anything outside the tools holding a port.
+- **A tool started by another** runs in its caller's turn: `PTAH_HELD_STACK_LOCKS` names the stacks
+  its caller holds. A project's own recorder that sources ptah's `tools/lib/stack-lock.sh` takes
+  part in the same queue.
+
+## Where PR media is stored
+
+Screenshots, GIFs, mp4s, players and decks go to an S3 bucket and are served from S3's own HTTPS
+address. Nothing is committed to git.
+
+- **The adapter's `media` names the bucket's CloudFormation stack, its region and the AWS
+  profile.** `npx ptah media-deploy` creates or updates it from ptah's template.
+- **Each repo uploads under its own prefix**, `pr/<repository>` unless `media.prefix` says
+  otherwise, so PR numbers from different repos never share a folder. Each run uploads to
+  `<prefix>/<pr>/<commit>-<time>/`, never replacing a file. A PR's deck is the one exception: it
+  lives in `<prefix>/<pr>/deck/` with `no-cache`, so a rerun replaces it under the same URL.
+- **A lifecycle rule deletes media `media.retentionDays` days after upload**, 180 by default.
+- **The media is public by URL**, since GitHub fetches comment images through its own proxy.
+  Nothing can list the bucket. Keep real hosts, addresses and names out of the frames.
+- **Uploading needs AWS credentials.** Sign in with `aws login`; the tools use `media.profile`
+  unless `AWS_PROFILE` is set. For a CI role, attach the stack's `PublisherPolicyArn` output.
+
+## Presenting a PR
+
+```bash
+npx ptah present <pr> [--fresh]          # checks, then writes the storyboard and the deck page
+npx ptah present publish --local <pr>    # voices and renders the deck page again; uploads nothing
+npx ptah present publish <pr>            # voices, renders, uploads to the PR's deck/ folder and posts the Presentation comment
+npx ptah present stale <pr>              # lists stale evidence with the commands that capture it again
+npx ptah present offline <stub.json>     # builds the storyboard and deck from a stub PR and manifest, touching neither GitHub nor S3
+```
+
+- **It runs only once review has ended, with the gate green at head**: the check named
+  `gate.checkName` must have passed on GitHub at the PR's head.
+- **The presenter's words go in `dist/showcase/<pr>/narration.json`**, never in the storyboard.
+- **`--draft` builds it before review ends**, and `publish --draft <pr>` uploads its page, unvoiced,
+  to the PR's `deck-draft/` folder, posting nothing.
+- **The storyboard** follows one arc: Problem, Change, See it (screenshots, walkthroughs, terminal
+  sessions), Under the hood (API examples), Proof (red-green, the safety invariant, the gate and the
+  other checks under "Verified locally", bench runs marked), Hardened in review, and What's next
+  ("After merge").
+- **A scene with no evidence is left out, never faked.** Planned items nothing captured are listed
+  as left out.
+- **`offline`** takes a JSON file naming `pullRequest` (number, title, body, headSha, headBranch,
+  url), `plan` and `manifest` (files beside it), and `comments`. A relative media path in the
+  manifest is read from the deck's folder, as the page loads it.
+
+### Spoken narration
+
+`publish` and `publish --local` voice each scene's narration with Amazon Polly, in the adapter's
+`narration` voice (Ruth, neural, in the media region, by default). A clip is named by a hash of its
+words, voice and engine, so publishing again voices only slides whose words changed. Neural voices
+cost $16 a million characters. Muted, it is the same deck.
+
+## A reel that plays by itself
+
+```bash
+npx ptah reel --local <pr>                # previews it only, into dist/showcase/<pr>/reel/player/
+npx ptah reel <pr>                        # renders, uploads, and posts the Reel comment
+npx ptah reel --comment-on <other> <pr>   # posts it on another PR
+```
+
+A 1920 × 1080, 30 fps mp4 of about one to two minutes, made from the storyboard with
+`narration.json` applied and narrated by the deck's clips. It stays under two minutes, keeping the
+title, the story, the first walkthrough and the end card, then the rest by priority. It needs the
+system ffmpeg and ffprobe, and refuses a storyboard not built at the PR's head.

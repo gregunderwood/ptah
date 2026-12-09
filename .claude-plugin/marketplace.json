@@ -1,0 +1,12 @@
+{
+  "name": "ptah",
+  "description": "The shared craft standard: rules, and the plan, build, review and present cycle with its skills.",
+  "owner": { "name": "Greg Underwood" },
+  "plugins": [
+    {
+      "name": "ptah",
+      "source": "./plugins/ptah",
+      "description": "Shared rules for every session, and the plan-showcase, open-pr, review-round and present skills, configured per project by ptah.config."
+    }
+  ]
+}
