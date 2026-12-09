@@ -69,6 +69,7 @@ holding:
     {
       "id": "kebab-case-id",
       "kind": "screenshots | walkthrough | api-examples | red-green | event-timeline | scenario-comparison | safety | terminal",
+      "app": "an app under the adapter's apps, on screenshots, walkthrough and api-examples only; left out, the default app",
       "proves": "one sentence",
       "setup": "what state it needs, or empty",
       "capture": "pre-review | now",
@@ -84,7 +85,7 @@ holding:
 | `kind`                | `details`                                                                                                                         |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `screenshots`         | `{ "pages": ["users/ada", "reports=reports/monthly"], "mode": "before-after \| after-only", "history": false }`                   |
-| `walkthrough`         | `{ "script": "<walkthroughs.folder>/<name><walkthroughs.suffix>" }`                                                               |
+| `walkthrough`         | `{ "script": "<walkthroughs.folder>/<name><walkthroughs.suffix>" }`, from the item's app                                          |
 | `api-examples`        | `{ "requests": [{ "name": "…", "method": "GET\|POST\|PUT\|PATCH\|DELETE", "path": "/api/…", "body": {}, "expectStatus": 200 }] }` |
 | `red-green`           | `{ "specs": ["packages/api/src/…/x.spec.ts"] }`, Vitest specs run by their project                                                |
 | `safety`              | `{ "invariant": "…", "provenBy": ["spec or bench run"] }`                                                                         |
@@ -105,6 +106,15 @@ and the reviewers run on, chosen as the `ptah:plan-showcase` skill's step 5 says
 Cycle section reads, for a docs-only plan, "No presentation, at most 2 review rounds, reviewers on
 Sonnet", then each role's model with its reason.
 
+### Evidence from a second app
+
+A project whose adapter names more than one app under `apps` plans each app's evidence the same
+way. A `screenshots`, `walkthrough` or `api-examples` item that shows a second app says so with
+`"app": "<name>"`; one that leaves it out captures the default app, the first under `apps`, or the
+only app of a config with one unnamed `app`, so every plan written before apps had names still
+reads. Its pages are that app's pages, its script sits in that app's `walkthroughs.folder`, and its
+requests start with that app's `apiPrefix`. One plan can hold items from several apps.
+
 `capture: "now"` is for a before state that cannot be rebuilt from the merge-base later, such as
 real hardware or production. The plan lists those under "Capture now", to be taken before any code
 changes.
@@ -123,11 +133,14 @@ ptah plan read <issue>               # prints the issue's plan as JSON
 - **The check refuses** an unknown kind, a missing field, a plan without `kindOfWork` or `models`
   or with a model other than `sonnet` or `opus`, a docs-only plan with a showcase, an id that is
   not kebab-case or is repeated, a key the plan does not take, a screenshot page written as a route
-  pattern, a kind the adapter's `evidenceKinds` leaves out, a walkthrough script outside
-  `walkthroughs.folder`, and a request outside `app.apiPrefix`.
-- **It warns** about a screenshot page or request no route in the adapter's `routes` matches, and a
-  scenario with no file in `scenarios.folder`. That is right only when the issue adds it. An
-  adapter that names no routes is not checked for them.
+  pattern, a kind the adapter's `evidenceKinds` leaves out, an `app` the adapter does not name or on
+  a kind that takes none, an app with no start command for screenshots or API examples, and a
+  walkthrough script outside its app's `walkthroughs.folder` or a request outside its app's
+  `apiPrefix`.
+- **It warns** about a screenshot page or request no route in its own app's `routes` matches,
+  naming that app when the project has several, and a scenario with no file in
+  `scenarios.folder`. That is right only when the issue adds it. An app whose adapter names no
+  routes is not checked for them. The warnings come first, even when the check then refuses.
 
 ## The evidence manifest
 
@@ -155,7 +168,9 @@ Each capture tool adds or replaces its own items in `dist/showcase/<pr>/manifest
 changed a file it shows, read from `git diff --name-only --no-renames <capture> <head>`. Every kind
 counts `package-lock.json`, since a dependency bump changes what is captured.
 The files each kind shows are the adapter's `evidenceDependencies`; a kind it names none for counts
-the whole checkout. A red-green proof counts its spec, the spec's project under one of
+the whole checkout. A screenshots, walkthrough or API capture of an app with its own
+`evidenceDependencies` counts that app's files instead, so a change to one app leaves another
+app's captures fresh. A capture's app is the one its plan item names, or the one it recorded. A red-green proof counts its spec, the spec's project under one of
 `redGreen.projectFolders`, and `redGreen.sharedPaths`. A terminal session counts the whole
 checkout, since its command can run anything. Markdown files never count, and specs count only for
 the red-green proof that runs them. `ptah present stale <pr>` lists stale items, with why and
@@ -188,13 +203,17 @@ ptah screenshots 138 dashboard users users/ada     # pages given by hand, not fr
 ptah screenshots --after-only 138 reports/new      # a page that did not exist before
 ptah screenshots --history 139 reports/monthly     # with seeded history
 ptah screenshots 192 reports=reports/monthly       # a page that moved: <before>=<after>
+ptah screenshots --app admin 138 people            # pages of a second app, given by hand
 ```
 
 - **With no pages, it shoots the plan's `screenshots` items**, each item's `pages`, with only the
   after side when its `mode` is `after-only` and seeded history when its `history` is true.
   `--item <id>`, repeatable, shoots only those items. Pages given on the command line win, with
   `--after-only` and `--history`, and are posted under the unnamed `<!-- pr-screenshots -->`
-  marker as the item `pr-screenshots`.
+  marker as the item `pr-screenshots`, shot on `--app`'s app or the default one.
+- **Each item is shot on its own app**, one app's stack at a time: its `start` and `stop`, its
+  `readyPath` and its `ports.screenshots`, under the lock on those ports. With one app, `app` below
+  is that app; with several, it is the item's app under `apps`, and `PTAH_APP` names it.
 
 - **Each side runs the adapter's `app.start`** in its own checkout: the merge-base in a temporary
   worktree for "before", then head. It is started in its own process group with `PTAH_SIDE`
@@ -221,6 +240,7 @@ ptah walkthrough 270 user-settings        # only this one, by file name or plan 
 ptah walkthrough --plan dist/showcase/plans/12.json 140   # a Part of #N PR
 ptah walkthrough --local                  # every walkthrough, recorded with the player, posted nowhere
 ptah walkthrough --local --plan plan.json # the plan's walkthroughs, posted nowhere
+ptah walkthrough --local --app admin      # every walkthrough of a second app, posted nowhere
 ptah walkthrough --local --box http://bench-box:8080 install   # a demo on a dev box, posted nowhere
 ptah video 164 [spec...]                  # the end-to-end specs at test speed
 ```
@@ -231,6 +251,10 @@ ptah video 164 [spec...]                  # the end-to-end specs at test speed
   recorded under the plan id whose `script` it is, or under its own name when no plan item has it.
   The walkthroughs share one comment, which holds only the run's own, so record them again all
   together.
+- **Each plan item is recorded by its own app**, from that app's `walkthroughs.folder` with that
+  app's `walkthroughs.record`, one app after another, and they all share the one player and
+  comment. A file name given on the command line is `--app`'s, or the default app's. Two apps'
+  walkthroughs need different file names, since their recordings are gathered by name.
 - **A walkthrough is a Playwright test written with `ptah/walkthrough`.** Its scenes use only the
   verbs `caption`, `click`, `type`, `choose`, `waitFor` and `emphasis`, and `walkthrough(script)`
   makes it a test that records a paced screencast with chapter cards, captions placed clear of
@@ -296,7 +320,8 @@ ptah api-examples --local origin/main --plan dist/showcase/plans/<issue>.json   
 ```
 
 - **Each side runs `app.start`** as for the screenshots, on `app.ports.apiExamples`, and is ready
-  when `http://127.0.0.1:<server port><app.apiReadyPath>` answers.
+  when `http://127.0.0.1:<server port><app.apiReadyPath>` answers. Each item's requests go to its
+  own app, one app's stack at a time, and all of them are posted in one comment.
 - **A braced path segment is looked up** in the collection before it, under `app.apiPrefix`. When
   nothing matches, or that side has no such route, the text in the braces is used as it is.
 - **A route the base lacks answers 404**, and that is the "before" of a new endpoint.
@@ -354,7 +379,8 @@ ptah terminal --local <id> -- <command>...                 # into dist/showcase/
 ## Waiting for a stack
 
 Each throwaway stack takes one run at a time: the screenshots and the API examples are named by
-their server port, and the walkthroughs and the PR video share the `e2e` stack. When several
+their server port, each app's by its own, and the walkthroughs and the PR video share the `e2e`
+stack. When several
 agents reach capture together, the tools queue instead of refusing.
 
 - **Each stack has a lock**, `$XDG_RUNTIME_DIR/<project name>/<stack>.lock` (or under `/tmp`),

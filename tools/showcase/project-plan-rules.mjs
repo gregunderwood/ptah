@@ -1,4 +1,10 @@
 import {
+  describeUnknownApp,
+  findApp,
+  hasSeveralApps,
+  listAppNames,
+} from '../config/project-config.mjs';
+import {
   findUnknownRoutes,
   hasRouteSources,
   readKnownRoutes,
@@ -7,24 +13,29 @@ import {
   findUnknownScenarios,
   listKnownScenarioNames,
 } from './known-scenarios.mjs';
+import { KINDS_TAKING_AN_APP } from './showcase-plan.mjs';
 
-// What a valid plan may still get wrong for this project: a kind it does not capture, or a script or path outside its layout.
+const APP_ITEM_CHECKS = {
+  screenshots: checkAppStarts,
+  'api-examples': (item, app, config) => [
+    ...checkAppStarts(item, app, config),
+    ...checkApiPaths(item, app),
+  ],
+  walkthrough: checkWalkthroughScript,
+};
+
+// What a valid plan may still get wrong for this project: a kind it does not capture, an app it does not have, or a script or path outside that app's layout.
 export function findProjectPlanProblems(plan, config) {
-  return plan.evidence.flatMap((item) => [
-    ...checkKindIsCaptured(item, config),
-    ...checkWalkthroughScript(item, config),
-    ...checkApiPaths(item, config),
-  ]);
+  return plan.evidence.flatMap((item) => {
+    if (!config.evidenceKinds.includes(item.kind)) {
+      return [describeUncapturedKind(item, config)];
+    }
+    return checkItemApp(item, config);
+  });
 }
 
-// Pages, routes and scenarios a plan names that this checkout lacks, fine only when the issue adds them.
+// Pages, routes and scenarios a plan names that this checkout lacks, fine only when the issue adds them; each item is looked up in its own app's routes.
 export function findProjectPlanWarnings(plan, config) {
-  const routeWarnings = hasRouteSources(config.routes)
-    ? findUnknownRoutes(
-        plan,
-        readKnownRoutes(config.projectRoot, config.routes),
-      )
-    : [];
   const scenarioWarnings = config.scenarios
     ? findUnknownScenarios(
         plan,
@@ -32,19 +43,51 @@ export function findProjectPlanWarnings(plan, config) {
         config.scenarios.folder,
       )
     : [];
-  return [...routeWarnings, ...scenarioWarnings];
+  return [...findUnknownRouteWarnings(plan, config), ...scenarioWarnings];
 }
 
-function checkKindIsCaptured(item, config) {
-  if (config.evidenceKinds.includes(item.kind)) return [];
+function findUnknownRouteWarnings(plan, config) {
+  return listAppNames(config).flatMap((appName) => {
+    const { routes } = findApp(config, appName);
+    const appItems = plan.evidence.filter(
+      (item) => (item.app ?? config.defaultApp) === appName,
+    );
+    if (appItems.length === 0 || !hasRouteSources(routes)) return [];
+    return findUnknownRoutes(
+      { ...plan, evidence: appItems },
+      readKnownRoutes(config.projectRoot, routes),
+      hasSeveralApps(config) ? appName : null,
+    );
+  });
+}
+
+function describeUncapturedKind(item, config) {
+  return `${item.id}: ${config.name} does not capture ${item.kind} evidence; its ptah config lists ${config.evidenceKinds.join(', ')}`;
+}
+
+function checkItemApp(item, config) {
+  if (!KINDS_TAKING_AN_APP.includes(item.kind)) return [];
+  const appName = item.app ?? config.defaultApp;
+  if (!config.apps[appName]) {
+    return [`${item.id}: ${describeUnknownApp(config, appName)}`];
+  }
+  return APP_ITEM_CHECKS[item.kind](item, findApp(config, appName), config);
+}
+
+function checkAppStarts(item, app, config) {
+  if (app.start) return [];
   return [
-    `${item.id}: ${config.name} does not capture ${item.kind} evidence; its ptah config lists ${config.evidenceKinds.join(', ')}`,
+    `${item.id}: ${describeAppName(app, config)} has no start command, so it cannot capture ${item.kind}`,
   ];
 }
 
-function checkWalkthroughScript(item, config) {
-  if (item.kind !== 'walkthrough' || !config.walkthroughs) return [];
-  const { folder, suffix } = config.walkthroughs;
+function checkWalkthroughScript(item, app, config) {
+  if (!app.walkthroughs) {
+    return [
+      `${item.id}: ${describeAppName(app, config)} has no walkthroughs section, so it records no walkthroughs`,
+    ];
+  }
+  const { folder, suffix } = app.walkthroughs;
   const isInFolder =
     item.details.script.startsWith(`${folder}/`) &&
     item.details.script.endsWith(suffix) &&
@@ -54,13 +97,16 @@ function checkWalkthroughScript(item, config) {
     : [`${item.id}: details.script must be ${folder}/<name>${suffix}`];
 }
 
-function checkApiPaths(item, config) {
-  if (item.kind !== 'api-examples') return [];
-  const apiPrefix = `${config.app.apiPrefix}/`;
+function checkApiPaths(item, app) {
+  const apiPrefix = `${app.apiPrefix}/`;
   return item.details.requests
     .filter((request) => !request.path.startsWith(apiPrefix))
     .map(
       (request) =>
         `${item.id}: ${request.name}'s path must start with ${apiPrefix}`,
     );
+}
+
+function describeAppName(app, config) {
+  return hasSeveralApps(config) ? `the ${app.name} app` : config.name;
 }

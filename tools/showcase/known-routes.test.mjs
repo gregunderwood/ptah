@@ -130,6 +130,17 @@ describe('findUnknownRoutes', () => {
     ]);
   });
 
+  it('names the app whose routes were searched, when the project has several', () => {
+    const plan = buildPlanWith([
+      buildScreenshots(['people']),
+      buildApiExamples([{ method: 'GET', path: '/api/people' }]),
+    ]);
+    assert.deepEqual(findUnknownRoutes(plan, KNOWN_ROUTES, 'notes'), [
+      'pages: no web route in the notes app matches page "people"',
+      'api: no controller in the notes app handles GET /api/people',
+    ]);
+  });
+
   it('accepts a request whose placeholder stands for a parameter', () => {
     const plan = buildPlanWith([
       buildApiExamples([

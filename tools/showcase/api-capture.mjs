@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
@@ -16,11 +16,11 @@ import {
   resolvePathBraces,
 } from './api-examples.mjs';
 import { readCapturePlan, selectEvidence } from './capture-plan.mjs';
-import { loadProjectConfig } from '../config/project-config.mjs';
+import { findApp, loadProjectConfig } from '../config/project-config.mjs';
 
 const USAGE = `Usage, from ptah api-examples:
-  api-capture.mjs items (--pull-request <pr> | --plan <file>) --out <items.json>
-  api-capture.mjs run --items <items.json> --port <port> --out <side.json>
+  api-capture.mjs items (--pull-request <pr> | --plan <file>) --out <items.json>   prints each app the items capture, once
+  api-capture.mjs run --items <items.json> --app <name> --port <port> --out <side.json>
   api-capture.mjs report --items <items.json> --before <side.json> --after <side.json>
                          --base-commit <sha> --head-commit <sha> --out-dir <dir> [--pull-request <pr>] [--data-url <url>]`;
 
@@ -35,6 +35,7 @@ const OPTIONS = {
   plan: { type: 'string' },
   out: { type: 'string' },
   items: { type: 'string' },
+  app: { type: 'string' },
   port: { type: 'string' },
   before: { type: 'string' },
   after: { type: 'string' },
@@ -49,8 +50,10 @@ async function writePlannedItems(options) {
     pullRequest: options['pull-request'],
     planFile: options.plan,
   });
+  const config = await loadProjectConfig();
   const items = selectEvidence(plan, API_EXAMPLES_KIND).map((item) => ({
     id: item.id,
+    app: findApp(config, item.app).name,
     proves: item.proves,
     requests: item.details.requests,
   }));
@@ -60,23 +63,30 @@ async function writePlannedItems(options) {
     );
   }
   writeJson(options.out, items);
+  for (const appName of new Set(items.map((item) => item.app))) {
+    console.log(appName);
+  }
 }
 
+// Run once per app on the same side file, each run filling in its own app's items.
 async function runRequestsOnServer(options) {
   const items = readJson(options.items);
-  const { app } = await loadProjectConfig();
+  const app = findApp(await loadProjectConfig(), options.app);
   const server = {
     origin: `http://127.0.0.1:${options.port}`,
     apiPrefix: app.apiPrefix,
     curlBaseUrl: app.curlBaseUrl,
   };
-  const side = [];
-  for (const item of items) {
+  const side = existsSync(options.out)
+    ? readJson(options.out)
+    : items.map(() => null);
+  for (const [position, item] of items.entries()) {
+    if (item.app !== app.name) continue;
     const exchanges = [];
     for (const request of item.requests) {
       exchanges.push(await sendRequest(server, request));
     }
-    side.push(exchanges);
+    side[position] = exchanges;
   }
   writeJson(options.out, side);
 }

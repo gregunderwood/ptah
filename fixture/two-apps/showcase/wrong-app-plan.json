@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "issue": 2,
+  "audience": "developers and product owners",
+  "kindOfWork": "code",
+  "models": {
+    "builder": {
+      "model": "opus",
+      "reason": "A second app with its own pages and walkthrough is more than a change in one place."
+    },
+    "reviewer": {
+      "model": "sonnet",
+      "reason": "Listing people and an audit log reaches no auth, infrastructure or safety path."
+    }
+  },
+  "noShowcase": false,
+  "story": {
+    "before": "Nobody could see who had access without asking the owner.",
+    "change": "The admin app lists everyone with access, and logs what they did.",
+    "why": "The owner can check access and changes in a second."
+  },
+  "evidence": [
+    {
+      "id": "people-under-notes",
+      "kind": "screenshots",
+      "proves": "The people page, planned without naming the admin app it belongs to.",
+      "setup": "",
+      "capture": "pre-review",
+      "details": {
+        "pages": ["people"],
+        "mode": "after-only",
+        "history": false
+      }
+    },
+    {
+      "id": "reports-page",
+      "kind": "screenshots",
+      "app": "reports",
+      "proves": "A page of an app the project does not have.",
+      "setup": "",
+      "capture": "pre-review",
+      "details": {
+        "pages": ["monthly"],
+        "mode": "after-only",
+        "history": false
+      }
+    }
+  ],
+  "buildObligations": []
+}

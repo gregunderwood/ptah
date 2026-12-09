@@ -6,6 +6,7 @@ import {
   buildStoryboard,
   describePullRequestTitle,
   dropPagesShownUnderTheirPlanId,
+  findStaleReason,
   isCapturedAt,
 } from './storyboard.mjs';
 import { countWords } from './markdown-text.mjs';
@@ -1643,5 +1644,107 @@ describe('captures recorded under their plan ids', () => {
         ['send-walkthrough'],
       );
     });
+  });
+});
+
+describe('staleness in a project with two apps', () => {
+  const CAPTURE_COMMIT = 'c0ffee1';
+  const PROJECT_WITH_TWO_APPS = {
+    evidenceDependencies: { screenshots: ['shared/'] },
+    appEvidenceDependencies: {
+      notes: { screenshots: ['notes/'] },
+      admin: { screenshots: ['admin/'], walkthrough: ['admin/'] },
+    },
+    defaultApp: 'notes',
+    redGreen: { projectFolders: [], sharedPaths: [] },
+  };
+  const PLAN_WITH_TWO_APPS = {
+    evidence: [
+      {
+        id: 'notes-page',
+        kind: 'screenshots',
+        details: { pages: ['notes'], mode: 'after-only', history: false },
+      },
+      {
+        id: 'people-page',
+        kind: 'screenshots',
+        app: 'admin',
+        details: { pages: ['people'], mode: 'after-only', history: false },
+      },
+    ],
+  };
+
+  function findReason(item, changedFiles) {
+    return findStaleReason(
+      {
+        headSha: HEAD,
+        plan: PLAN_WITH_TWO_APPS,
+        project: PROJECT_WITH_TWO_APPS,
+        changedFilesSinceCapture: { [CAPTURE_COMMIT]: changedFiles },
+      },
+      { kind: 'screenshots', commit: CAPTURE_COMMIT, ...item },
+    );
+  }
+
+  it("marks only the changed app's captures stale", () => {
+    const adminChange = ['admin/people.mjs'];
+    assert.equal(
+      findReason({ id: 'people-page' }, adminChange),
+      'changed since c0ffee1: admin/people.mjs',
+    );
+    assert.equal(findReason({ id: 'notes-page' }, adminChange), null);
+  });
+
+  it('follows the app a capture recorded, when no plan item has its id', () => {
+    assert.equal(
+      findReason({ id: 'pr-screenshots', app: 'admin' }, ['admin/audit.mjs']),
+      'changed since c0ffee1: admin/audit.mjs',
+    );
+    assert.equal(
+      findReason({ id: 'pr-screenshots' }, ['admin/audit.mjs']),
+      null,
+    );
+  });
+
+  it('shoots pages given by hand again on the app they were shot on', () => {
+    const storyboard = buildStoryboard({
+      ...buildInputs({ plan: null }),
+      project: PROJECT_WITH_TWO_APPS,
+      evidence: [
+        {
+          id: 'pr-screenshots',
+          kind: 'screenshots',
+          app: 'admin',
+          commit: CAPTURE_COMMIT,
+          files: {
+            'audit-desktop-after':
+              'https://media.example/audit-desktop-after.png',
+          },
+        },
+      ],
+      changedFilesSinceCapture: { [CAPTURE_COMMIT]: ['admin/audit.mjs'] },
+    });
+    assert.deepEqual(storyboard.recaptureCommands, [
+      'ptah screenshots --app admin --after-only 270 audit',
+    ]);
+  });
+
+  it("lets an app's own files replace the project's, and falls back to them for a kind the app names none for", () => {
+    assert.equal(
+      findReason({ id: 'people-tour', kind: 'walkthrough', app: 'notes' }, [
+        'notes/list.mjs',
+      ]),
+      'changed since c0ffee1: notes/list.mjs',
+    );
+    assert.equal(
+      findReason(
+        {
+          id: 'pr-screenshots',
+          app: 'admin',
+        },
+        ['shared/theme.css'],
+      ),
+      null,
+    );
   });
 });

@@ -157,14 +157,14 @@ function parsePlanFile(planFile) {
 async function checkPlanFile(planFile) {
   const plan = readPlanFile(planFile);
   const config = await loadProjectConfig();
+  for (const warning of findProjectPlanWarnings(plan, config)) {
+    console.warn(`warning: ${warning}. Fine only if the issue adds it.`);
+  }
   const problems = findProjectPlanProblems(plan, config);
   if (problems.length > 0) {
     throw new Error(
       `the showcase plan does not fit ${config.name}:\n- ${problems.join('\n- ')}`,
     );
-  }
-  for (const warning of findProjectPlanWarnings(plan, config)) {
-    console.warn(`warning: ${warning}. Fine only if the issue adds it.`);
   }
   console.log(`The plan for #${plan.issue} is valid.`);
 }

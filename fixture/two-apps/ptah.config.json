@@ -1,0 +1,55 @@
+{
+  "name": "fixture-two-apps",
+  "repository": "fixture-two-apps",
+  "evidenceKinds": ["terminal", "screenshots", "walkthrough"],
+  "gate": {
+    "commands": ["node --test"],
+    "checkName": "gate"
+  },
+  "apps": {
+    "notes": {
+      "start": "node ../app/serve.mjs",
+      "readyPath": "/",
+      "ports": {
+        "screenshots": {
+          "server": 8631,
+          "web": 8630
+        }
+      },
+      "routes": {
+        "pages": ["", "notes", "settings"]
+      },
+      "evidenceDependencies": {
+        "screenshots": ["fixture/app/"]
+      }
+    },
+    "admin": {
+      "start": "node admin/serve.mjs",
+      "readyPath": "/",
+      "ports": {
+        "screenshots": {
+          "server": 8641,
+          "web": 8640
+        }
+      },
+      "routes": {
+        "pages": ["", "people", "audit"]
+      },
+      "walkthroughs": {
+        "folder": "admin/walkthroughs",
+        "suffix": ".walk.mjs",
+        "record": "npx playwright test --config admin/walkthroughs/playwright.config.mjs",
+        "recordingsFolder": "dist/showcase/admin-walkthroughs"
+      },
+      "evidenceDependencies": {
+        "screenshots": ["fixture/two-apps/admin/"],
+        "walkthrough": ["fixture/two-apps/admin/"]
+      }
+    }
+  },
+  "media": {
+    "stackName": "fixture-pr-media",
+    "region": "us-east-2",
+    "profile": "fixture"
+  }
+}

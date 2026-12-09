@@ -86,11 +86,16 @@ Every `ptah` command here takes `--plan <file>` before `<pr>` when the body says
 capture one screenshots item again, `ptah screenshots --item <id> <pr>` takes just that item.
 Capture walkthroughs again all together, since they share one comment and a run posts only its own.
 
+- **An item that names an `app` is captured by the same command.** Each tool starts that app's
+  stack, with its own start command and ports, or runs that app's walkthrough recorder, one app
+  after another, so a plan with items from two apps needs nothing more. Pages or walkthroughs
+  given by hand, outside the plan, take `--app <name>` for an app other than the default.
+
 - **A screenshot `setup` that starts with `Stub:`** is a state the app cannot reach by itself.
   Shoot it from the project's stubbed responses, as its own docs describe.
 - **Each stack takes one run at a time, and the tools queue for it.** The screenshots and the API
-  examples start the app on the ports in the adapter's `app.ports`; the walkthroughs and the video
-  run the adapter's recorders. A tool whose stack is busy prints once which PR and worktree hold it
+  examples start the item's app on the ports in its `ports`; the walkthroughs and the video run
+  the adapter's recorders. A tool whose stack is busy prints once which PR and worktree hold it
   and waits its turn, so run it in the background and wait for it to finish rather than retrying
   by hand. It refuses only after 45 minutes (`SHOWCASE_LOCK_WAIT`, in seconds), naming the holder,
   or when something outside the tools holds a port, naming the port: put either reason under Not

@@ -22,6 +22,11 @@ export const REVIEW_ROUND_CAPS = {
 export const CAPTURE_TIMINGS = ['pre-review', 'now'];
 export const SCREENSHOT_MODES = ['before-after', 'after-only'];
 export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+export const KINDS_TAKING_AN_APP = [
+  'screenshots',
+  'walkthrough',
+  'api-examples',
+];
 
 export const STUB_SETUP_PREFIX = 'Stub:';
 const STUBBED_STATE_TOOL = "The smoke test's stubbed API";
@@ -86,6 +91,7 @@ const PRESENTATION_LABELS = {
 const EVIDENCE_ITEM_KEYS = [
   'id',
   'kind',
+  'app',
   'proves',
   'setup',
   'capture',
@@ -311,6 +317,7 @@ function checkEvidenceItem(item, position) {
   if (!EVIDENCE_KINDS.includes(item.kind)) {
     problems.push(`${label}: kind must be one of ${EVIDENCE_KINDS.join(', ')}`);
   }
+  problems.push(...checkItemApp(item, label));
   if (!isFilledString(item.proves)) {
     problems.push(`${label}: proves must say what it proves`);
   }
@@ -338,6 +345,18 @@ function checkEvidenceItem(item, position) {
     ...problems,
     ...detailProblems.map((problem) => `${label}: ${problem}`),
   ];
+}
+
+// Left out, an item captures the project's default app, so every plan written before apps had names still reads.
+function checkItemApp(item, label) {
+  if (item.app === undefined) return [];
+  if (!KINDS_TAKING_AN_APP.includes(item.kind)) {
+    return [
+      `${label}: app is only for ${KINDS_TAKING_AN_APP.join(', ')} items`,
+    ];
+  }
+  if (isFilledString(item.app) && KEBAB_CASE.test(item.app)) return [];
+  return [`${label}: app must name one of the project's apps, in kebab-case`];
 }
 
 function checkScreenshotDetails(details) {
@@ -532,7 +551,8 @@ function describeCapture(item) {
   const tool = isStubbedState(item)
     ? STUBBED_STATE_TOOL
     : CAPTURE_TOOLS[item.kind];
-  return `${tool}: ${DETAILS_DESCRIBERS[item.kind](item.details)}`;
+  const onApp = item.app ? ` on the \`${item.app}\` app` : '';
+  return `${tool}${onApp}: ${DETAILS_DESCRIBERS[item.kind](item.details)}`;
 }
 
 function describeScreenshots(details) {

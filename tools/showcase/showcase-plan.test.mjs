@@ -170,6 +170,37 @@ describe('validatePlan', () => {
     );
   });
 
+  it('accepts an item that names the app it captures, and one that leaves it out for the default app', () => {
+    const plan = buildPlan({
+      evidence: [
+        buildScreenshots({ id: 'admin-people', app: 'admin' }),
+        buildScreenshots({ id: 'default-app-page' }),
+      ],
+    });
+    assert.deepEqual(validatePlan(plan), []);
+  });
+
+  it('refuses an app on a kind that captures no app, and an app name that is not kebab-case', () => {
+    const plan = buildPlan({
+      evidence: [
+        buildScreenshots({ id: 'admin-people', app: 'Admin App' }),
+        {
+          id: 'listed',
+          kind: 'terminal',
+          app: 'admin',
+          proves: 'It lists.',
+          setup: 'node list.mjs',
+          capture: 'pre-review',
+          details: {},
+        },
+      ],
+    });
+    assert.deepEqual(validatePlan(plan), [
+      "evidence[0] (admin-people): app must name one of the project's apps, in kebab-case",
+      'evidence[1] (listed): app is only for screenshots, walkthrough, api-examples items',
+    ]);
+  });
+
   it('accepts a plan that says there is no showcase', () => {
     assert.deepEqual(validatePlan(buildNoShowcasePlan()), []);
   });
@@ -300,7 +331,7 @@ describe('validatePlan', () => {
     assert.deepEqual(validatePlan(plan), [
       'the plan has captureNow, but takes only version, issue, audience, kindOfWork, models, noShowcase, story, evidence, buildObligations',
       'story has moral, but takes only before, change, why',
-      'evidence[0] (configuration-card) has setpu, but takes only id, kind, proves, setup, capture, details',
+      'evidence[0] (configuration-card) has setpu, but takes only id, kind, app, proves, setup, capture, details',
     ]);
   });
 
@@ -507,6 +538,25 @@ describe('renderPlanComment', () => {
     );
   });
 
+  it('names the app an item captures in the table, and nothing for the default app', () => {
+    const comment = renderPlanComment(
+      buildPlan({
+        evidence: [
+          buildScreenshots({ id: 'admin-people', app: 'admin' }),
+          buildScreenshots({ id: 'default-app-page' }),
+        ],
+      }),
+    );
+    assert.match(
+      comment,
+      /\| `admin-people` \| Screenshots \|.*`ptah screenshots` on the `admin` app: `nodes\/sample-node`/,
+    );
+    assert.match(
+      comment,
+      /\| `default-app-page` \| Screenshots \|.*`ptah screenshots`: `nodes\/sample-node`/,
+    );
+  });
+
   it('names only ptah commands that exist, each with its script', () => {
     const repositoryRoot = fileURLToPath(new URL('../..', import.meta.url));
     const launcher = readFileSync(`${repositoryRoot}/bin/ptah`, 'utf8');
@@ -688,6 +738,37 @@ describe('findPlanComment', () => {
     assert.equal(
       findPlanComment([{ id: 1, body: 'Done when it works' }]),
       null,
+    );
+  });
+});
+
+describe('the fixture plans', () => {
+  const repositoryRoot = fileURLToPath(new URL('../..', import.meta.url));
+  const fixturePlanPaths = [
+    'fixture/showcase/plan.json',
+    'fixture/showcase/safety-plan.json',
+    'fixture/showcase/docs-only-plan.json',
+    'fixture/two-apps/showcase/plan.json',
+    'fixture/two-apps/showcase/wrong-app-plan.json',
+  ];
+  const readFixturePlan = (path) =>
+    JSON.parse(readFileSync(`${repositoryRoot}/${path}`, 'utf8'));
+
+  for (const path of fixturePlanPaths) {
+    it(`finds ${path} well formed, with its kind of work and models`, () => {
+      assert.deepEqual(validatePlan(readFixturePlan(path)), []);
+    });
+  }
+
+  it('renders the two-app plan with both its cycle and the app each item captures', () => {
+    const comment = renderPlanComment(
+      readFixturePlan('fixture/two-apps/showcase/plan.json'),
+    );
+    assert.match(comment, /### Cycle/);
+    assert.match(comment, /\*\*Builder on Opus\.\*\*/);
+    assert.match(
+      comment,
+      /\| `admin-pages` \| Screenshots \|.*`ptah screenshots` on the `admin` app/,
     );
   });
 });

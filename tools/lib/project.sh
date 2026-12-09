@@ -6,13 +6,21 @@ if [[ -z "$PROJECT_ROOT" ]]; then
   echo "ptah: run this inside the project's git checkout, or set PTAH_PROJECT_ROOT." >&2
   exit 1
 fi
+PROJECT_ROOT="$(cd "$PROJECT_ROOT" && pwd)" || exit 1
 readonly PROJECT_ROOT
 export PTAH_PROJECT_ROOT="$PROJECT_ROOT"
 
 load_project_config() {
+  load_app_config ""
+}
+
+# Puts the named app's start command, ports and walkthroughs in the PTAH_ variables, or the default app's when the name is empty.
+load_app_config() {
+  local app_name=$1
   local shell_variables
-  shell_variables="$(node "$TOOLS_ROOT/tools/config/config-command.mjs" shell)" || exit 1
+  shell_variables="$(node "$TOOLS_ROOT/tools/config/config-command.mjs" shell ${app_name:+--app "$app_name"})" || exit 1
   eval "$shell_variables"
 }
 
+source "$TOOLS_ROOT/tools/lib/app-name.sh"
 load_project_config
