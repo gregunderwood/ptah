@@ -3,7 +3,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findClosedIssue, readCapturePlan } from './capture-plan.mjs';
-import { assertValidPlan } from './showcase-plan.mjs';
+import {
+  KINDS_OF_WORK,
+  REVIEW_ROUND_CAPS,
+  assertValidPlan,
+  findReviewRoundCap,
+  isDocsOnly,
+} from './showcase-plan.mjs';
 import { listDeckMedia, renderDeck } from './deck.mjs';
 import { DECK_PAGE_FILE } from './deck-player.mjs';
 import {
@@ -221,6 +227,13 @@ export function renderPresentationComment(storyboard, deckUrl) {
   return lines.join('\n') + '\n';
 }
 
+export function describeDocsOnlyRefusal(reviewState) {
+  const reviewNote = reviewState.hasEnded
+    ? `Review has ended, so it is ready to merge: ${reviewState.reason}.`
+    : `Review has not ended: ${reviewState.reason}.`;
+  return `the showcase plan says this PR is docs-only, so it has no presentation and review stops at round ${REVIEW_ROUND_CAPS[KINDS_OF_WORK.docsOnly]} at the latest. ${reviewNote}`;
+}
+
 export async function publishMarkedComment(
   pullRequest,
   marker,
@@ -244,10 +257,12 @@ async function gatherAndRender(
 ) {
   const pullRequest = readPullRequest(pullRequestNumber);
   const comments = await gitHubIssueComments.list(pullRequestNumber);
+  const plan = await readPresentedPlan(pullRequest, planFile);
+  refuseDocsOnly(plan, comments);
   const paths = describePresentPaths(pullRequestNumber);
   const gate = isDraft
     ? skipReviewChecks()
-    : requireReviewEndedAndGateGreen(comments, pullRequest, config);
+    : requireReviewEndedAndGateGreen(comments, pullRequest, plan, config);
   requireHeadPushedAndClean(pullRequest);
   requireNoBuiltStoryboard(paths, pullRequest, isFresh);
   const draftStoryboard = {
@@ -255,6 +270,7 @@ async function gatherAndRender(
       pullRequest,
       comments,
       gate,
+      plan,
       planFile,
       config,
     })),
@@ -269,8 +285,8 @@ async function gatherAndRender(
   reportGathered(storyboard, paths);
 }
 
-function requireReviewEndedAndGateGreen(comments, pullRequest, config) {
-  requireReviewEnded(comments);
+function requireReviewEndedAndGateGreen(comments, pullRequest, plan, config) {
+  requireReviewEnded(comments, findReviewRoundCap(plan));
   return requireGateGreenAtHead(pullRequest, config.gate.checkName);
 }
 
@@ -284,11 +300,14 @@ function skipReviewChecks() {
 async function listStaleEvidence(pullRequestNumber, { planFile, config }) {
   const pullRequest = readPullRequest(pullRequestNumber);
   const comments = await gitHubIssueComments.list(pullRequestNumber);
+  const plan = await readPresentedPlan(pullRequest, planFile);
+  refuseDocsOnly(plan, comments);
   requireHeadPushedAndClean(pullRequest);
   const storyboard = await buildStoryboardFromEvidence({
     pullRequest,
     comments,
     gate: null,
+    plan,
     planFile,
     config,
   });
@@ -298,16 +317,26 @@ async function listStaleEvidence(pullRequestNumber, { planFile, config }) {
   ]);
 }
 
+async function readPresentedPlan(pullRequest, planFile) {
+  return planFile
+    ? readCapturePlan({ planFile })
+    : readPlanIfAny(pullRequest.body);
+}
+
+function refuseDocsOnly(plan, comments) {
+  if (!isDocsOnly(plan)) return;
+  const reviewState = describeReviewState(comments, findReviewRoundCap(plan));
+  throw new Error(describeDocsOnlyRefusal(reviewState));
+}
+
 async function buildStoryboardFromEvidence({
   pullRequest,
   comments,
   gate,
+  plan,
   planFile,
   config,
 }) {
-  const plan = planFile
-    ? await readCapturePlan({ planFile })
-    : await readPlanIfAny(pullRequest.body);
   const evidence = combineEvidence(
     readManifestItems(pullRequest.number),
     readEvidenceFromComments(comments),
@@ -353,8 +382,8 @@ function readPullRequest(pullRequestNumber) {
   };
 }
 
-function requireReviewEnded(comments) {
-  const reviewState = describeReviewState(comments);
+function requireReviewEnded(comments, roundCap) {
+  const reviewState = describeReviewState(comments, roundCap);
   if (!reviewState.hasEnded) {
     throw new Error(
       `the review loop has not ended: ${reviewState.reason}. Present once review ends.`,
@@ -485,16 +514,19 @@ async function buildOfflineDeck(stubFile, config) {
   const stubDir = dirname(resolve(stubFile));
   const stub = readJson(stubFile);
   const paths = describePresentPaths(stub.pullRequest.number);
+  const plan = stub.plan
+    ? assertValidPlan(readJson(resolve(stubDir, stub.plan)))
+    : null;
+  const comments = stub.comments ?? [];
+  refuseDocsOnly(plan, comments);
   const evidence = readJson(resolve(stubDir, stub.manifest)).items ?? [];
   const storyboard = buildStoryboard({
     pullRequest: stub.pullRequest,
-    plan: stub.plan
-      ? assertValidPlan(readJson(resolve(stubDir, stub.plan)))
-      : null,
+    plan,
     evidence,
     evidenceData: readLocalEvidenceData(evidence, paths.deckDir),
     changedFilesSinceCapture: {},
-    comments: stub.comments ?? [],
+    comments,
     gate: stub.gate ?? null,
     project: {
       evidenceDependencies: config.evidenceDependencies,

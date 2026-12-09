@@ -12,6 +12,13 @@ export const EVIDENCE_KINDS = [
   'safety',
   'terminal',
 ];
+export const KINDS_OF_WORK = { docsOnly: 'docs-only', code: 'code' };
+export const AGENT_MODELS = ['sonnet', 'opus'];
+export const AGENT_ROLES = ['builder', 'reviewer'];
+export const REVIEW_ROUND_CAPS = {
+  [KINDS_OF_WORK.docsOnly]: 2,
+  [KINDS_OF_WORK.code]: 3,
+};
 export const CAPTURE_TIMINGS = ['pre-review', 'now'];
 export const SCREENSHOT_MODES = ['before-after', 'after-only'];
 export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
@@ -57,12 +64,25 @@ const PLAN_KEYS = [
   'version',
   'issue',
   'audience',
+  'kindOfWork',
+  'models',
   'noShowcase',
   'story',
   'evidence',
   'buildObligations',
 ];
 const STORY_KEYS = ['before', 'change', 'why'];
+const MODEL_CHOICE_KEYS = ['model', 'reason'];
+const MODEL_LABELS = { sonnet: 'Sonnet', opus: 'Opus' };
+const ROLE_LABELS = { builder: 'Builder', reviewer: 'Reviewers' };
+const KIND_OF_WORK_LABELS = {
+  [KINDS_OF_WORK.docsOnly]: 'Docs-only',
+  [KINDS_OF_WORK.code]: 'Code',
+};
+const PRESENTATION_LABELS = {
+  [KINDS_OF_WORK.docsOnly]: 'No presentation',
+  [KINDS_OF_WORK.code]: 'A presentation once review ends',
+};
 const EVIDENCE_ITEM_KEYS = [
   'id',
   'kind',
@@ -112,6 +132,8 @@ export function validatePlan(plan) {
   if (!isPlainObject(plan)) return ['the plan must be a JSON object'];
   return [
     ...checkPlanHeader(plan),
+    ...checkKindOfWork(plan),
+    ...checkModels(plan.models),
     ...checkStory(plan.story),
     ...checkEvidenceList(plan),
     ...checkBuildObligations(plan.buildObligations),
@@ -165,6 +187,14 @@ export function findPlanComment(comments) {
   return comments.find((comment) => isPlanComment(comment.body)) ?? null;
 }
 
+export function isDocsOnly(plan) {
+  return plan?.kindOfWork === KINDS_OF_WORK.docsOnly;
+}
+
+export function findReviewRoundCap(plan) {
+  return REVIEW_ROUND_CAPS[plan?.kindOfWork] ?? REVIEW_ROUND_CAPS.code;
+}
+
 export function isStubbedState(item) {
   return item.setup.startsWith(STUB_SETUP_PREFIX);
 }
@@ -182,6 +212,57 @@ function checkPlanHeader(plan) {
   }
   if (typeof plan.noShowcase !== 'boolean') {
     problems.push('noShowcase must be true or false');
+  }
+  return problems;
+}
+
+function checkKindOfWork(plan) {
+  if (plan.kindOfWork === undefined) {
+    return [
+      `kindOfWork is missing: say whether the change is ${describeKindsOfWork()}`,
+    ];
+  }
+  if (!Object.values(KINDS_OF_WORK).includes(plan.kindOfWork)) {
+    return [`kindOfWork must be ${describeKindsOfWork()}`];
+  }
+  if (isDocsOnly(plan) && plan.noShowcase !== true) {
+    return ['a docs-only plan has no showcase, so noShowcase must be true'];
+  }
+  return [];
+}
+
+function describeKindsOfWork() {
+  return Object.values(KINDS_OF_WORK).join(' or ');
+}
+
+function checkModels(models) {
+  if (models === undefined) {
+    return [
+      `models is missing: give a ${AGENT_ROLES.join(' and a ')} model, each ${AGENT_MODELS.join(' or ')} with a one-line reason`,
+    ];
+  }
+  if (!isPlainObject(models)) {
+    return [`models must have ${AGENT_ROLES.join(' and ')}`];
+  }
+  return [
+    ...findUnexpectedKeys(models, AGENT_ROLES, 'models'),
+    ...AGENT_ROLES.flatMap((role) => checkModelChoice(models[role], role)),
+  ];
+}
+
+function checkModelChoice(choice, role) {
+  const label = `models.${role}`;
+  if (!isPlainObject(choice)) {
+    return [
+      `${label} is missing: give its model, ${AGENT_MODELS.join(' or ')}, and a one-line reason`,
+    ];
+  }
+  const problems = findUnexpectedKeys(choice, MODEL_CHOICE_KEYS, label);
+  if (!AGENT_MODELS.includes(choice.model)) {
+    problems.push(`${label}.model must be ${AGENT_MODELS.join(' or ')}`);
+  }
+  if (!isFilledString(choice.reason) || choice.reason.includes('\n')) {
+    problems.push(`${label}.reason must be one line saying why`);
   }
   return problems;
 }
@@ -353,6 +434,7 @@ function renderShowcase(plan) {
     '## Showcase plan',
     `For ${plan.audience}. Decided before building, so the implementation builds what the evidence needs.`,
     renderStory(plan.story),
+    ...renderCycle(plan),
     '### Evidence',
     renderEvidenceTable(plan.evidence),
     '### Capture now',
@@ -370,6 +452,24 @@ function renderNoShowcase(plan) {
     '## Showcase plan: no showcase',
     `For ${plan.audience}. This change has nothing to show beyond its diff and the gate, so no evidence is captured.`,
     renderStory(plan.story),
+    ...renderCycle(plan),
+  ];
+}
+
+function renderCycle(plan) {
+  const summary = [
+    PRESENTATION_LABELS[plan.kindOfWork],
+    `at most ${findReviewRoundCap(plan)} review rounds`,
+    `reviewers on ${MODEL_LABELS[plan.models.reviewer.model]}`,
+  ].join(', ');
+  const roles = AGENT_ROLES.map((role) => {
+    const choice = plan.models[role];
+    return `- **${ROLE_LABELS[role]} on ${MODEL_LABELS[choice.model]}.** ${choice.reason}`;
+  });
+  return [
+    '### Cycle',
+    `**${KIND_OF_WORK_LABELS[plan.kindOfWork]}.** ${summary}.`,
+    roles.join('\n'),
   ];
 }
 

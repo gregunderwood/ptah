@@ -2,6 +2,17 @@
   "version": 1,
   "issue": 1,
   "audience": "developers and product owners",
+  "kindOfWork": "code",
+  "models": {
+    "builder": {
+      "model": "opus",
+      "reason": "A new command and a new page, each with its own spec, is more than a change in one place."
+    },
+    "reviewer": {
+      "model": "sonnet",
+      "reason": "Listing notes reaches no auth, infrastructure or safety path."
+    }
+  },
   "noShowcase": false,
   "story": {
     "before": "Nobody could see the notes without opening the source.",

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "issue": 3,
+  "audience": "developers and product owners",
+  "kindOfWork": "code",
+  "models": {
+    "builder": {
+      "model": "opus",
+      "reason": "Deleting a note adds a command, a page action and an owner check, across three files."
+    },
+    "reviewer": {
+      "model": "opus",
+      "reason": "Only a note's owner may delete it, so the review must check the auth path, not only the diff."
+    }
+  },
+  "noShowcase": false,
+  "story": {
+    "before": "A finished note stays in the list for good.",
+    "change": "The owner of a note can delete it, and anyone else is refused.",
+    "why": "The list stays short without letting one person remove another's notes."
+  },
+  "evidence": [
+    {
+      "id": "stranger-refused",
+      "kind": "terminal",
+      "proves": "Deleting someone else's note is refused, and the note is still listed.",
+      "setup": "node app/delete-note.mjs --as stranger first-note",
+      "capture": "pre-review",
+      "details": {}
+    }
+  ],
+  "buildObligations": ["A delete command that checks who owns the note."]
+}

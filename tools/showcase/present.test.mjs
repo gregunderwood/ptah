@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PRESENTATION_MARKER,
+  describeDocsOnlyRefusal,
   describeEvidenceFreshness,
   describeGateProblem,
   describeLeftOut,
@@ -218,6 +219,34 @@ describe('the Presentation comment', () => {
       ['update', 7, 'new'],
       ['create', 270, 'new'],
     ]);
+  });
+});
+
+describe('a docs-only PR', () => {
+  it('is refused with a message saying there is no presentation, and that review has ended', () => {
+    const message = describeDocsOnlyRefusal({
+      hasEnded: true,
+      isCapped: true,
+      reason:
+        'review round 2 reached the round-2 cap, and every blocking and important finding in it is answered fixed',
+    });
+    assert.equal(
+      message,
+      'the showcase plan says this PR is docs-only, so it has no presentation and review stops at round 2 at the latest. Review has ended, so it is ready to merge: review round 2 reached the round-2 cap, and every blocking and important finding in it is answered fixed.',
+    );
+  });
+
+  it('is refused while review is still open, saying why it is open', () => {
+    const message = describeDocsOnlyRefusal({
+      hasEnded: false,
+      isCapped: false,
+      reason: 'there is no "Review round" comment yet',
+    });
+    assert.match(message, /no presentation/);
+    assert.match(
+      message,
+      /Review has not ended: there is no "Review round" comment yet\.$/,
+    );
   });
 });
 

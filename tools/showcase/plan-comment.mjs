@@ -16,6 +16,8 @@ import { loadProjectConfig } from '../config/project-config.mjs';
 import { findProjectRoot } from '../config/project-root.mjs';
 
 const MAXIMUM_GH_OUTPUT_BYTES = 64 * 1024 * 1024;
+const REPAIR_HINT =
+  'Copy the JSON block from that comment into a file, fix or add what is named, then run ptah plan check and ptah plan post on it.';
 
 const USAGE = `Usage:
   ptah plan check <plan.json>             validate for this project, and warn about pages, routes and scenarios this checkout lacks
@@ -65,7 +67,13 @@ export async function fetchPlan(
       `#${issueNumber} has no comment starting with ${PLAN_MARKER}`,
     );
   }
-  return parsePlanComment(planComment.body);
+  try {
+    return parsePlanComment(planComment.body);
+  } catch (error) {
+    throw new Error(
+      `#${issueNumber}'s plan comment cannot be used: ${error.message}\n${REPAIR_HINT}`,
+    );
+  }
 }
 
 export const gitHubIssueComments = {

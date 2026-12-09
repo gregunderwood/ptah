@@ -4,6 +4,7 @@ import {
   splitSentences,
   toPlainText,
 } from './markdown-text.mjs';
+import { REVIEW_ROUND_CAPS } from './showcase-plan.mjs';
 
 export const RATINGS = {
   blocking: 'blocking',
@@ -25,7 +26,6 @@ export const ANSWER_LABELS = {
   [OUTCOMES.left]: 'Left',
 };
 export const UNANSWERED_TEXT = 'The answer is not on the PR.';
-export const ROUND_CAP = 3;
 
 const REVIEW_ROUND_OPENING = /^\s*(?:#{1,3}\s*)?Review round (\d+)\b/i;
 const ROUND_ANSWER_OPENING =
@@ -281,7 +281,10 @@ function readRatingLabel(line) {
   return RATINGS_BY_WORD[word] ?? null;
 }
 
-export function describeReviewState(comments) {
+export function describeReviewState(
+  comments,
+  roundCap = REVIEW_ROUND_CAPS.code,
+) {
   const loopComments = comments.filter(isReviewLoopComment);
   const lastRoundIndex = loopComments.findLastIndex((comment) =>
     isReviewRound(comment.body),
@@ -312,15 +315,15 @@ export function describeReviewState(comments) {
           `review round ${round} found only nits, and their "Nits addressed" is not posted yet`,
         );
   }
-  if (isCappedRoundAllFixed(round, openFindings, laterAnswers)) {
+  if (isCappedRoundAllFixed(round, roundCap, openFindings, laterAnswers)) {
     return {
       hasEnded: true,
       isCapped: true,
-      reason: `review round ${round} reached the round-${ROUND_CAP} cap, and every blocking and important finding in it is answered fixed`,
+      reason: `review round ${round} reached the round-${roundCap} cap, and every blocking and important finding in it is answered fixed`,
     };
   }
   return describeOpen(
-    `review round ${round} has ${openFindings.length} blocking or important findings, and is not at the round-${ROUND_CAP} cap with each answered fixed`,
+    `review round ${round} has ${openFindings.length} blocking or important findings, and is not at the round-${roundCap} cap with each answered fixed`,
   );
 }
 
@@ -336,9 +339,8 @@ function isReviewLoopComment(comment) {
   return isReviewRound(comment.body) || isRoundAnswer(comment.body);
 }
 
-// Review stops at round 3 once its blocking and important findings are fixed, as the present skill documents.
-function isCappedRoundAllFixed(round, openFindings, laterAnswers) {
-  if (round < ROUND_CAP || laterAnswers.length === 0) return false;
+function isCappedRoundAllFixed(round, roundCap, openFindings, laterAnswers) {
+  if (round < roundCap || laterAnswers.length === 0) return false;
   const answers = laterAnswers.flatMap((comment) => parseAnswers(comment.body));
   return openFindings.every(
     (finding) => findAnswer(finding, answers)?.outcome === OUTCOMES.fixed,
