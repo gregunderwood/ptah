@@ -16,6 +16,8 @@ readonly PROJECT_STRINGS=(
   'greenhouse' 'propane' 'burner'
   'heater' 'heat tape' 'thermostat' 'pumphouse' 'cold-snap' 'simulator'
   '\bco2\b' 'scd4x' 'ds18b20' 'mqtt' 'micropython' '\bsensors?\b' '\brelays?\b' '\bzones?\b'
+  '\bpi@' '\bpi [0-9]\b' '\bpi zero\b' 'raspberry' 'pinctrl' 'bcm2[0-9]{3}' '\brp1\b' 'dtoverlay' 'w1-gpio'
+  'node_config' 'restart_requested' 'simulated-pi'
   'apps/server' 'apps/web' 'apps/agent-linux' 'apps/agent-micropython' 'libs/domain'
   'tools/sandbox' 'tools/e2e-stack' 'fake-stack' 'HARDWARE_DRIVER'
   'wayfinder' 'ca-central-1'

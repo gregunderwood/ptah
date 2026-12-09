@@ -45,12 +45,14 @@ describe('the check for project-specific strings', () => {
 
   it("fails a folder that keeps the original project's domain in its test data", () => {
     const outcome = checkFolderHolding(
-      "const HEATER = 'heater-1';\nrun('tools/simulator/up.sh');\nreadonly RELAYOUT_MILLISECONDS=1000\n",
+      "const HEATER = 'heater-1';\nrun('tools/simulator/up.sh');\nreadonly RELAYOUT_MILLISECONDS=1000\nssh pi@board.local\nThat label exists only on a Pi 4.\n",
     );
     assert.equal(outcome.status, 1);
     assert.match(outcome.stdout, /tool\.sh:1:const HEATER/);
     assert.match(outcome.stdout, /tool\.sh:2:run\('tools\/simulator/);
     assert.doesNotMatch(outcome.stdout, /RELAYOUT/);
+    assert.match(outcome.stdout, /tool\.sh:4:ssh pi@board\.local/);
+    assert.match(outcome.stdout, /tool\.sh:5:That label exists only on a Pi 4/);
   });
 
   it('passes the package, the plugin and the fixture as they are', () => {

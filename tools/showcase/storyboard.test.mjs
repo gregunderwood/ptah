@@ -1001,7 +1001,7 @@ describe('evidence captured before head', () => {
 
   it('counts a walkthrough stale when a helper its script imports changed', () => {
     const storyboard = buildCapturedEarlier([
-      'apps/site-e2e/src/support/simulated-pi.ts',
+      'apps/site-e2e/src/support/emulated-device.ts',
     ]);
     assert.deepEqual(listStaleIds(storyboard), ['node-configuration']);
   });

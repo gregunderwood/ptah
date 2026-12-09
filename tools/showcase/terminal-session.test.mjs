@@ -55,7 +55,7 @@ describe('refusing a command that names a real host', () => {
     for (const host of REFUSED_HOSTS) {
       assert.deepEqual(
         findRealHostsNamed(
-          ['ssh', `pi@${host.toUpperCase()}.local`],
+          ['ssh', `deploy@${host.toUpperCase()}.local`],
           REFUSED_HOSTS,
         ),
         [host],
