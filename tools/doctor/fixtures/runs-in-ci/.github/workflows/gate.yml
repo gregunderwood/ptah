@@ -1,0 +1,14 @@
+name: Gate
+
+on:
+  pull_request:
+
+jobs:
+  # The project's own checks; the ptah tools run only on a developer's machine.
+  gate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci
+      - run: npm test
+      - run: npx ptah doctor

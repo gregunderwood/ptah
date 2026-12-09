@@ -9,7 +9,7 @@ The work is on its own branch, `<issue#>-<short-slug>` off `main`, for one issue
 project's adapter first, since the gate, the ports and the capture commands come from it:
 
 ```bash
-npx ptah config show
+ptah config show
 ```
 
 Follow these steps in order.
@@ -62,28 +62,28 @@ proof of a planned safety item.
 Read the plan on the issue the PR closes:
 
 ```bash
-npx ptah plan read <issue>
+ptah plan read <issue>
 ```
 
 Run each item's tool from the PR's pushed, clean head. Each posts one comment on the PR and updates
 it on a rerun, so rerun it after pushing commits that change what it shows. The tools that read
 the plan find it through the PR body's `Closes #N`; for a PR that is only `Part of #N`, save the
-plan with `npx ptah plan read <issue> > dist/showcase/plans/<issue>.json` and pass `--plan` to the
+plan with `ptah plan read <issue> > dist/showcase/plans/<issue>.json` and pass `--plan` to the
 tool.
 
-| `kind`                | Command                                                                                                                                                     |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `screenshots`         | `npx ptah screenshots <pr>`: every `screenshots` item, each with its own pages, mode and history, in a comment of its own.                                  |
-| `walkthrough`         | `npx ptah walkthrough <pr>`: every `walkthrough` item's script, under its id.                                                                               |
-| `api-examples`        | `npx ptah api-examples <pr>`: every `api-examples` item.                                                                                                    |
-| `red-green`           | `npx ptah red-green <pr>`: every `red-green` item.                                                                                                          |
-| `scenario-comparison` | The adapter's `scenarios.capture` command, given `<pr>`. Slow: run it in the background, and keep the time each side took in the PR body.                   |
-| `safety`              | No tool. Its proof is the red-green spec it names, or a `**Bench run on <host>:**` bullet under Verified locally.                                           |
-| `terminal`            | `npx ptah terminal <pr> <id> -- <command>`, once per item, with the command its `setup` names. A credential goes in as `env NAME=value` before the command. |
-| `event-timeline`      | No tool yet. Name the item under Not captured, and put anything checked by hand under Verified locally.                                                     |
+| `kind`                | Command                                                                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `screenshots`         | `ptah screenshots <pr>`: every `screenshots` item, each with its own pages, mode and history, in a comment of its own.                                  |
+| `walkthrough`         | `ptah walkthrough <pr>`: every `walkthrough` item's script, under its id.                                                                               |
+| `api-examples`        | `ptah api-examples <pr>`: every `api-examples` item.                                                                                                    |
+| `red-green`           | `ptah red-green <pr>`: every `red-green` item.                                                                                                          |
+| `scenario-comparison` | The adapter's `scenarios.capture` command, given `<pr>`. Slow: run it in the background, and keep the time each side took in the PR body.               |
+| `safety`              | No tool. Its proof is the red-green spec it names, or a `**Bench run on <host>:**` bullet under Verified locally.                                       |
+| `terminal`            | `ptah terminal <pr> <id> -- <command>`, once per item, with the command its `setup` names. A credential goes in as `env NAME=value` before the command. |
+| `event-timeline`      | No tool yet. Name the item under Not captured, and put anything checked by hand under Verified locally.                                                 |
 
 Every `ptah` command here takes `--plan <file>` before `<pr>` when the body says `Part of #N`. To
-capture one screenshots item again, `npx ptah screenshots --item <id> <pr>` takes just that item.
+capture one screenshots item again, `ptah screenshots --item <id> <pr>` takes just that item.
 Capture walkthroughs again all together, since they share one comment and a run posts only its own.
 
 - **A screenshot `setup` that starts with `Stub:`** is a state the app cannot reach by itself.
@@ -113,8 +113,8 @@ for a page the PR changes, naming the pages, and a video if the PR is about inte
 changes an end-to-end spec, when the adapter has a `video` recorder:
 
 ```bash
-npx ptah screenshots [--after-only] [--history] <pr> <page>...
-npx ptah video <pr> [spec...]
+ptah screenshots [--after-only] [--history] <pr> <page>...
+ptah video <pr> [spec...]
 ```
 
 ## 5. Name what was not captured

@@ -19,9 +19,10 @@ Four pieces make a showcase, each run by a skill:
    publishes it to the PR's media folder, and posts its link on the PR. The same storyboard also
    renders to a reel that plays by itself.
 
-Every tool is `npx ptah <command>`, run in the project's checkout, and reads the project's adapter,
-`ptah.config.json` or `ptah.config.mjs` at the checkout's root. `npx ptah config show` prints it
-with its defaults filled in. The ptah README describes every key.
+Every tool is `ptah <command>`, from the ptah tools installed once per machine, run in the
+project's checkout. Each reads the project's adapter, `ptah.config.json` or `ptah.config.mjs` at
+the checkout's root. `ptah config show` prints it with its defaults filled in. The ptah README
+describes every key.
 
 ## Evidence kinds
 
@@ -83,7 +84,7 @@ capture now, the build obligations), then a fenced block tagged `json showcase-p
 | `safety`              | `{ "invariant": "…", "provenBy": ["spec or bench run"] }`                                                                         |
 | `scenario-comparison` | `{ "scenarios": ["cold-start"] }`, names of files in the adapter's `scenarios.folder`                                             |
 | `event-timeline`      | `{}` for now, described in `proves` and `setup`                                                                                   |
-| `terminal`            | `{}`; `setup` names the command, run by `npx ptah terminal <pr> <id> -- <command>`                                                |
+| `terminal`            | `{}`; `setup` names the command, run by `ptah terminal <pr> <id> -- <command>`                                                    |
 
 Two conventions the format leaves to prose:
 
@@ -99,10 +100,10 @@ changes.
 ### Posting and reading a plan
 
 ```bash
-npx ptah plan check <plan.json>          # refuses an invalid plan or one the adapter does not allow, warns about unknown pages, routes and scenarios
-npx ptah plan render <plan.json>         # prints the comment
-npx ptah plan post <issue> <plan.json>   # posts it, or updates the issue's plan comment
-npx ptah plan read <issue>               # prints the issue's plan as JSON
+ptah plan check <plan.json>          # refuses an invalid plan or one the adapter does not allow, warns about unknown pages, routes and scenarios
+ptah plan render <plan.json>         # prints the comment
+ptah plan post <issue> <plan.json>   # posts it, or updates the issue's plan comment
+ptah plan read <issue>               # prints the issue's plan as JSON
 ```
 
 - **Both halves of the comment are rendered from the JSON**, so they cannot disagree. Change the
@@ -139,12 +140,12 @@ Each capture tool adds or replaces its own items in `dist/showcase/<pr>/manifest
 
 `present` reads the plan and the manifest. An item is stale only when a commit since its capture
 changed a file it shows, read from `git diff --name-only --no-renames <capture> <head>`. Every kind
-counts `package-lock.json`, since a dependency bump, ptah's own included, changes what is captured.
+counts `package-lock.json`, since a dependency bump changes what is captured.
 The files each kind shows are the adapter's `evidenceDependencies`; a kind it names none for counts
 the whole checkout. A red-green proof counts its spec, the spec's project under one of
 `redGreen.projectFolders`, and `redGreen.sharedPaths`. A terminal session counts the whole
 checkout, since its command can run anything. Markdown files never count, and specs count only for
-the red-green proof that runs them. `npx ptah present stale <pr>` lists stale items, with why and
+the red-green proof that runs them. `ptah present stale <pr>` lists stale items, with why and
 the command for each, at any point in review. The manifest lives only in the checkout that
 captured, so `present` elsewhere reads the same items back from the PR's marked comments.
 
@@ -167,13 +168,13 @@ one comment, updated on a rerun, and uploads its media to the PR media bucket.
 ### Screenshots
 
 ```bash
-npx ptah screenshots 138                               # every screenshots item in the plan
-npx ptah screenshots --item users-listed 138           # only this item, shot again
-npx ptah screenshots --plan dist/showcase/plans/12.json 140   # a Part of #N PR
-npx ptah screenshots 138 dashboard users users/ada     # pages given by hand, not from the plan
-npx ptah screenshots --after-only 138 reports/new      # a page that did not exist before
-npx ptah screenshots --history 139 reports/monthly     # with seeded history
-npx ptah screenshots 192 reports=reports/monthly       # a page that moved: <before>=<after>
+ptah screenshots 138                               # every screenshots item in the plan
+ptah screenshots --item users-listed 138           # only this item, shot again
+ptah screenshots --plan dist/showcase/plans/12.json 140   # a Part of #N PR
+ptah screenshots 138 dashboard users users/ada     # pages given by hand, not from the plan
+ptah screenshots --after-only 138 reports/new      # a page that did not exist before
+ptah screenshots --history 139 reports/monthly     # with seeded history
+ptah screenshots 192 reports=reports/monthly       # a page that moved: <before>=<after>
 ```
 
 - **With no pages, it shoots the plan's `screenshots` items**, each item's `pages`, with only the
@@ -202,12 +203,12 @@ npx ptah screenshots 192 reports=reports/monthly       # a page that moved: <bef
 ### Walkthroughs and the PR video
 
 ```bash
-npx ptah walkthrough 270                      # the plan's walkthroughs, posted on PR #270
-npx ptah walkthrough 270 user-settings        # only this one, by file name or plan id
-npx ptah walkthrough --plan dist/showcase/plans/12.json 140   # a Part of #N PR
-npx ptah walkthrough --local                  # every walkthrough, recorded with the player, posted nowhere
-npx ptah walkthrough --local --plan plan.json # the plan's walkthroughs, posted nowhere
-npx ptah video 164 [spec...]                  # the end-to-end specs at test speed
+ptah walkthrough 270                      # the plan's walkthroughs, posted on PR #270
+ptah walkthrough 270 user-settings        # only this one, by file name or plan id
+ptah walkthrough --plan dist/showcase/plans/12.json 140   # a Part of #N PR
+ptah walkthrough --local                  # every walkthrough, recorded with the player, posted nowhere
+ptah walkthrough --local --plan plan.json # the plan's walkthroughs, posted nowhere
+ptah video 164 [spec...]                  # the end-to-end specs at test speed
 ```
 
 - **With no names, it records the plan's `walkthrough` items**, each item's `script`, and none
@@ -256,8 +257,8 @@ config>` with the app started by the config's `webServer` or by the project's ow
 ### API examples
 
 ```bash
-npx ptah api-examples <pr>
-npx ptah api-examples --local origin/main --plan dist/showcase/plans/<issue>.json   # post and upload nothing
+ptah api-examples <pr>
+ptah api-examples --local origin/main --plan dist/showcase/plans/<issue>.json   # post and upload nothing
 ```
 
 - **Each side runs `app.start`** as for the screenshots, on `app.ports.apiExamples`, and is ready
@@ -274,9 +275,9 @@ npx ptah api-examples --local origin/main --plan dist/showcase/plans/<issue>.jso
 ### Red-green proof
 
 ```bash
-npx ptah red-green <pr>
-npx ptah red-green <pr> packages/api/src/rules/limits.spec.ts   # only these specs
-npx ptah red-green --local 948a1fc^ packages/api/src/rules/limits.spec.ts
+ptah red-green <pr>
+ptah red-green <pr> packages/api/src/rules/limits.spec.ts   # only these specs
+ptah red-green --local 948a1fc^ packages/api/src/rules/limits.spec.ts
 ```
 
 - **Each spec, as it is at head, is copied into a worktree at the merge-base** and run there with
@@ -295,9 +296,9 @@ to it. ptah checks the plan's scenario names against `scenarios.folder` and list
 ### Terminal sessions
 
 ```bash
-npx ptah terminal <pr> <id> -- <command>...                    # posts it on the PR
-npx ptah terminal --plan <file> <pr> <id> -- <command>...      # for a PR that says "Part of #N"
-npx ptah terminal --local <id> -- <command>...                 # into dist/showcase/local/terminal/<id>/
+ptah terminal <pr> <id> -- <command>...                    # posts it on the PR
+ptah terminal --plan <file> <pr> <id> -- <command>...      # for a PR that says "Part of #N"
+ptah terminal --local <id> -- <command>...                 # into dist/showcase/local/terminal/<id>/
 ```
 
 - **script(1) from util-linux records it**, in a pty sized 100 × 28, and ptah turns its logs into
@@ -339,7 +340,7 @@ Screenshots, GIFs, mp4s, players and decks go to an S3 bucket and are served fro
 address. Nothing is committed to git.
 
 - **The adapter's `media` names the bucket's CloudFormation stack, its region and the AWS
-  profile.** `npx ptah media-deploy` creates or updates it from ptah's template.
+  profile.** `ptah media-deploy` creates or updates it from ptah's template.
 - **Each repo uploads under its own prefix**, `pr/<repository>` unless `media.prefix` says
   otherwise, so PR numbers from different repos never share a folder. Each run uploads to
   `<prefix>/<pr>/<commit>-<time>/`, never replacing a file. A PR's deck is the one exception: it
@@ -348,16 +349,16 @@ address. Nothing is committed to git.
 - **The media is public by URL**, since GitHub fetches comment images through its own proxy.
   Nothing can list the bucket. Keep real hosts, addresses and names out of the frames.
 - **Uploading needs AWS credentials.** Sign in with `aws login`; the tools use `media.profile`
-  unless `AWS_PROFILE` is set. For a CI role, attach the stack's `PublisherPolicyArn` output.
+  unless `AWS_PROFILE` is set.
 
 ## Presenting a PR
 
 ```bash
-npx ptah present <pr> [--fresh]          # checks, then writes the storyboard and the deck page
-npx ptah present publish --local <pr>    # voices and renders the deck page again; uploads nothing
-npx ptah present publish <pr>            # voices, renders, uploads to the PR's deck/ folder and posts the Presentation comment
-npx ptah present stale <pr>              # lists stale evidence with the commands that capture it again
-npx ptah present offline <stub.json>     # builds the storyboard and deck from a stub PR and manifest, touching neither GitHub nor S3
+ptah present <pr> [--fresh]          # checks, then writes the storyboard and the deck page
+ptah present publish --local <pr>    # voices and renders the deck page again; uploads nothing
+ptah present publish <pr>            # voices, renders, uploads to the PR's deck/ folder and posts the Presentation comment
+ptah present stale <pr>              # lists stale evidence with the commands that capture it again
+ptah present offline <stub.json>     # builds the storyboard and deck from a stub PR and manifest, touching neither GitHub nor S3
 ```
 
 - **It runs only once review has ended, with the gate green at head**: the check named
@@ -385,9 +386,9 @@ cost $16 a million characters. Muted, it is the same deck.
 ## A reel that plays by itself
 
 ```bash
-npx ptah reel --local <pr>                # previews it only, into dist/showcase/<pr>/reel/player/
-npx ptah reel <pr>                        # renders, uploads, and posts the Reel comment
-npx ptah reel --comment-on <other> <pr>   # posts it on another PR
+ptah reel --local <pr>                # previews it only, into dist/showcase/<pr>/reel/player/
+ptah reel <pr>                        # renders, uploads, and posts the Reel comment
+ptah reel --comment-on <other> <pr>   # posts it on another PR
 ```
 
 A 1920 × 1080, 30 fps mp4 of about one to two minutes, made from the storyboard with

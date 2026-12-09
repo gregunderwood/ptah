@@ -62,7 +62,7 @@ propose adding it to ptah's `plugins/ptah/rules.md`.
 ## The development cycle
 
 Every issue goes through the same steps, each run by a ptah skill. The project's `ptah.config`
-says how each step applies there: run `npx ptah config show` to read it.
+says how each step applies there: run `ptah config show` to read it.
 
 1. **Issue**: what and why, and how we will know it is done.
 2. **Plan the showcase** with the `ptah:plan-showcase` skill: the evidence the PR will show, posted
@@ -79,7 +79,13 @@ says how each step applies there: run `npx ptah config show` to read it.
 
 **Process changes go to ptah.** A change to the skills, review, the showcase or session habits is a
 ptah issue, never an edit to a project's copy, so it reaches every project at once. Each project's
-gate runs `npx ptah doctor`, which refuses such a copy.
+local gate runs `ptah doctor`, which refuses such a copy.
+
+**The tools are the `ptah` command on the PATH**, installed once per machine at the release tag the
+plugin is pinned to. Run them as `ptah <command>`, never through npx, which fetches an unrelated
+public package named ptah when the tools are missing; if `ptah` is not found, ask the user to
+install it. ptah never goes in a project's package.json or a CI workflow, and `ptah doctor`
+refuses both.
 
 Hand off too when switching issues, and when the context passes 150k tokens. A session cannot see
 its own size, so that one is the user's call, from `/context` or a status line that shows it.

@@ -76,13 +76,13 @@ const RECAPTURE_COMMANDS = {
   screenshots: describeScreenshotsRecapture,
   // Every walkthrough shares one comment, so recording only the stale one would drop the others from it.
   walkthrough: (context) =>
-    `npx ptah walkthrough ${describePlanOption(context)}${context.pullRequest.number}`,
+    `ptah walkthrough ${describePlanOption(context)}${context.pullRequest.number}`,
   'api-examples': (context) =>
-    `npx ptah api-examples ${context.pullRequest.number}`,
-  'red-green': (context) => `npx ptah red-green ${context.pullRequest.number}`,
+    `ptah api-examples ${context.pullRequest.number}`,
+  'red-green': (context) => `ptah red-green ${context.pullRequest.number}`,
   terminal: (context, item) =>
-    `npx ptah terminal ${describePlanOption(context)}${context.pullRequest.number} ${item.id} -- ${readTerminalCommand(context, item) ?? '<command>'}`,
-  reel: (context) => `npx ptah reel ${context.pullRequest.number}`,
+    `ptah terminal ${describePlanOption(context)}${context.pullRequest.number} ${item.id} -- ${readTerminalCommand(context, item) ?? '<command>'}`,
+  reel: (context) => `ptah reel ${context.pullRequest.number}`,
 };
 
 // A path ending in a slash, or the whole checkout, covers everything under it but tests, which change nothing on screen; any other path is one file.
@@ -435,9 +435,9 @@ function describeRecapture(context, item) {
 function describeScreenshotsRecapture(context, item) {
   const pullRequest = context.pullRequest.number;
   if (findSameIdPlanItem(context, item)) {
-    return `npx ptah screenshots ${describePlanOption(context)}--item ${item.id} ${pullRequest}`;
+    return `ptah screenshots ${describePlanOption(context)}--item ${item.id} ${pullRequest}`;
   }
-  return `npx ptah screenshots ${describeScreenshotOptions(context, item)}${pullRequest} ${listRecapturePages(context, item).join(' ')}`;
+  return `ptah screenshots ${describeScreenshotOptions(context, item)}${pullRequest} ${listRecapturePages(context, item).join(' ')}`;
 }
 
 function describeScreenshotOptions(context, item) {
