@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# ptah walkthrough <pr> [walkthrough...]
-# ptah walkthrough --local [walkthrough...]
-# Records the paced walkthroughs with the project's recorder, uploads them with a player page, and posts them on the PR.
-# With --local it records them and writes the player page, and uploads and posts nothing.
+# ptah walkthrough [--plan <file>] <pr> [name...]
+# ptah walkthrough --local [--plan <file>] [name...]
+# Records the showcase plan's walkthroughs, or the named ones, with the project's recorder, uploads them with a player page, and posts them on the PR.
+# A name is a plan item's id or a walkthrough's file name without its suffix; each is recorded under its plan id.
+# With --local it records them and writes the player page, and uploads and posts nothing; with no plan or names it records every walkthrough.
 # When and how to use it: the showcase reference in the ptah plugin.
 
 set -euo pipefail
 
-readonly USAGE="Usage: ptah walkthrough <pr> [walkthrough...]   or   ptah walkthrough --local [walkthrough...]"
+readonly USAGE="Usage: ptah walkthrough [--plan <file>] <pr> [name...]   or   ptah walkthrough --local [--plan <file>] [name...]"
 readonly TOOLS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$TOOLS_ROOT/tools/lib/project.sh"
 readonly TOOL_NAME="walkthrough"
@@ -26,7 +27,10 @@ source "$TOOLS_ROOT/tools/lib/stack-lock.sh"
 
 PULL_REQUEST=""
 IS_LOCAL=false
+PLAN_FILE=""
+REQUESTED_NAMES=()
 WALKTHROUGHS=()
+WALKTHROUGH_IDS=()
 WORK_DIR=""
 PLAYER_FOLDER=""
 FFMPEG_PATH=""
@@ -37,11 +41,11 @@ main() {
   require_walkthroughs_configured
   require_publishing_ready
   FFMPEG_PATH="$(find_ffmpeg)"
+  choose_walkthroughs
   take_stack_lock e2e
   WORK_DIR="$(mktemp -d -t walkthrough.XXXXXX)"
   trap tear_down EXIT
 
-  choose_walkthroughs
   record_walkthroughs
   write_player
   convert_videos_to_gifs
@@ -58,12 +62,18 @@ parse_arguments() {
   if [[ "${1:-}" == --local ]]; then
     IS_LOCAL=true
     PULL_REQUEST="local"
-  else
+    shift
+  fi
+  if [[ "${1:-}" == --plan ]]; then
+    PLAN_FILE="$(realpath "${2:?$USAGE}")"
+    shift 2
+  fi
+  if ! $IS_LOCAL; then
     [[ $# -ge 1 && "$1" =~ ^[0-9]+$ ]] || usage_error
     PULL_REQUEST="$1"
+    shift
   fi
-  shift
-  WALKTHROUGHS=("$@")
+  REQUESTED_NAMES=("$@")
 }
 
 require_publishing_ready() {
@@ -86,16 +96,33 @@ usage_error() {
 }
 
 choose_walkthroughs() {
-  if [[ ${#WALKTHROUGHS[@]} -eq 0 ]]; then
-    local script
-    for script in "$WALKTHROUGHS_SOURCE"/*"$WALKTHROUGH_SUFFIX"; do
-      WALKTHROUGHS+=("$(basename "$script" "$WALKTHROUGH_SUFFIX")")
-    done
+  local plan_source=()
+  if [[ -n "$PLAN_FILE" ]]; then
+    plan_source=(--plan "$PLAN_FILE")
+  elif ! $IS_LOCAL; then
+    plan_source=(--pull-request "$PULL_REQUEST")
+  elif [[ ${#REQUESTED_NAMES[@]} -eq 0 ]]; then
+    name_every_walkthrough
   fi
-  local name
-  for name in "${WALKTHROUGHS[@]}"; do
+  local chosen
+  chosen="$(PTAH_WALKTHROUGHS_FOLDER="$WALKTHROUGHS_SOURCE" PTAH_WALKTHROUGHS_SUFFIX="$WALKTHROUGH_SUFFIX" \
+    node "$MEDIA_SCRIPT" choose "${plan_source[@]}" "${REQUESTED_NAMES[@]}")" ||
+    fail "could not choose the walkthroughs, for the reason above"
+  local id name
+  while IFS=$'\t' read -r id name; do
     [[ -f "$WALKTHROUGHS_SOURCE/$name$WALKTHROUGH_SUFFIX" ]] ||
       fail "there is no walkthrough $WALKTHROUGHS_SOURCE/$name$WALKTHROUGH_SUFFIX"
+    WALKTHROUGH_IDS+=("$id")
+    WALKTHROUGHS+=("$name")
+    echo "  $id: $WALKTHROUGHS_SOURCE/$name$WALKTHROUGH_SUFFIX"
+  done <<<"$chosen"
+}
+
+# A local run with no plan to read records every walkthrough in the folder.
+name_every_walkthrough() {
+  local script
+  for script in "$WALKTHROUGHS_SOURCE"/*"$WALKTHROUGH_SUFFIX"; do
+    REQUESTED_NAMES+=("$(basename "$script" "$WALKTHROUGH_SUFFIX")")
   done
 }
 
@@ -122,8 +149,12 @@ write_player() {
   rm -rf "$PLAYER_FOLDER"
   mkdir -p "$PLAYER_FOLDER"
   cp "$PLAYER_TEMPLATE" "$PLAYER_FOLDER/index.html"
+  local named_ids=() index
+  for index in "${!WALKTHROUGHS[@]}"; do
+    named_ids+=("${WALKTHROUGHS[$index]}=${WALKTHROUGH_IDS[$index]}")
+  done
   PTAH_WALKTHROUGHS_FOLDER="$WALKTHROUGHS_SOURCE" PTAH_WALKTHROUGHS_SUFFIX="$WALKTHROUGH_SUFFIX" \
-    node "$MEDIA_SCRIPT" player "$RECORDINGS_FOLDER" "$PLAYER_FOLDER" "$PULL_REQUEST" "${HEAD_SHA:0:7}" "${WALKTHROUGHS[@]}"
+    node "$MEDIA_SCRIPT" player "$RECORDINGS_FOLDER" "$PLAYER_FOLDER" "$PULL_REQUEST" "${HEAD_SHA:0:7}" "${named_ids[@]}"
 }
 
 convert_videos_to_gifs() {

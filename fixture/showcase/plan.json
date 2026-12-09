@@ -23,7 +23,33 @@
       "proves": "The notes page lists every note.",
       "setup": "",
       "capture": "pre-review",
-      "details": { "pages": ["notes"], "mode": "after-only", "history": false }
+      "details": {
+        "pages": ["notes"],
+        "mode": "after-only",
+        "history": false
+      }
+    },
+    {
+      "id": "notes-page-before-after",
+      "kind": "screenshots",
+      "proves": "The notes page before and after, beside the after-only shot of the same page.",
+      "setup": "",
+      "capture": "pre-review",
+      "details": {
+        "pages": ["notes"],
+        "mode": "before-after",
+        "history": false
+      }
+    },
+    {
+      "id": "notes-tour-from-plan",
+      "kind": "walkthrough",
+      "proves": "A reader finds the notes from the home page in one click.",
+      "setup": "",
+      "capture": "pre-review",
+      "details": {
+        "script": "walkthroughs/notes-tour.walk.mjs"
+      }
     }
   ],
   "buildObligations": ["A notes page the fixture app serves."]

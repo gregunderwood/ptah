@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Stands in for the AWS CLI, so the capture tools run on the fixture without AWS: the media stack names a made-up bucket, and an upload is copied into dist/stand-ins/media.
+set -euo pipefail
+
+readonly MEDIA_FOLDER="$(dirname "$0")/../dist/stand-ins/media"
+readonly ARGUMENTS="$*"
+
+copy_upload() {
+  local source_folder="${@: -2:1}"
+  mkdir -p "$MEDIA_FOLDER"
+  cp -r "$source_folder/." "$MEDIA_FOLDER/"
+}
+
+case "$ARGUMENTS" in
+  *BucketName*) echo fixture-media ;;
+  *MediaDomain*) echo media.example ;;
+  "s3 cp --recursive"*) copy_upload "$@" ;;
+  *)
+    echo "aws stand-in: nothing stands in for aws $ARGUMENTS" >&2
+    exit 1
+    ;;
+esac

@@ -148,6 +148,16 @@ the red-green proof that runs them. `npx ptah present stale <pr>` lists stale it
 the command for each, at any point in review. The manifest lives only in the checkout that
 captured, so `present` elsewhere reads the same items back from the PR's marked comments.
 
+A Screenshots comment carries its plan item's id in its marker, `<!-- pr-screenshots:<id> -->`, and
+a walkthrough recorded for a plan item names it in its section, so a deck built from comments reads
+the same ids as one built from the manifest. An older unnamed `<!-- pr-screenshots -->` comment is
+still read, as the item `pr-screenshots`, matched to plan items by page; a page it shares with a
+capture under its plan item's id, as after a reshoot from the plan, is dropped from it, so the page
+is shown once. One capture read from both its comment and the manifest under two ids is one item:
+screenshots that share an image, or a walkthrough with the same script and mp4, are kept under the
+id the plan has. Screenshots are matched to plan items by id first, and by page only when no plan
+item has their id, so two items over one page keep their own headlines.
+
 ## Capturing
 
 Every capture tool runs from the PR's pushed, clean head, refuses otherwise, and reads the plan of
@@ -157,31 +167,55 @@ one comment, updated on a rerun, and uploads its media to the PR media bucket.
 ### Screenshots
 
 ```bash
-npx ptah screenshots 138 dashboard users users/ada     # <pr> then page paths
+npx ptah screenshots 138                               # every screenshots item in the plan
+npx ptah screenshots --item users-listed 138           # only this item, shot again
+npx ptah screenshots --plan dist/showcase/plans/12.json 140   # a Part of #N PR
+npx ptah screenshots 138 dashboard users users/ada     # pages given by hand, not from the plan
 npx ptah screenshots --after-only 138 reports/new      # a page that did not exist before
 npx ptah screenshots --history 139 reports/monthly     # with seeded history
 npx ptah screenshots 192 reports=reports/monthly       # a page that moved: <before>=<after>
 ```
+
+- **With no pages, it shoots the plan's `screenshots` items**, each item's `pages`, with only the
+  after side when its `mode` is `after-only` and seeded history when its `history` is true.
+  `--item <id>`, repeatable, shoots only those items. Pages given on the command line win, with
+  `--after-only` and `--history`, and are posted under the unnamed `<!-- pr-screenshots -->`
+  marker as the item `pr-screenshots`.
 
 - **Each side runs the adapter's `app.start`** in its own checkout: the merge-base in a temporary
   worktree for "before", then head. It is started in its own process group with `PTAH_SIDE`
   (`before` or `after`), `PTAH_CHECKOUT`, `PTAH_PULL_REQUEST`, `PTAH_SERVER_PORT`, `PTAH_WEB_PORT`
   (from `app.ports.screenshots`), `PTAH_WORK_DIR` and `PTAH_SEED_HISTORY` (`1` with `--history`),
   and is ready when `http://localhost:<web port><app.readyPath>` answers. After the shots its
-  process group is stopped, and `app.stop`, if set, runs once per side with the same variables.
+  process group is stopped, and `app.stop`, if set, runs with the same variables before the next
+  app starts. Items with seeded history and items without each get an app of their own.
 - **Each page is shot at 1280 px and 390 px, the full height of the page**, with headless Chrome
   over its DevTools protocol. It needs Node 22.4 or later.
-- **One "Screenshots" comment**, a Before and After table per page, is posted or updated.
+- **One "Screenshots" comment per item**, marked `<!-- pr-screenshots:<id> -->`, a Before and
+  After table per page, is posted or updated. Each item's images go in a media folder named for
+  its id, so two items over one page never share a file, and each is recorded in the manifest
+  under its id.
+- **A run turned away by a busy stack leaves the other run alone.** It reads the plan before it
+  waits for the stack, and tears down only once it holds the stack and has found its ports free,
+  so it never warns about ports another run is using.
 
 ### Walkthroughs and the PR video
 
 ```bash
-npx ptah walkthrough 270                      # every walkthrough, posted on PR #270
-npx ptah walkthrough 270 user-settings        # only this one
-npx ptah walkthrough --local                  # record them and write the player, post nothing
+npx ptah walkthrough 270                      # the plan's walkthroughs, posted on PR #270
+npx ptah walkthrough 270 user-settings        # only this one, by file name or plan id
+npx ptah walkthrough --plan dist/showcase/plans/12.json 140   # a Part of #N PR
+npx ptah walkthrough --local                  # every walkthrough, recorded with the player, posted nowhere
+npx ptah walkthrough --local --plan plan.json # the plan's walkthroughs, posted nowhere
 npx ptah video 164 [spec...]                  # the end-to-end specs at test speed
 ```
 
+- **With no names, it records the plan's `walkthrough` items**, each item's `script`, and none
+  of the other walkthroughs in the folder. A name given on the command line wins: a plan item's
+  id, or a walkthrough's file name without the adapter's `walkthroughs.suffix`. Either way each is
+  recorded under the plan id whose `script` it is, or under its own name when no plan item has it.
+  The walkthroughs share one comment, which holds only the run's own, so record them again all
+  together.
 - **A walkthrough is a Playwright test written with `ptah/walkthrough`.** Its scenes use only the
   verbs `caption`, `click`, `type`, `choose`, `waitFor` and `emphasis`, and `walkthrough(script)`
   makes it a test that records a paced screencast with chapter cards, captions placed clear of
@@ -212,8 +246,9 @@ config>` with the app started by the config's `webServer` or by the project's ow
   [walkthroughs](https://github.com/gregunderwood/ptah/tree/main/fixture/walkthroughs) are a small
   working example, including a native select on the page, one in a dialog, and an ARIA combobox.
 - **`ptah walkthrough` posts them** with one player page, the mp4s, GIFs, captions and posters, and
-  one comment marked `<!-- showcase-walkthrough -->`, and records a `walkthrough` item per
-  walkthrough in the manifest.
+  one comment marked `<!-- showcase-walkthrough -->`, whose section for a plan item names it:
+  ``For the showcase plan's `<id>` item.`` It records a `walkthrough` item per walkthrough in the
+  manifest, under its plan id.
 - **The adapter's `video.record` records the specs** with `PTAH_VIDEOS_FOLDER` set, writing each
   test's webm in run order. `ptah video` joins each spec's tests into one mp4 and posts them with a
   player. It needs ffmpeg: `$FFMPEG`, or `ffmpeg` on the `PATH`.

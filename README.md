@@ -147,7 +147,7 @@ in any section, and
 | `gate`                 | yes                                  | `commands`, the gate run before a PR opens; `checkName`, the GitHub check `present` waits for, `gate` by default.                                                                                                                                                                                                                                               |
 | `codeMap`              | no                                   | `[{ "area": "pages", "paths": ["src/pages/"] }]`: where the planner looks for what a change touches.                                                                                                                                                                                                                                                            |
 | `safety`               | no                                   | `doc`, the safety doc to read first, and `triggers`, what a change must touch to need a safety item.                                                                                                                                                                                                                                                            |
-| `app`                  | for `screenshots` and `api-examples` | `start`, the command that starts the app in a checkout; `stop`, one that clears what it left, run once per side; `ports.screenshots` and `ports.apiExamples`, each `{ "server": …, "web": … }`; `readyPath` (`/`) on the web port and `apiReadyPath` on the server port; `apiPrefix` (`/api`); `curlBaseUrl`, shown in the curl lines.                          |
+| `app`                  | for `screenshots` and `api-examples` | `start`, the command that starts the app in a checkout; `stop`, one that clears what it left, run after each app it started stops; `ports.screenshots` and `ports.apiExamples`, each `{ "server": …, "web": … }`; `readyPath` (`/`) on the web port and `apiReadyPath` on the server port; `apiPrefix` (`/api`); `curlBaseUrl`, shown in the curl lines.        |
 | `routes`               | no                                   | What exists, for the plan's check: `pages` and `apiRoutes` (`{ "method", "path" }`) listed; `fromSources`, Angular-style `pageFiles: [{ "file", "prefix" }]` and Nest-style `controllerFolder`, `controllerSuffix` and `apiPrefix`, read from source; or `discover`, a command printing `{ "pages", "apiRoutes" }` as JSON.                                     |
 | `walkthroughs`         | for `walkthrough`                    | `folder` and `suffix` of the scripts; `record`, the command that runs the scripts it is given, such as `npx playwright test --config walkthroughs/playwright.config.mjs`, a config that spreads `RECORDING_USE` from `ptah/walkthrough/settings` into `use` and sets `timeout` to `WALKTHROUGH_TIMEOUT_MILLISECONDS`; `recordingsFolder`, where it writes them. |
 | `video`                | for `ptah video`                     | `record`, the command that runs the end-to-end specs it is given and writes each test's webm into `$PTAH_VIDEOS_FOLDER`; `videosFolder`.                                                                                                                                                                                                                        |
@@ -162,15 +162,15 @@ in any section, and
 
 `app.start` runs in a checkout of each side, in its own process group, with these variables:
 
-| Variable            | Holds                                                         |
-| ------------------- | ------------------------------------------------------------- |
-| `PTAH_SIDE`         | `before` or `after`                                           |
-| `PTAH_CHECKOUT`     | the side's checkout                                           |
-| `PTAH_PULL_REQUEST` | the PR number, or `local`                                     |
-| `PTAH_SERVER_PORT`  | the server port for this tool                                 |
-| `PTAH_WEB_PORT`     | the web port for this tool                                    |
-| `PTAH_WORK_DIR`     | a scratch folder for the run                                  |
-| `PTAH_SEED_HISTORY` | `1` when the screenshots asked for `--history`, otherwise `0` |
+| Variable            | Holds                                                  |
+| ------------------- | ------------------------------------------------------ |
+| `PTAH_SIDE`         | `before` or `after`                                    |
+| `PTAH_CHECKOUT`     | the side's checkout                                    |
+| `PTAH_PULL_REQUEST` | the PR number, or `local`                              |
+| `PTAH_SERVER_PORT`  | the server port for this tool                          |
+| `PTAH_WEB_PORT`     | the web port for this tool                             |
+| `PTAH_WORK_DIR`     | a scratch folder for the run                           |
+| `PTAH_SEED_HISTORY` | `1` for screenshots with seeded history, otherwise `0` |
 
 It keeps running until ptah stops its process group, so it should build, migrate and seed whatever
 the side needs, then serve. A project whose stack needs a database or an emulated device wraps that in a
@@ -192,12 +192,21 @@ export PTAH_PROJECT_ROOT="$PWD/fixture"
 bin/ptah plan check fixture/showcase/plan.json
 bin/ptah plan render fixture/showcase/plan.json
 bin/ptah terminal --local notes-listed -- node app/list-notes.mjs
-bin/ptah walkthrough --local
+bin/ptah walkthrough --local --plan fixture/showcase/plan.json
 bin/ptah present offline fixture/showcase/stub-pull-request.json
 ```
 
 The last builds `fixture/dist/showcase/101/deck/index.html` from the stub manifest in
 [fixture/showcase](fixture/showcase).
+
+A tool that posts on a PR runs on the fixture too, from a clean checkout, with
+[fixture/stand-ins](fixture/stand-ins) ahead on the `PATH` in place of `gh` and the AWS CLI. They
+answer as if the checkout's HEAD were the PR's head, and keep each comment and upload in
+`fixture/dist/stand-ins`:
+
+```bash
+PATH="$PWD/fixture/stand-ins:$PATH" bin/ptah screenshots --plan fixture/showcase/plan.json 1
+```
 
 ## Work on ptah
 

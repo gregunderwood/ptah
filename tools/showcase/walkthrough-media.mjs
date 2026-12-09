@@ -1,5 +1,6 @@
-// Turns recorded walkthroughs into the player's videos.json, the PR comment, and the evidence manifest's items.
-// Usage, from ptah walkthrough: walkthrough-media.mjs player <walkthroughs folder> <player folder> <pr> <commit> <name...>
+// Chooses the walkthroughs to record from the showcase plan, and turns the recordings into the player's videos.json, the PR comment, and the evidence manifest's items.
+// Usage, from ptah walkthrough: walkthrough-media.mjs choose [--pull-request <pr> | --plan <file>] [name...]   prints each walkthrough's id and name, tab-separated
+//        walkthrough-media.mjs player <walkthroughs folder> <player folder> <pr> <commit> <name=id...>
 //        walkthrough-media.mjs comment <player folder> <media url base> <marker>
 //        walkthrough-media.mjs manifest <player folder> <media url base> <marker> <manifest file>
 
@@ -11,14 +12,61 @@ import {
   readdirSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { readCapturePlan, selectEvidence } from './capture-plan.mjs';
 
 const PLAYER_PAGE = 'index.html';
 const PLAYER_DATA = 'videos.json';
 const GIF_WIDTH = 800;
 const SECONDS_PER_MINUTE = 60;
+const WALKTHROUGH_KIND = 'walkthrough';
 const POSTER_PATTERN = /^poster-\d+\.png$/;
+
+export function describeWalkthroughScript(name, scriptsLayout) {
+  return `${scriptsLayout.folder}/${name}${scriptsLayout.suffix}`;
+}
+
+function nameWalkthroughScript(script, scriptsLayout) {
+  return basename(script, scriptsLayout.suffix);
+}
+
+// With no names, the plan's walkthrough items; a name is a plan item's id or a walkthrough's file name, recorded under the plan id that names its script.
+export function chooseWalkthroughs(plan, names, scriptsLayout) {
+  const planItems = plan ? selectEvidence(plan, WALKTHROUGH_KIND) : [];
+  if (names.length === 0) {
+    if (planItems.length === 0) {
+      throw new Error(
+        plan
+          ? `the plan for #${plan.issue} has no ${WALKTHROUGH_KIND} items`
+          : 'no walkthroughs named and no plan to read them from',
+      );
+    }
+    return planItems.map((planItem) => ({
+      id: planItem.id,
+      name: nameWalkthroughScript(planItem.details.script, scriptsLayout),
+    }));
+  }
+  return names.map((name) => {
+    const sameIdPlanItem = planItems.find((planItem) => planItem.id === name);
+    if (sameIdPlanItem) {
+      return {
+        id: name,
+        name: nameWalkthroughScript(
+          sameIdPlanItem.details.script,
+          scriptsLayout,
+        ),
+      };
+    }
+    const sameScriptPlanItem = planItems.find(
+      (planItem) =>
+        planItem.details.script ===
+        describeWalkthroughScript(name, scriptsLayout),
+    );
+    return { id: sameScriptPlanItem?.id ?? name, name };
+  });
+}
 
 export function formatClock(seconds) {
   const wholeSeconds = Math.floor(seconds);
@@ -45,11 +93,13 @@ export function buildPlayerEntry(
   chapters,
   posterCount,
   scriptsLayout,
+  id = summary.name,
 ) {
   return {
+    id,
     spec: summary.name,
     title: summary.title,
-    script: `${scriptsLayout.folder}/${summary.name}${scriptsLayout.suffix}`,
+    script: describeWalkthroughScript(summary.name, scriptsLayout),
     durationSeconds: summary.durationSeconds,
     ...describeWalkthroughFiles(summary.name, posterCount),
     steps: chapters.map((chapter) => ({
@@ -59,10 +109,19 @@ export function buildPlayerEntry(
   };
 }
 
+function describePlanItemLine(id) {
+  return `For the showcase plan's \`${id}\` item.`;
+}
+
 function describeWalkthrough(video, mediaUrlBase) {
+  const planItemLines =
+    video.id && video.id !== video.spec
+      ? [describePlanItemLine(video.id), '']
+      : [];
   return [
     `### ${video.title}`,
     '',
+    ...planItemLines,
     `\`${video.script}\`, ${formatClock(video.durationSeconds)} long, in ${video.steps.length} chapters:`,
     '',
     ...video.steps.map(
@@ -99,7 +158,7 @@ export function buildManifestItems(
   capturedAt,
 ) {
   return playerData.videos.map((video) => ({
-    id: video.spec,
+    id: video.id ?? video.spec,
     kind: 'walkthrough',
     commit: playerData.commit,
     capturedAt,
@@ -162,9 +221,10 @@ function writePlayerData(
   playerFolder,
   pullRequest,
   commit,
-  names,
+  namedIds,
 ) {
-  const videos = names.map((name) => {
+  const videos = namedIds.map((namedId) => {
+    const [name, id = name] = namedId.split('=');
     const sourceFolder = join(walkthroughsFolder, name);
     const posterCount = readdirSync(sourceFolder).filter((file) =>
       POSTER_PATTERN.test(file),
@@ -174,6 +234,7 @@ function writePlayerData(
       readJson(join(sourceFolder, 'chapters.json')),
       posterCount,
       readScriptsLayout(),
+      id,
     );
     copyWalkthroughFiles(sourceFolder, playerFolder, entry);
     return entry;
@@ -210,13 +271,58 @@ function updateManifest(playerFolder, mediaUrlBase, marker, manifestFile) {
   );
 }
 
+async function printChosenWalkthroughs(options) {
+  const { values, positionals } = parseArgs({
+    args: options,
+    options: {
+      'pull-request': { type: 'string' },
+      plan: { type: 'string' },
+    },
+    allowPositionals: true,
+  });
+  const plan = await readPlanForNames(values, positionals);
+  for (const { id, name } of chooseWalkthroughs(
+    plan,
+    positionals,
+    readScriptsLayout(),
+  )) {
+    console.log(`${id}\t${name}`);
+  }
+}
+
+// Names given on the command line need no plan, so a PR with none, or a local run, still records them under their own names.
+async function readPlanForNames(values, names) {
+  const planSource = {
+    pullRequest: values['pull-request'],
+    planFile: values.plan,
+  };
+  const hasPlanSource = Boolean(planSource.pullRequest || planSource.planFile);
+  if (names.length === 0) {
+    return hasPlanSource ? readCapturePlan(planSource) : null;
+  }
+  if (!hasPlanSource) return null;
+  try {
+    return await readCapturePlan(planSource);
+  } catch (error) {
+    console.error(
+      `warning: ${error.message} Each walkthrough is recorded under its own name.`,
+    );
+    return null;
+  }
+}
+
 const USAGE =
-  'Usage: walkthrough-media.mjs player <walkthroughs> <player> <pr> <commit> <name...> | comment <player> <media url base> <marker> | manifest <player> <media url base> <marker> <manifest file>';
+  'Usage: walkthrough-media.mjs choose [--pull-request <pr> | --plan <file>] [name...] | player <walkthroughs> <player> <pr> <commit> <name=id...> | comment <player> <media url base> <marker> | manifest <player> <media url base> <marker> <manifest file>';
 
 const isRunDirectly = import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isRunDirectly) {
   const [command, ...options] = process.argv.slice(2);
-  if (command === 'player' && options.length >= 5) {
+  if (command === 'choose') {
+    printChosenWalkthroughs(options).catch((error) => {
+      console.error(`walkthrough-media: ${error.message}`);
+      process.exit(1);
+    });
+  } else if (command === 'player' && options.length >= 5) {
     const [walkthroughsFolder, playerFolder, pullRequest, commit, ...names] =
       options;
     writePlayerData(
