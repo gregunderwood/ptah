@@ -18,6 +18,7 @@ const TWO_APPS_FOR_ONE_SIDE = `
   source "$TOOLS_LIB_DIR/console.sh"
   source "$TOOLS_LIB_DIR/failure.sh"
   source "$TOOLS_LIB_DIR/stack-lock.sh"
+  source "$TOOLS_LIB_DIR/app-name.sh"
   source "$TOOLS_LIB_DIR/app-stack.sh"
   TOOL_NAME=two-apps
   ready_url="http://127.0.0.1:$WEB_PORT/"

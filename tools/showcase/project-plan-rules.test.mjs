@@ -16,6 +16,7 @@ function buildConfig(overrides = {}, projectRoot = '/work/notes-app') {
       evidenceKinds: ['terminal', 'walkthrough', 'api-examples', 'screenshots'],
       gate: { commands: ['npm test'] },
       media: { stackName: 'notes-pr-media', region: 'us-east-2' },
+      app: { start: 'npm start' },
       walkthroughs: {
         folder: 'e2e/walkthroughs',
         suffix: '.walk.ts',
@@ -126,5 +127,111 @@ describe("checking a plan against the project's adapter", () => {
     } finally {
       rmSync(projectRoot, { recursive: true, force: true });
     }
+  });
+});
+
+describe("checking each item against its own app's adapter", () => {
+  function buildTwoAppConfig() {
+    return applyDefaults(
+      {
+        name: 'notes-app',
+        evidenceKinds: ['screenshots', 'walkthrough', 'api-examples'],
+        gate: { commands: ['npm test'] },
+        media: { stackName: 'notes-pr-media', region: 'us-east-2' },
+        apps: {
+          notes: {
+            start: 'npm start',
+            routes: { pages: ['', 'notes'] },
+          },
+          admin: {
+            start: 'npm run admin',
+            apiPrefix: '/admin-api',
+            routes: {
+              pages: ['people', 'audit'],
+              apiRoutes: [{ method: 'GET', path: '/admin-api/people' }],
+            },
+            walkthroughs: {
+              folder: 'admin/walkthroughs',
+              suffix: '.walk.mjs',
+              record: 'npm run admin-walkthroughs --',
+              recordingsFolder: 'dist/admin-walkthroughs',
+            },
+          },
+        },
+      },
+      { projectRoot: '/work/notes-app', repositoryName: 'notes-app' },
+    );
+  }
+
+  const adminPages = {
+    id: 'admin-pages',
+    kind: 'screenshots',
+    app: 'admin',
+    details: { pages: ['people', 'audit'] },
+  };
+  const adminTour = {
+    id: 'admin-tour',
+    kind: 'walkthrough',
+    app: 'admin',
+    details: { script: 'admin/walkthroughs/people.walk.mjs' },
+  };
+  const adminRequest = {
+    id: 'people-listed',
+    kind: 'api-examples',
+    app: 'admin',
+    details: {
+      requests: [
+        {
+          name: 'List',
+          method: 'GET',
+          path: '/admin-api/people',
+          expectStatus: 200,
+        },
+      ],
+    },
+  };
+
+  it("checks a second app's pages, walkthrough and requests against that app, with no warning", () => {
+    const plan = buildPlan([adminPages, adminTour, adminRequest]);
+    const config = buildTwoAppConfig();
+    assert.deepEqual(findProjectPlanProblems(plan, config), []);
+    assert.deepEqual(findProjectPlanWarnings(plan, config), []);
+  });
+
+  it('warns about a page of the second app planned under the default app, naming the app searched', () => {
+    const plan = buildPlan([{ ...adminPages, app: undefined }]);
+    assert.deepEqual(findProjectPlanWarnings(plan, buildTwoAppConfig()), [
+      'admin-pages: no web route in the notes app matches page "people"',
+      'admin-pages: no web route in the notes app matches page "audit"',
+    ]);
+  });
+
+  it('refuses an app the config does not name, naming the apps it does', () => {
+    const plan = buildPlan([{ ...adminPages, app: 'reports' }]);
+    assert.deepEqual(findProjectPlanProblems(plan, buildTwoAppConfig()), [
+      'admin-pages: notes-app has no app "reports"; its ptah config names notes, admin',
+    ]);
+  });
+
+  it("refuses a walkthrough for an app with no walkthroughs, and a script outside its app's folder", () => {
+    const plan = buildPlan([
+      { ...adminTour, app: undefined },
+      {
+        ...adminTour,
+        id: 'misplaced-tour',
+        details: { script: 'walkthroughs/people.walk.mjs' },
+      },
+    ]);
+    assert.deepEqual(findProjectPlanProblems(plan, buildTwoAppConfig()), [
+      'admin-tour: the notes app has no walkthroughs section, so it records no walkthroughs',
+      'misplaced-tour: details.script must be admin/walkthroughs/<name>.walk.mjs',
+    ]);
+  });
+
+  it("refuses a request outside its own app's API prefix", () => {
+    const plan = buildPlan([{ ...adminRequest, app: 'notes' }]);
+    assert.deepEqual(findProjectPlanProblems(plan, buildTwoAppConfig()), [
+      "people-listed: List's path must start with /api/",
+    ]);
   });
 });

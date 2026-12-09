@@ -144,6 +144,37 @@ describe('validatePlan', () => {
     );
   });
 
+  it('accepts an item that names the app it captures, and one that leaves it out for the default app', () => {
+    const plan = buildPlan({
+      evidence: [
+        buildScreenshots({ id: 'admin-people', app: 'admin' }),
+        buildScreenshots({ id: 'default-app-page' }),
+      ],
+    });
+    assert.deepEqual(validatePlan(plan), []);
+  });
+
+  it('refuses an app on a kind that captures no app, and an app name that is not kebab-case', () => {
+    const plan = buildPlan({
+      evidence: [
+        buildScreenshots({ id: 'admin-people', app: 'Admin App' }),
+        {
+          id: 'listed',
+          kind: 'terminal',
+          app: 'admin',
+          proves: 'It lists.',
+          setup: 'node list.mjs',
+          capture: 'pre-review',
+          details: {},
+        },
+      ],
+    });
+    assert.deepEqual(validatePlan(plan), [
+      "evidence[0] (admin-people): app must name one of the project's apps, in kebab-case",
+      'evidence[1] (listed): app is only for screenshots, walkthrough, api-examples items',
+    ]);
+  });
+
   it('accepts a plan that says there is no showcase', () => {
     assert.deepEqual(validatePlan(buildNoShowcasePlan()), []);
   });
@@ -274,7 +305,7 @@ describe('validatePlan', () => {
     assert.deepEqual(validatePlan(plan), [
       'the plan has captureNow, but takes only version, issue, audience, noShowcase, story, evidence, buildObligations',
       'story has moral, but takes only before, change, why',
-      'evidence[0] (configuration-card) has setpu, but takes only id, kind, proves, setup, capture, details',
+      'evidence[0] (configuration-card) has setpu, but takes only id, kind, app, proves, setup, capture, details',
     ]);
   });
 
@@ -397,6 +428,25 @@ describe('renderPlanComment', () => {
     assert.match(
       comment,
       /\| `box-before` \| Terminal \|.*`ptah terminal`: the commands and their output/,
+    );
+  });
+
+  it('names the app an item captures in the table, and nothing for the default app', () => {
+    const comment = renderPlanComment(
+      buildPlan({
+        evidence: [
+          buildScreenshots({ id: 'admin-people', app: 'admin' }),
+          buildScreenshots({ id: 'default-app-page' }),
+        ],
+      }),
+    );
+    assert.match(
+      comment,
+      /\| `admin-people` \| Screenshots \|.*`ptah screenshots` on the `admin` app: `nodes\/sample-node`/,
+    );
+    assert.match(
+      comment,
+      /\| `default-app-page` \| Screenshots \|.*`ptah screenshots`: `nodes\/sample-node`/,
     );
   });
 

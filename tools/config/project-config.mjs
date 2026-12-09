@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findProjectRoot, findRepositoryName } from './project-root.mjs';
+import { KINDS_TAKING_AN_APP } from '../showcase/showcase-plan.mjs';
 
 export const CONFIG_FILE_NAMES = ['ptah.config.json', 'ptah.config.mjs'];
 export const EVIDENCE_KINDS = [
@@ -16,6 +17,8 @@ export const EVIDENCE_KINDS = [
   'terminal',
 ];
 export const KINDS_NEEDING_THE_APP = ['screenshots', 'api-examples'];
+// A config with one unnamed app reads as a project whose only app has this name.
+export const DEFAULT_APP_NAME = 'default';
 export const REPOSITORY_PLACEHOLDER = '{repository}';
 export const DEFAULT_MEDIA_PREFIX = `pr/${REPOSITORY_PLACEHOLDER}`;
 export const DEFAULT_GATE_CHECK_NAME = 'gate';
@@ -27,6 +30,7 @@ export const WHOLE_CHECKOUT = '';
 const KEBAB_CASE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const PORT_HIGHEST = 65535;
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+const SINGLE_APP_SECTIONS = ['app', 'routes', 'walkthroughs'];
 const TOP_LEVEL_KEYS = [
   'name',
   'repository',
@@ -34,9 +38,8 @@ const TOP_LEVEL_KEYS = [
   'gate',
   'codeMap',
   'safety',
-  'app',
-  'routes',
-  'walkthroughs',
+  ...SINGLE_APP_SECTIONS,
+  'apps',
   'demos',
   'video',
   'redGreen',
@@ -47,24 +50,28 @@ const TOP_LEVEL_KEYS = [
   'media',
   'narration',
 ];
-
-// Every section's keys, so a misspelt key anywhere is refused rather than quietly ignored.
-const KEYS_BY_SECTION = {
-  gate: ['commands', 'checkName'],
-  'codeMap[]': ['area', 'paths'],
-  safety: ['doc', 'triggers'],
-  app: [
-    'start',
-    'stop',
-    'ports',
-    'readyPath',
-    'apiReadyPath',
-    'apiPrefix',
-    'curlBaseUrl',
-  ],
-  'app.ports': ['screenshots', 'apiExamples'],
-  'app.ports.screenshots': ['server', 'web'],
-  'app.ports.apiExamples': ['server', 'web'],
+const APP_KEYS = [
+  'start',
+  'stop',
+  'ports',
+  'readyPath',
+  'apiReadyPath',
+  'apiPrefix',
+  'curlBaseUrl',
+];
+const WALKTHROUGHS_KEYS = ['folder', 'suffix', 'record', 'recordingsFolder'];
+const NAMED_APP_KEYS = [
+  ...APP_KEYS,
+  'routes',
+  'walkthroughs',
+  'evidenceDependencies',
+];
+const PORTS_KEYS_BY_SECTION = {
+  ports: ['screenshots', 'apiExamples'],
+  'ports.screenshots': ['server', 'web'],
+  'ports.apiExamples': ['server', 'web'],
+};
+const ROUTES_AND_WALKTHROUGHS_KEYS_BY_SECTION = {
   routes: ['pages', 'apiRoutes', 'fromSources', 'discover'],
   'routes.apiRoutes[]': ['method', 'path'],
   'routes.fromSources': [
@@ -74,7 +81,24 @@ const KEYS_BY_SECTION = {
     'apiPrefix',
   ],
   'routes.fromSources.pageFiles[]': ['file', 'prefix'],
-  walkthroughs: ['folder', 'suffix', 'record', 'recordingsFolder'],
+  walkthroughs: WALKTHROUGHS_KEYS,
+};
+const EACH_ENTRY = '*';
+
+// Every section's keys, so a misspelt key anywhere is refused rather than quietly ignored.
+const KEYS_BY_SECTION = {
+  gate: ['commands', 'checkName'],
+  'codeMap[]': ['area', 'paths'],
+  safety: ['doc', 'triggers'],
+  app: APP_KEYS,
+  ...placeSectionsUnder('app', PORTS_KEYS_BY_SECTION),
+  ...ROUTES_AND_WALKTHROUGHS_KEYS_BY_SECTION,
+  [`apps.${EACH_ENTRY}`]: NAMED_APP_KEYS,
+  ...placeSectionsUnder(`apps.${EACH_ENTRY}`, {
+    ...PORTS_KEYS_BY_SECTION,
+    ...ROUTES_AND_WALKTHROUGHS_KEYS_BY_SECTION,
+    evidenceDependencies: KINDS_TAKING_AN_APP,
+  }),
   demos: [
     'folder',
     'suffix',
@@ -146,15 +170,9 @@ export function validateProjectConfig(config) {
     ...checkEvidenceKinds(evidenceKinds),
     ...checkGate(config.gate),
     ...checkMedia(config.media),
-    ...checkAppFor(evidenceKinds, config.app),
-    ...checkRoutes(config.routes),
-    ...checkCommandSection(
-      evidenceKinds,
-      'walkthrough',
-      'walkthroughs',
-      config.walkthroughs,
-      ['folder', 'suffix', 'record', 'recordingsFolder'],
-    ),
+    ...(config.apps === undefined
+      ? checkSingleApp(config, evidenceKinds)
+      : checkNamedApps(config, evidenceKinds)),
     ...checkCommandSection(
       evidenceKinds,
       'scenario-comparison',
@@ -211,20 +229,90 @@ function checkMedia(media) {
   return [...missing, ...prefixProblems];
 }
 
-function checkAppFor(evidenceKinds, app) {
+function checkSingleApp(config, evidenceKinds) {
+  return [
+    ...checkAppFor(evidenceKinds, config.app),
+    ...checkRoutes(config.routes, 'routes'),
+    ...checkCommandSection(
+      evidenceKinds,
+      'walkthrough',
+      'walkthroughs',
+      config.walkthroughs,
+      WALKTHROUGHS_KEYS,
+    ),
+  ];
+}
+
+// Each app is checked for what it gives, since one app may only serve pages and another only record walkthroughs.
+function checkNamedApps(config, evidenceKinds) {
+  if (!isPlainObject(config.apps) || Object.keys(config.apps).length === 0) {
+    return ['apps must name at least one app, such as { "web": { … } }'];
+  }
+  const misplacedSections = SINGLE_APP_SECTIONS.filter(
+    (key) => config[key] !== undefined,
+  ).map((key) => `${key} goes inside each app under apps, since apps is set`);
+  const appProblems = Object.entries(config.apps).flatMap(([appName, app]) =>
+    checkNamedApp(appName, app, evidenceKinds),
+  );
+  return [
+    ...misplacedSections,
+    ...appProblems,
+    ...checkEveryKindHasAnApp(config.apps, evidenceKinds),
+  ];
+}
+
+function checkNamedApp(appName, app, evidenceKinds) {
+  const label = `apps.${appName}`;
+  if (!KEBAB_CASE.test(appName)) {
+    return [`apps: ${appName} must be named in kebab-case, such as web`];
+  }
+  if (!isPlainObject(app)) return [`${label} must be an object`];
+  const startsTheApp = app.start !== undefined || app.ports !== undefined;
+  return [
+    ...(startsTheApp ? checkAppFor(evidenceKinds, app, label) : []),
+    ...checkRoutes(app.routes, `${label}.routes`),
+    ...(app.walkthroughs === undefined
+      ? []
+      : checkRequiredKeys(
+          app.walkthroughs,
+          `${label}.walkthroughs`,
+          WALKTHROUGHS_KEYS,
+        )),
+  ];
+}
+
+function checkEveryKindHasAnApp(apps, evidenceKinds) {
+  const namedApps = Object.values(apps).filter(isPlainObject);
+  const kindsWithNoApp = evidenceKinds.filter((kind) => {
+    if (KINDS_NEEDING_THE_APP.includes(kind)) {
+      return !namedApps.some((app) => isFilledString(app.start));
+    }
+    if (kind === 'walkthrough') {
+      return !namedApps.some((app) => app.walkthroughs !== undefined);
+    }
+    return false;
+  });
+  return kindsWithNoApp.map((kind) =>
+    kind === 'walkthrough'
+      ? 'walkthrough is in evidenceKinds, so an app under apps needs a walkthroughs section'
+      : `${kind} is in evidenceKinds, so an app under apps needs a start command`,
+  );
+}
+
+function checkAppFor(evidenceKinds, app, label = 'app') {
   const kindsNeedingApp = evidenceKinds.filter((kind) =>
     KINDS_NEEDING_THE_APP.includes(kind),
   );
   if (kindsNeedingApp.length === 0) return [];
   if (!isPlainObject(app) || !isFilledString(app.start)) {
     return [
-      `app.start must say how to start the app, since ${kindsNeedingApp.join(' and ')} need it`,
+      `${label}.start must say how to start the app, since ${kindsNeedingApp.join(' and ')} need it`,
     ];
   }
   return kindsNeedingApp.flatMap((kind) =>
     checkPorts(
       app.ports?.[portsKeyFor(kind)],
-      `app.ports.${portsKeyFor(kind)}`,
+      `${label}.ports.${portsKeyFor(kind)}`,
     ),
   );
 }
@@ -241,9 +329,9 @@ function checkPorts(ports, label) {
     .map((side) => `${label}.${side} must be a port number`);
 }
 
-function checkRoutes(routes) {
+function checkRoutes(routes, label) {
   if (routes === undefined) return [];
-  if (!isPlainObject(routes)) return ['routes must be an object'];
+  if (!isPlainObject(routes)) return [`${label} must be an object`];
   const apiRouteProblems = (routes.apiRoutes ?? [])
     .filter(
       (route) =>
@@ -251,10 +339,10 @@ function checkRoutes(routes) {
     )
     .map(
       (route) =>
-        `routes.apiRoutes: ${JSON.stringify(route)} needs a method and a path`,
+        `${label}.apiRoutes: ${JSON.stringify(route)} needs a method and a path`,
     );
   return [
-    ...checkStringList(routes.pages, 'routes.pages', { allowEmpty: true }),
+    ...checkStringList(routes.pages, `${label}.pages`, { allowEmpty: true }),
     ...apiRouteProblems,
   ];
 }
@@ -263,9 +351,14 @@ function checkCommandSection(evidenceKinds, kind, key, section, requiredKeys) {
   if (!evidenceKinds.includes(kind)) return [];
   if (!isPlainObject(section))
     return [`${key} must be set, since evidenceKinds has ${kind}`];
+  return checkRequiredKeys(section, key, requiredKeys);
+}
+
+function checkRequiredKeys(section, label, requiredKeys) {
+  if (!isPlainObject(section)) return [`${label} must be an object`];
   return requiredKeys
     .filter((requiredKey) => !isFilledString(section[requiredKey]))
-    .map((requiredKey) => `${key}.${requiredKey} is missing`);
+    .map((requiredKey) => `${label}.${requiredKey} is missing`);
 }
 
 // A demo records on a real box, so the box it may use must never also be one the adapter calls production.
@@ -335,15 +428,13 @@ function checkStringList(list, label, { allowEmpty = true } = {}) {
 
 export function applyDefaults(config, { projectRoot, repositoryName }) {
   return {
-    ...config,
+    ...withoutSingleAppSections(config),
     projectRoot,
     repository: repositoryName,
     gate: { checkName: DEFAULT_GATE_CHECK_NAME, ...config.gate },
     codeMap: config.codeMap ?? [],
     safety: { doc: null, triggers: [], ...config.safety },
-    app: withAppDefaults(config.app),
-    routes: { pages: [], apiRoutes: [], ...config.routes },
-    walkthroughs: config.walkthroughs ?? null,
+    ...resolveApps(config),
     demos: config.demos ?? null,
     video: config.video ?? null,
     redGreen: {
@@ -372,7 +463,38 @@ export function applyDefaults(config, { projectRoot, repositoryName }) {
   };
 }
 
-function withAppDefaults(app = {}) {
+function withoutSingleAppSections(config) {
+  return Object.fromEntries(
+    Object.entries(config).filter(
+      ([key]) => !SINGLE_APP_SECTIONS.includes(key),
+    ),
+  );
+}
+
+// The first app is the default, which a plan item that names no app captures.
+function resolveApps(config) {
+  const namedApps = config.apps ?? {
+    [DEFAULT_APP_NAME]: {
+      ...config.app,
+      routes: config.routes,
+      walkthroughs: config.walkthroughs,
+    },
+  };
+  const apps = Object.fromEntries(
+    Object.entries(namedApps).map(([appName, app]) => [
+      appName,
+      withAppDefaults(app),
+    ]),
+  );
+  return { defaultApp: Object.keys(apps)[0], apps };
+}
+
+function withAppDefaults({
+  routes,
+  walkthroughs,
+  evidenceDependencies,
+  ...app
+}) {
   const readyPath = app.readyPath ?? '/';
   return {
     readyPath,
@@ -381,7 +503,30 @@ function withAppDefaults(app = {}) {
     curlBaseUrl: 'http://localhost:3000',
     ports: {},
     ...app,
+    routes: { pages: [], apiRoutes: [], ...routes },
+    walkthroughs: walkthroughs ?? null,
+    evidenceDependencies: evidenceDependencies ?? {},
   };
+}
+
+export function listAppNames(config) {
+  return Object.keys(config.apps);
+}
+
+export function hasSeveralApps(config) {
+  return listAppNames(config).length > 1;
+}
+
+// Leaving the name out means the default app, as for a plan item that names none.
+export function findApp(config, appName) {
+  const name = appName ?? config.defaultApp;
+  const app = config.apps[name];
+  if (!app) throw new Error(describeUnknownApp(config, name));
+  return { name, ...app };
+}
+
+export function describeUnknownApp(config, appName) {
+  return `${config.name} has no app "${appName}"; its ptah config names ${listAppNames(config).join(', ')}`;
 }
 
 // Demo files sit beside the demo scripts unless the adapter names a folder of their own.
@@ -401,7 +546,8 @@ export function resolveMediaPrefix(config) {
   );
 }
 
-export function describeShellVariables(config) {
+export function describeShellVariables(config, appName) {
+  const app = findApp(config, appName);
   const variables = {
     PTAH_PROJECT_NAME: config.name,
     PTAH_REPOSITORY: config.repository,
@@ -411,23 +557,21 @@ export function describeShellVariables(config) {
     PTAH_MEDIA_PROFILE: config.media.profile ?? '',
     PTAH_MEDIA_PREFIX: resolveMediaPrefix(config),
     PTAH_MEDIA_RETENTION_DAYS: String(config.media.retentionDays),
-    PTAH_APP_START: config.app.start ?? '',
-    PTAH_APP_STOP: config.app.stop ?? '',
-    PTAH_APP_READY_PATH: config.app.readyPath,
-    PTAH_APP_API_READY_PATH: config.app.apiReadyPath,
-    PTAH_SCREENSHOTS_SERVER_PORT: String(
-      config.app.ports.screenshots?.server ?? '',
-    ),
-    PTAH_SCREENSHOTS_WEB_PORT: String(config.app.ports.screenshots?.web ?? ''),
-    PTAH_API_EXAMPLES_SERVER_PORT: String(
-      config.app.ports.apiExamples?.server ?? '',
-    ),
-    PTAH_API_EXAMPLES_WEB_PORT: String(config.app.ports.apiExamples?.web ?? ''),
-    PTAH_WALKTHROUGHS_FOLDER: config.walkthroughs?.folder ?? '',
-    PTAH_WALKTHROUGHS_SUFFIX: config.walkthroughs?.suffix ?? '',
-    PTAH_WALKTHROUGHS_RECORD: config.walkthroughs?.record ?? '',
+    PTAH_APP_NAME: app.name,
+    PTAH_APP_NAMES: listAppNames(config).join(' '),
+    PTAH_APP_START: app.start ?? '',
+    PTAH_APP_STOP: app.stop ?? '',
+    PTAH_APP_READY_PATH: app.readyPath,
+    PTAH_APP_API_READY_PATH: app.apiReadyPath,
+    PTAH_SCREENSHOTS_SERVER_PORT: String(app.ports.screenshots?.server ?? ''),
+    PTAH_SCREENSHOTS_WEB_PORT: String(app.ports.screenshots?.web ?? ''),
+    PTAH_API_EXAMPLES_SERVER_PORT: String(app.ports.apiExamples?.server ?? ''),
+    PTAH_API_EXAMPLES_WEB_PORT: String(app.ports.apiExamples?.web ?? ''),
+    PTAH_WALKTHROUGHS_FOLDER: app.walkthroughs?.folder ?? '',
+    PTAH_WALKTHROUGHS_SUFFIX: app.walkthroughs?.suffix ?? '',
+    PTAH_WALKTHROUGHS_RECORD: app.walkthroughs?.record ?? '',
     PTAH_WALKTHROUGHS_RECORDINGS_FOLDER:
-      config.walkthroughs?.recordingsFolder ?? '',
+      app.walkthroughs?.recordingsFolder ?? '',
     PTAH_DEMOS_FOLDER: config.demos?.folder ?? '',
     PTAH_DEMOS_SUFFIX: config.demos?.suffix ?? '',
     PTAH_DEMOS_RECORD: config.demos?.record ?? '',
@@ -454,10 +598,16 @@ function findUnexpectedSectionKeys(config) {
   );
 }
 
-// A segment ending in [] is a list, and each of its entries is a section of its own.
+// A segment ending in [] is a list and * is every entry of a map; each entry is a section of its own.
 function findSections(value, segments, label) {
   if (segments.length === 0) return [{ label, value }];
   const [segment, ...remainingSegments] = segments;
+  if (segment === EACH_ENTRY) {
+    if (!isPlainObject(value)) return [];
+    return Object.entries(value).flatMap(([key, child]) =>
+      findSections(child, remainingSegments, `${label}.${key}`),
+    );
+  }
   const isList = segment.endsWith(LIST_MARK);
   const key = isList ? segment.slice(0, -LIST_MARK.length) : segment;
   const child = isPlainObject(value) ? value[key] : undefined;
@@ -466,6 +616,15 @@ function findSections(value, segments, label) {
   if (!Array.isArray(child)) return [];
   return child.flatMap((entry, index) =>
     findSections(entry, remainingSegments, `${childLabel}[${index}]`),
+  );
+}
+
+function placeSectionsUnder(parentPath, keysBySection) {
+  return Object.fromEntries(
+    Object.entries(keysBySection).map(([sectionPath, allowedKeys]) => [
+      `${parentPath}.${sectionPath}`,
+      allowedKeys,
+    ]),
   );
 }
 

@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
 # ptah screenshots [--plan <file>] [--item <id>]... <pr>
-# ptah screenshots [--after-only] [--history] <pr> <page>...
+# ptah screenshots [--app <name>] [--after-only] [--history] <pr> <page>...
 # With no pages, shoots each screenshots item of the PR's showcase plan, or only the --item ones, and posts one comment per item.
+# Each item is shot on its own app, the default one unless the plan names another; pages given by hand are shot on --app's.
 # A page given as <before>=<after>, such as reports=reports/runtime, is one that moved.
 # Posts before-and-after desktop and phone screenshots of a PR's pages, each taken on a throwaway app started as the project's ptah config says.
 # When and how to use it: the showcase reference in the ptah plugin.
 
 set -euo pipefail
 
-readonly USAGE="Usage: ptah screenshots [--plan <file>] [--item <id>]... <pr>   or   ptah screenshots [--after-only] [--history] <pr> <page>|<before>=<after>...   e.g. ptah screenshots --history 139 reports/monthly"
+readonly USAGE="Usage: ptah screenshots [--plan <file>] [--item <id>]... <pr>   or   ptah screenshots [--app <name>] [--after-only] [--history] <pr> <page>|<before>=<after>...   e.g. ptah screenshots --history 139 reports/monthly"
 readonly TOOLS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$TOOLS_ROOT/tools/lib/project.sh"
-readonly SERVER_PORT="$PTAH_SCREENSHOTS_SERVER_PORT"
-readonly WEB_PORT="$PTAH_SCREENSHOTS_WEB_PORT"
 readonly FULL_PAGE_SCREENSHOT="$TOOLS_ROOT/tools/lib/full-page-screenshot.mjs"
 readonly SCREENSHOT_ITEMS="$TOOLS_ROOT/tools/showcase/screenshot-items.mjs"
 readonly AD_HOC_ITEM_ID="pr-screenshots"
@@ -31,36 +30,36 @@ source "$TOOLS_ROOT/tools/lib/app-stack.sh"
 readonly TOOL_NAME="screenshots"
 
 PULL_REQUEST=""
+SERVER_PORT=""
+WEB_PORT=""
 COMMAND_LINE_PAGES=()
 REQUESTED_ITEMS=()
 PLAN_FILE=""
 PLAN_SOURCE=()
 AD_HOC_OPTIONS=()
 ITEM_IDS=()
+ITEM_APPS=()
 ITEM_MARKERS=()
 ITEM_IS_AFTER_ONLY=()
 ITEM_HAS_HISTORY=()
 ITEM_PAGES=()
 WORK_DIR=""
 BASE_SHA=""
+IS_HOLDING_APP_PORTS=false
 DESKTOP_WIDTH=""
 PHONE_WIDTH=""
 
 main() {
   parse_arguments "$@"
   cd "$PROJECT_ROOT"
-  require_screenshots_configured
   require_pull_request_checked_out
   require_media_storage
   WORK_DIR="$(mktemp -d -t pr-screenshots.XXXXXX)"
   trap remove_work_dir EXIT
   choose_items
-  take_stack_lock "screenshots-$SERVER_PORT"
-  require_free_port "$SERVER_PORT"
-  require_free_port "$WEB_PORT"
-  trap tear_down EXIT
+  require_each_app_configured
 
-  shoot_items_without_history_then_with
+  shoot_each_app
   publish_screenshots
   post_comments
   record_manifest_items
@@ -70,6 +69,7 @@ parse_arguments() {
   while [[ "${1:-}" == --* ]]; do
     case "$1" in
       --after-only | --history) AD_HOC_OPTIONS+=("$1") ;;
+      --app) AD_HOC_OPTIONS+=("$1" "${2:?$USAGE}") && shift ;;
       --plan) PLAN_FILE="$(realpath "${2:?$USAGE}")" && shift ;;
       --item) REQUESTED_ITEMS+=("${2:?$USAGE}") && shift ;;
       *) fail_with_usage ;;
@@ -94,9 +94,43 @@ fail_with_usage() {
   exit 2
 }
 
+require_each_app_configured() {
+  local app
+  for app in $(list_item_apps); do
+    use_app "$app"
+    require_screenshots_configured
+  done
+}
+
 require_screenshots_configured() {
   [[ -n "$PTAH_APP_START" && -n "$SERVER_PORT" && -n "$WEB_PORT" ]] ||
-    fail "ptah.config needs app.start and app.ports.screenshots before screenshots can be taken"
+    fail "ptah.config needs a start command and screenshots ports for $(describe_app) before screenshots can be taken"
+}
+
+# In the order the plan first names them, each once.
+list_item_apps() {
+  printf '%s\n' "${ITEM_APPS[@]}" | awk '!seen[$0]++'
+}
+
+use_app() {
+  load_app_config "$1"
+  SERVER_PORT="$PTAH_SCREENSHOTS_SERVER_PORT"
+  WEB_PORT="$PTAH_SCREENSHOTS_WEB_PORT"
+}
+
+# One app's stack at a time, each under the lock on its own ports.
+shoot_each_app() {
+  trap tear_down EXIT
+  local app
+  for app in $(list_item_apps); do
+    use_app "$app"
+    take_stack_lock "screenshots-$SERVER_PORT"
+    require_free_port "$SERVER_PORT"
+    require_free_port "$WEB_PORT"
+    IS_HOLDING_APP_PORTS=true
+    shoot_items_without_history_then_with "$app"
+    IS_HOLDING_APP_PORTS=false
+  done
 }
 
 # Pages on the command line win; otherwise the plan says which pages each item shows, and how.
@@ -112,9 +146,10 @@ choose_items() {
       --out "$WORK_DIR/items.json")" ||
       fail "could not read the screenshots items from the plan"
   fi
-  local id marker is_after_only has_history pages
-  while IFS=$'\t' read -r id marker is_after_only has_history pages; do
+  local id app marker is_after_only has_history pages
+  while IFS=$'\t' read -r id app marker is_after_only has_history pages; do
     ITEM_IDS+=("$id")
+    ITEM_APPS+=("$app")
     ITEM_MARKERS+=("$marker")
     ITEM_IS_AFTER_ONLY+=("$is_after_only")
     ITEM_HAS_HISTORY+=("$has_history")
@@ -133,18 +168,19 @@ describe_history() {
 
 # Seeded history fills the app's data, so items with it and items without it each get an app of their own.
 shoot_items_without_history_then_with() {
+  local app=$1
   local has_history
   for has_history in false true; do
-    shoot_items_with_history_setting "$has_history"
+    shoot_items_with_history_setting "$app" "$has_history"
   done
 }
 
 shoot_items_with_history_setting() {
-  local has_history=$1
+  local app=$1 has_history=$2
   local before_items=() after_items=()
   local index
   for index in "${!ITEM_IDS[@]}"; do
-    [[ "${ITEM_HAS_HISTORY[$index]}" == "$has_history" ]] || continue
+    [[ "${ITEM_APPS[$index]}" == "$app" && "${ITEM_HAS_HISTORY[$index]}" == "$has_history" ]] || continue
     after_items+=("$index")
     [[ "${ITEM_IS_AFTER_ONLY[$index]}" == true ]] || before_items+=("$index")
   done
@@ -170,7 +206,7 @@ check_out_base_once() {
 shoot_checkout() {
   local checkout=$1 side=$2
   local item_indexes=("${@:3}")
-  say "Screenshots of $side$(describe_history "$SHOULD_SEED_HISTORY"), from $(git -C "$checkout" rev-parse --short HEAD)"
+  say "Screenshots of $side$(describe_history "$SHOULD_SEED_HISTORY")$(describe_on_app), from $(git -C "$checkout" rev-parse --short HEAD)"
   start_app "$checkout" "$side" "http://localhost:$WEB_PORT$PTAH_APP_READY_PATH"
   take_screenshots "$side" "${item_indexes[@]}"
   stop_app
@@ -323,7 +359,6 @@ image_tag() {
   echo "<img src=\"$image_base/$(image_name "$page" "$form_factor" "$label")\" width=\"$width\">"
 }
 
-# Until this run holds the stack and has found it free, the ports belong to another run.
 remove_work_dir() {
   rm -rf "$WORK_DIR"
 }
@@ -331,7 +366,8 @@ remove_work_dir() {
 tear_down() {
   local exit_status=$?
   say "Tearing down"
-  tear_down_app
+  # Until this run holds an app's stack and has found it free, the ports belong to another run.
+  if $IS_HOLDING_APP_PORTS; then tear_down_app; fi
   remove_worktree "$BASE_WORKTREE"
   rm -rf "$WORK_DIR"
   forget_stack_leftovers

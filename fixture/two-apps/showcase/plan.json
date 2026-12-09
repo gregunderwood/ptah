@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "issue": 2,
+  "audience": "developers and product owners",
+  "noShowcase": false,
+  "story": {
+    "before": "Nobody could see who had access without asking the owner.",
+    "change": "The admin app lists everyone with access, and logs what they did.",
+    "why": "The owner can check access and changes in a second."
+  },
+  "evidence": [
+    {
+      "id": "notes-page",
+      "kind": "screenshots",
+      "proves": "The notes app still lists every note, beside the new admin pages.",
+      "setup": "",
+      "capture": "pre-review",
+      "details": {
+        "pages": ["notes"],
+        "mode": "after-only",
+        "history": false
+      }
+    },
+    {
+      "id": "admin-pages",
+      "kind": "screenshots",
+      "app": "admin",
+      "proves": "The admin app lists everyone with access, and every change in its audit log.",
+      "setup": "",
+      "capture": "pre-review",
+      "details": {
+        "pages": ["people", "audit"],
+        "mode": "after-only",
+        "history": false
+      }
+    },
+    {
+      "id": "people-tour-from-plan",
+      "kind": "walkthrough",
+      "app": "admin",
+      "proves": "The owner finds everyone with access from the admin home in one click.",
+      "setup": "",
+      "capture": "pre-review",
+      "details": {
+        "script": "admin/walkthroughs/people-tour.walk.mjs"
+      }
+    }
+  ],
+  "buildObligations": ["A people page and an audit log the admin app serves."]
+}

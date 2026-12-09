@@ -4,10 +4,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  DEFAULT_APP_NAME,
   applyDefaults,
   resolveDemoFilesFolder,
   describeShellVariables,
+  findApp,
   findConfigFile,
+  listAppNames,
   loadProjectConfig,
   resolveMediaPrefix,
   validateProjectConfig,
@@ -322,7 +325,7 @@ describe('filling in the defaults', () => {
     assert.deepEqual(config.terminal.refusedHosts, []);
     assert.deepEqual(config.doctor.allowedCopies, []);
     assert.equal(config.demos, null);
-    assert.equal(config.app.apiReadyPath, '/');
+    assert.equal(findApp(config).apiReadyPath, '/');
   });
 
   it('finds demo files in demos.filesFolder, else beside the demo scripts, else in demos', () => {
@@ -418,6 +421,147 @@ describe('loading the config from the project', () => {
     assert.throws(
       () => findConfigFile(projectRoot),
       /has no ptah\.config\.json or ptah\.config\.mjs/,
+    );
+  });
+});
+
+describe('a project with more than one app', () => {
+  const TWO_APP_CONFIG = {
+    ...MINIMAL_CONFIG,
+    evidenceKinds: ['screenshots', 'walkthrough'],
+    apps: {
+      notes: {
+        start: 'npm start',
+        ports: { screenshots: { server: 8001, web: 8000 } },
+        routes: { pages: ['notes'] },
+        evidenceDependencies: { screenshots: ['src/notes/'] },
+      },
+      admin: {
+        start: 'npm run admin',
+        stop: 'npm run admin:stop',
+        ports: { screenshots: { server: 8101, web: 8100 } },
+        readyPath: '/people',
+        routes: { pages: ['people', 'audit'] },
+        walkthroughs: {
+          folder: 'admin/walkthroughs',
+          suffix: '.walk.mjs',
+          record: 'npm run admin-walkthroughs --',
+          recordingsFolder: 'dist/admin-walkthroughs',
+        },
+        evidenceDependencies: {
+          screenshots: ['admin/'],
+          walkthrough: ['admin/'],
+        },
+      },
+    },
+  };
+
+  it('takes named apps, each with its own start, ports, routes, walkthroughs and evidence dependencies', () => {
+    assert.deepEqual(validateProjectConfig(TWO_APP_CONFIG), []);
+  });
+
+  it('fills in each app’s defaults, and makes the first app the default', () => {
+    const config = applyDefaults(TWO_APP_CONFIG, PROJECT);
+    assert.equal(config.defaultApp, 'notes');
+    assert.deepEqual(Object.keys(config.apps), ['notes', 'admin']);
+    assert.equal(config.apps.admin.apiReadyPath, '/people');
+    assert.equal(config.apps.notes.walkthroughs, null);
+    assert.deepEqual(config.apps.notes.routes.apiRoutes, []);
+    assert.deepEqual(config.apps.admin.evidenceDependencies.walkthrough, [
+      'admin/',
+    ]);
+    assert.equal(config.app, undefined);
+  });
+
+  it('reads a config with one unnamed app as a project whose only app is the default', () => {
+    const config = applyDefaults(EVERY_KEY_CONFIG, PROJECT);
+    assert.equal(config.defaultApp, DEFAULT_APP_NAME);
+    assert.deepEqual(listAppNames(config), [DEFAULT_APP_NAME]);
+    const app = findApp(config);
+    assert.equal(app.start, 'npm start');
+    assert.deepEqual(app.routes.pages, ['notes']);
+    assert.equal(app.walkthroughs.folder, 'e2e/walkthroughs');
+    assert.deepEqual(config.evidenceDependencies, { screenshots: ['src/'] });
+  });
+
+  it('finds an app by name, the default when none is given, and refuses one the config lacks', () => {
+    const config = applyDefaults(TWO_APP_CONFIG, PROJECT);
+    assert.equal(findApp(config).name, 'notes');
+    assert.equal(findApp(config, 'admin').stop, 'npm run admin:stop');
+    assert.throws(
+      () => findApp(config, 'reports'),
+      /notes-app has no app "reports"; its ptah config names notes, admin/,
+    );
+  });
+
+  it('gives the shell the named app’s start command, ports and walkthroughs', () => {
+    const config = applyDefaults(TWO_APP_CONFIG, PROJECT);
+    const adminVariables = describeShellVariables(config, 'admin');
+    assert.match(adminVariables, /^PTAH_APP_NAME='admin'$/m);
+    assert.match(adminVariables, /^PTAH_APP_NAMES='notes admin'$/m);
+    assert.match(adminVariables, /^PTAH_APP_START='npm run admin'$/m);
+    assert.match(adminVariables, /^PTAH_SCREENSHOTS_WEB_PORT='8100'$/m);
+    assert.match(
+      adminVariables,
+      /^PTAH_WALKTHROUGHS_FOLDER='admin\/walkthroughs'$/m,
+    );
+    const defaultVariables = describeShellVariables(config);
+    assert.match(defaultVariables, /^PTAH_APP_NAME='notes'$/m);
+    assert.match(defaultVariables, /^PTAH_WALKTHROUGHS_FOLDER=''$/m);
+  });
+
+  it('refuses a misspelt key inside a named app, naming the app', () => {
+    const config = structuredClone(TWO_APP_CONFIG);
+    config.apps.admin.strat = 'npm run admin';
+    config.apps.admin.ports.screenshots.wbe = 8100;
+    config.apps.admin.evidenceDependencies.terminal = ['admin/'];
+    assert.deepEqual(validateProjectConfig(config), [
+      'apps.admin has a key it does not take: strat',
+      'apps.admin.ports.screenshots has a key it does not take: wbe',
+      'apps.admin.evidenceDependencies has a key it does not take: terminal',
+    ]);
+  });
+
+  it('refuses the single-app sections beside apps, and an app name that is not kebab-case', () => {
+    const problems = validateProjectConfig({
+      ...TWO_APP_CONFIG,
+      routes: { pages: ['notes'] },
+      apps: { ...TWO_APP_CONFIG.apps, 'Admin Two': {} },
+    });
+    assert.deepEqual(problems, [
+      'routes goes inside each app under apps, since apps is set',
+      'apps: Admin Two must be named in kebab-case, such as web',
+    ]);
+  });
+
+  it('checks each app for what it gives, and needs some app to capture each kind', () => {
+    const problems = validateProjectConfig({
+      ...MINIMAL_CONFIG,
+      evidenceKinds: ['screenshots', 'walkthrough'],
+      apps: {
+        notes: { start: 'npm start' },
+        admin: {
+          routes: { pages: ['people'] },
+          walkthroughs: { folder: 'admin/walkthroughs' },
+        },
+      },
+    });
+    assert.deepEqual(problems, [
+      'apps.notes.ports.screenshots must give the server and web ports',
+      'apps.admin.walkthroughs.suffix is missing',
+      'apps.admin.walkthroughs.record is missing',
+      'apps.admin.walkthroughs.recordingsFolder is missing',
+    ]);
+    assert.deepEqual(
+      validateProjectConfig({
+        ...MINIMAL_CONFIG,
+        evidenceKinds: ['screenshots', 'walkthrough'],
+        apps: { notes: { routes: { pages: ['notes'] } } },
+      }),
+      [
+        'screenshots is in evidenceKinds, so an app under apps needs a start command',
+        'walkthrough is in evidenceKinds, so an app under apps needs a walkthroughs section',
+      ],
     );
   });
 });

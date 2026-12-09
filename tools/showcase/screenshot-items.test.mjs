@@ -82,6 +82,7 @@ describe('selectScreenshotItems', () => {
     assert.deepEqual(selectScreenshotItems(PLAN), [
       {
         id: 'dashboard-before-after',
+        app: null,
         marker: '<!-- pr-screenshots:dashboard-before-after -->',
         isAfterOnly: false,
         hasHistory: false,
@@ -89,6 +90,7 @@ describe('selectScreenshotItems', () => {
       },
       {
         id: 'dashboard-after-only',
+        app: null,
         marker: '<!-- pr-screenshots:dashboard-after-only -->',
         isAfterOnly: true,
         hasHistory: false,
@@ -96,6 +98,7 @@ describe('selectScreenshotItems', () => {
       },
       {
         id: 'runtime-history',
+        app: null,
         marker: '<!-- pr-screenshots:runtime-history -->',
         isAfterOnly: false,
         hasHistory: true,
@@ -127,22 +130,31 @@ describe('selectScreenshotItems', () => {
 });
 
 describe('formatCaptureLine', () => {
-  it('gives the shell the id, marker, mode, history and pages, tab-separated', () => {
+  it('gives the shell the id, app, marker, mode, history and pages, tab-separated', () => {
     const [item] = selectScreenshotItems(PLAN, ['runtime-history']);
     assert.equal(
-      formatCaptureLine(item),
-      'runtime-history\t<!-- pr-screenshots:runtime-history -->\tfalse\ttrue\treports=reports/runtime rooms',
+      formatCaptureLine({ ...item, app: 'site' }),
+      'runtime-history\tsite\t<!-- pr-screenshots:runtime-history -->\tfalse\ttrue\treports=reports/runtime rooms',
     );
   });
 
-  it('describes pages from the command line as the unnamed item', () => {
+  it('keeps the app a plan item names, so the shell starts that app for it', () => {
+    const plan = {
+      ...PLAN,
+      evidence: [{ ...PLAN.evidence[0], app: 'admin' }],
+    };
+    assert.equal(selectScreenshotItems(plan)[0].app, 'admin');
+  });
+
+  it('describes pages from the command line as the unnamed item, on the app asked for', () => {
     const item = buildAdHocItem(['nodes/sample-node'], {
+      app: 'admin',
       isAfterOnly: true,
       hasHistory: false,
     });
     assert.equal(
       formatCaptureLine(item),
-      'pr-screenshots\t<!-- pr-screenshots -->\ttrue\tfalse\tnodes/sample-node',
+      'pr-screenshots\tadmin\t<!-- pr-screenshots -->\ttrue\tfalse\tnodes/sample-node',
     );
   });
 });

@@ -1,6 +1,6 @@
 # Sourced by ptah screenshots and ptah api-examples, after project.sh, console.sh, failure.sh and stack-lock.sh:
 # a throwaway copy of the project's app, started and stopped as its ptah config says.
-# The caller sets TOOL_NAME, SERVER_PORT, WEB_PORT, PULL_REQUEST and WORK_DIR.
+# The caller loads the app's config, and sets TOOL_NAME, SERVER_PORT, WEB_PORT, PULL_REQUEST and WORK_DIR.
 
 readonly STARTUP_ATTEMPTS=240
 readonly STARTUP_POLL_SECONDS=1
@@ -13,7 +13,7 @@ SHOULD_SEED_HISTORY=false
 require_free_port() {
   local port=$1
   if is_port_listening "$port"; then
-    fail "something is already listening on port $port. Stop it, or choose other ports in the app.ports section of ptah.config."
+    fail "something is already listening on port $port. Stop it, or choose other ports for $(describe_app) in ptah.config."
   fi
 }
 
@@ -24,6 +24,7 @@ is_port_listening() {
 # The adapter's start command runs in the side's checkout and learns everything it needs from these variables.
 app_environment() {
   local checkout=$1 side=$2
+  echo PTAH_APP="${PTAH_APP_NAME:-}"
   echo PTAH_SIDE="$side"
   echo PTAH_CHECKOUT="$checkout"
   echo PTAH_PULL_REQUEST="$PULL_REQUEST"
@@ -33,17 +34,19 @@ app_environment() {
   echo PTAH_SEED_HISTORY="$($SHOULD_SEED_HISTORY && echo 1 || echo 0)"
 }
 
-# Apps for one side with and without seeded history each keep their own log and browser profile.
+# Each app, and each side with and without seeded history, keeps its own log and browser profile.
 describe_app_label() {
   local side=$1
-  if $SHOULD_SEED_HISTORY; then echo "$side-history"; else echo "$side"; fi
+  local label="$side"
+  ! has_several_apps || label="$PTAH_APP_NAME-$side"
+  if $SHOULD_SEED_HISTORY; then echo "$label-history"; else echo "$label"; fi
 }
 
 start_app() {
   local checkout=$1 side=$2 ready_url=$3
   local log_name
   log_name="$(describe_app_label "$side")-app.log"
-  say "Starting the app for $side, from $(git -C "$checkout" rev-parse --short HEAD), on ports $SERVER_PORT and $WEB_PORT"
+  say "Starting $(describe_app) for $side, from $(git -C "$checkout" rev-parse --short HEAD), on ports $SERVER_PORT and $WEB_PORT"
   local environment
   mapfile -t environment < <(app_environment "$checkout" "$side")
   (cd "$checkout" && exec setsid env "${environment[@]}" bash -c "$PTAH_APP_START") >"$WORK_DIR/$log_name" 2>&1 &

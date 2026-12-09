@@ -19,7 +19,9 @@ ptah config show
 
 It prints the project's `ptah.config` with its defaults filled in. Keep it to hand: `evidenceKinds`
 is every kind this project can capture, `codeMap` says where to look, `safety` names the safety
-doc and what triggers it, `routes`, `walkthroughs` and `scenarios` say what exists. If the command
+doc and what triggers it, and `scenarios` says what exists. `apps` gives each app the project
+serves, with its `routes` and `walkthroughs`; `defaultApp` is the one an item captures when it
+names none. A project with one app has one, named `default`. If the command
 fails because the project has no `ptah.config`, stop and say so: the project needs an adapter
 first, as the ptah README describes.
 
@@ -67,6 +69,8 @@ One item per thing to prove, each with:
 - `id`: kebab-case and unique in the plan, such as `send-walkthrough`. The capture tools match
   items by it.
 - `kind`: one of the adapter's `evidenceKinds`. `ptah plan check` refuses any other.
+- `app`: for a `screenshots`, `walkthrough` or `api-examples` item that shows an app other than
+  the default one, that app's name under `apps`. Leave it out for the default app.
 - `proves`: one sentence a product owner can check against what they see.
 - `setup`: the state it needs, or empty. A state the app cannot reach on its own, such as a
   refusal or a failing dependency, starts with `Stub:` and is shot from stubbed responses. For a
@@ -85,13 +89,16 @@ These rules are not optional:
 - **A change to anything in `scenarios.safetySetTriggers` plays `scenarios.safetySet`**, whatever
   else it picks.
 - **A walkthrough for anything the user does**, when the project captures walkthroughs, with its
-  script at `<walkthroughs.folder>/<name><walkthroughs.suffix>`.
+  script at `<walkthroughs.folder>/<name><walkthroughs.suffix>` of the item's app.
 - **API examples cover the happy path and each error code** the endpoint can answer. Write a
   value the capture tool looks up in braces, such as `/api/users/{ada}/settings` for that user's
-  id. Every path starts with the adapter's `app.apiPrefix`.
+  id. Every path starts with the item's app's `apiPrefix`.
+- **Evidence from a second app names that app**, so its pages, script and requests are checked
+  and captured against that app, not the default one. One plan can hold items from several apps.
 - **Use only page paths, API routes and scenarios that exist**, or that the issue adds. Step 8's
-  check warns about any it cannot find in the adapter's `routes`. A screenshot page is a concrete
-  path, such as `users/ada`, never a pattern like `users/:slug`.
+  check warns about any it cannot find in the item's app's `routes`. A screenshot page is a
+  concrete path, such as `users/ada`, never a pattern like `users/:slug`. A page found in another
+  app means the item needs that app's name.
 - **On a rerun, keep the id of every item that still exists**, and only add or remove ids. The
   manifest matches captures to items by id, so a renamed item loses its capture.
 
@@ -112,7 +119,7 @@ ptah plan post <n> dist/showcase/plans/<n>.json
 ```
 
 Fix every problem `check` names. For each warning, confirm the issue adds that page, route or
-scenario, or correct the name. `post` puts **one** comment on the issue, marked
+scenario, or correct the name, or the item's `app`. `post` puts **one** comment on the issue, marked
 `<!-- showcase-plan -->`, with the readable sections first and the JSON last. Both halves are
 rendered from the same JSON, so never edit the comment by hand: change the file and post again,
 and the same comment is updated.
