@@ -194,6 +194,8 @@ describe('what doctor counts as a copy', () => {
     cpSync(join(FIXTURES, 'clean'), projectRoot, { recursive: true });
     writeFiles(projectRoot, {
       'tools/showcase/deck.test.mjs': 'A test the package does not ship.',
+      'tools/doctor/fixtures/clean/.claude/settings.json':
+        'A fixture file in a dot-folder.',
       'tools/doctor/fixtures/clean/tools/release.sh':
         'A fixture it does not ship.',
     });

@@ -123,11 +123,18 @@ function listToolFiles(packageRoot) {
     .map((entry) => relative(toolsRoot, join(entry.parentPath, entry.name)))
     .filter(
       (toolFile) =>
-        !unshippedPatterns.some((pattern) =>
-          matchesGlob(join(TOOLS_FOLDER, toolFile), pattern),
-        ),
+        !isUnshipped(join(TOOLS_FOLDER, toolFile), unshippedPatterns),
     )
     .sort();
+}
+
+// A folder is matched by prefix, since a glob's ** skips dot-folders such as .claude.
+function isUnshipped(path, unshippedPatterns) {
+  return unshippedPatterns.some((pattern) =>
+    pattern.endsWith('/')
+      ? path.startsWith(pattern)
+      : matchesGlob(path, pattern),
+  );
 }
 
 // The package's own exclusions, so ptah's checkout and an installed package give a project one answer.
@@ -135,8 +142,7 @@ function readUnshippedPatterns(packageRoot) {
   const { files = [] } = readJson(join(packageRoot, 'package.json'));
   return files
     .filter((pattern) => pattern.startsWith(EXCLUDED_MARK))
-    .map((pattern) => pattern.slice(EXCLUDED_MARK.length))
-    .map((pattern) => (pattern.endsWith('/') ? `${pattern}**` : pattern));
+    .map((pattern) => pattern.slice(EXCLUDED_MARK.length));
 }
 
 // A project run from ptah's own checkout reaches the shipped files themselves, which are not copies.
