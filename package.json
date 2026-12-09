@@ -23,6 +23,10 @@
       "types": "./tools/walkthrough/walkthrough.d.mts",
       "default": "./tools/walkthrough/walkthrough.mjs"
     },
+    "./walkthrough/settings": {
+      "types": "./tools/walkthrough/recording-settings.d.mts",
+      "default": "./tools/walkthrough/recording-settings.mjs"
+    },
     "./showcase/*": "./tools/showcase/*",
     "./lib/*": "./tools/lib/*",
     "./pr-video/*": "./tools/pr-video/*"

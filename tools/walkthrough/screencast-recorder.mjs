@@ -15,8 +15,15 @@ import {
   H264_OPTIONS,
   readFfmpegPath,
 } from '../showcase/video-encoding.mjs';
+import { describeWrongFrameSize } from './recording-settings.mjs';
+
+function pause(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
 
 const JPEG_QUALITY = 92;
+const FIRST_FRAME_WITHIN_MILLISECONDS = 5000;
+const FRAME_CHECK_MILLISECONDS = 50;
 // JPEG frames are full range; players expect video range, or the colours wash out.
 const JPEG_TO_VIDEO_RANGE = 'scale=in_range=full:out_range=tv,format=yuv420p';
 
@@ -25,6 +32,7 @@ export class ScreencastRecorder {
   startedAt = 0;
   keptFrames = [];
   droppedFrameCount = 0;
+  lastDroppedSize = null;
 
   page;
   framesFolder;
@@ -45,6 +53,19 @@ export class ScreencastRecorder {
     });
   }
 
+  // Fails within moments when every frame is the wrong size, rather than after the whole walkthrough.
+  async requireFramesOfRecordingSize() {
+    const giveUpAt = performance.now() + FIRST_FRAME_WITHIN_MILLISECONDS;
+    while (this.keptFrames.length === 0 && performance.now() < giveUpAt) {
+      await pause(FRAME_CHECK_MILLISECONDS);
+    }
+    const isOnlyWrongSize =
+      this.keptFrames.length === 0 && this.lastDroppedSize !== null;
+    if (isOnlyWrongSize) {
+      throw new Error(describeWrongFrameSize(this.lastDroppedSize));
+    }
+  }
+
   elapsedMilliseconds() {
     return performance.now() - this.startedAt;
   }
@@ -57,8 +78,13 @@ export class ScreencastRecorder {
     const stoppedAt = performance.now();
     await this.page.screencast.stop();
     const lastFrame = this.keptFrames[this.keptFrames.length - 1];
-    if (!lastFrame)
-      throw new Error('the screencast sent no frame of the right size');
+    if (!lastFrame) {
+      throw new Error(
+        this.lastDroppedSize
+          ? describeWrongFrameSize(this.lastDroppedSize)
+          : 'the screencast sent no frame',
+      );
+    }
     this.keptFrames.push({
       file: lastFrame.file,
       outputFrameIndex: findOutputFrameIndex(
@@ -103,8 +129,10 @@ export class ScreencastRecorder {
 
   // The first frames come at the window's size, before the viewport applies, and an odd height stops libx264.
   keepFrame(jpeg) {
-    if (!isSize(readJpegSize(jpeg), FRAME_SIZE)) {
+    const frameSize = readJpegSize(jpeg);
+    if (!isSize(frameSize, FRAME_SIZE)) {
       this.droppedFrameCount++;
+      this.lastDroppedSize = frameSize;
       return;
     }
     const outputFrameIndex = findOutputFrameIndex(

@@ -186,17 +186,31 @@ npx ptah video 164 [spec...]                  # the end-to-end specs at test spe
   verbs `caption`, `click`, `type`, `choose`, `waitFor` and `emphasis`, and `walkthrough(script)`
   makes it a test that records a paced screencast with chapter cards, captions placed clear of
   their subject, a drawn cursor, spotlights and time-lapses. Every pause comes from the pacing
-  module, so a script never writes a wait. Dialogs, selects and options are found by their
-  accessible roles; an app whose components are not accessible, or whose header covers the top of
-  the page, passes `pageParts` with its own finders. A walkthrough whose setup needs the project's
-  own fixtures passes its own `test`, or calls `recordWalkthrough(page, browser, script)` from one.
-  `PTAH_WALKTHROUGH_TEMPO=present` records at the slower presenting tempo.
+  module, so a script never writes a wait.
+- **`choose(label, option)` finds the select by its accessible name**, in the open dialog when
+  there is one and on the page otherwise. A native `<select>` gets its option chosen directly,
+  since the browser draws its list outside the page; an ARIA combobox is clicked open and its
+  option clicked. An app whose selects or dialogs have no accessible role or name, or whose fixed
+  header covers the top of the page, passes `pageParts` with its own `findOpenDialog`,
+  `findSelect`, `findOption` and `headerPixels`.
+- **The recording needs a fixed size and a long timeout.** The screencast is 1920 × 1080, which
+  takes a 1280 × 720 viewport at `deviceScaleFactor` 1.5 and the launch argument
+  `--force-device-scale-factor=1.5`: spread `RECORDING_USE` from `ptah/walkthrough/settings` into
+  the Playwright config's `use`. The recorder checks the size before it starts and stops within
+  seconds, naming what to set, if the page or the frames are any other size. A paced recording
+  and its finishing take minutes, so `walkthrough()` gives its tests
+  `WALKTHROUGH_TIMEOUT_MILLISECONDS` (10 minutes); set it as the config's `timeout` too, and in any
+  test that calls `recordWalkthrough` itself.
+- **A walkthrough whose setup needs the project's own fixtures** passes its own `test`, or calls
+  `recordWalkthrough(page, browser, script)` from one. `PTAH_WALKTHROUGH_TEMPO=present` records
+  at the slower presenting tempo.
 - **The adapter's `walkthroughs.record` runs them.** It gets the script paths as arguments, with
   `FFMPEG` and `PTAH_RECORDINGS_FOLDER` set, and is usually `npx playwright test --config <its
 config>` with the app started by the config's `webServer` or by the project's own stack script.
   The recorder writes one folder per walkthrough there (the video, `chapters.json`,
   `captions.vtt`, `poster-<n>.png`, `walkthrough.json`, `timeline.json`). The fixture project's
-  [walkthroughs](../../../fixture/walkthroughs) are a small working example.
+  [walkthroughs](https://github.com/gregunderwood/ptah/tree/main/fixture/walkthroughs) are a small
+  working example, including a native select on the page, one in a dialog, and an ARIA combobox.
 - **`ptah walkthrough` posts them** with one player page, the mp4s, GIFs, captions and posters, and
   one comment marked `<!-- showcase-walkthrough -->`, and records a `walkthrough` item per
   walkthrough in the manifest.

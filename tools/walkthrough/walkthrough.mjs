@@ -5,6 +5,10 @@ import { findTempo } from '../showcase/pacing.mjs';
 import { Director } from './director.mjs';
 import { finishWalkthrough } from './finishing.mjs';
 import { choosePageParts } from './page-parts.mjs';
+import {
+  WALKTHROUGH_TIMEOUT_MILLISECONDS,
+  findRecordingSettingsProblem,
+} from './recording-settings.mjs';
 import { ScreencastRecorder } from './screencast-recorder.mjs';
 
 const DEFAULT_RECORDINGS_FOLDER = 'dist/showcase/walkthroughs';
@@ -20,12 +24,24 @@ export {
   waitFor,
 } from './script.mjs';
 export { ACCESSIBLE_PAGE_PARTS } from './page-parts.mjs';
+export {
+  RECORDING_USE,
+  WALKTHROUGH_TIMEOUT_MILLISECONDS,
+} from './recording-settings.mjs';
 
 // ptah walkthrough sets PTAH_RECORDINGS_FOLDER; run by hand, the recordings land in the project's dist.
 function findOutputFolder(name, environment = process.env) {
   const root =
     environment['PTAH_RECORDINGS_FOLDER'] ?? DEFAULT_RECORDINGS_FOLDER;
   return resolve(root, name);
+}
+
+async function requireRecordingSize(page) {
+  const problem = findRecordingSettingsProblem(
+    page.viewportSize(),
+    await page.evaluate(() => devicePixelRatio),
+  );
+  if (problem) throw new Error(problem);
 }
 
 export async function recordWalkthrough(page, browser, script, options = {}) {
@@ -36,10 +52,12 @@ export async function recordWalkthrough(page, browser, script, options = {}) {
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(folder, { recursive: true });
 
+  await requireRecordingSize(page);
   await script.preparePage?.(page);
   await page.goto(script.startAt);
   const recorder = new ScreencastRecorder(page, join(folder, 'frames'));
   await recorder.start();
+  await recorder.requireFramesOfRecordingSize();
   const director = new Director(
     page,
     tempo,
@@ -69,6 +87,9 @@ export async function recordWalkthrough(page, browser, script, options = {}) {
 export function walkthrough(script, options = {}) {
   const test = options.test ?? playwrightTest;
   test.describe(script.title, () => {
+    // A paced recording, its setup and its finishing take minutes, far past Playwright's default.
+    test.describe.configure({ timeout: WALKTHROUGH_TIMEOUT_MILLISECONDS });
+
     test.beforeAll(({ browser }, { project }) =>
       script.prepare?.({ browser, baseURL: project.use.baseURL }),
     );

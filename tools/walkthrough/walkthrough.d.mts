@@ -52,8 +52,8 @@ export interface PageParts {
   headerPixels: number;
   startingCursorPoint: Point;
   findOpenDialog: (page: Page) => Locator;
-  findSelect: (page: Page, label: string) => Locator;
-  findOption: (page: Page, option: string) => Locator;
+  findSelect: (page: Page, label: string) => Locator | Promise<Locator>;
+  findOption: (page: Page, option: string) => Locator | Promise<Locator>;
 }
 
 export const ACCESSIBLE_PAGE_PARTS: PageParts;
@@ -92,3 +92,12 @@ export function walkthrough(
   script: Walkthrough,
   options?: WalkthroughOptions,
 ): void;
+
+export interface RecordingUse {
+  viewport: { width: number; height: number };
+  deviceScaleFactor: number;
+  launchOptions: { args: string[] };
+}
+
+export const RECORDING_USE: RecordingUse;
+export const WALKTHROUGH_TIMEOUT_MILLISECONDS: number;
