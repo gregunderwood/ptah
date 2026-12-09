@@ -102,7 +102,7 @@ const DETAILS_DESCRIBERS = {
     `${formatCodeList(details.specs)} fail at the merge-base and pass at head`,
   safety: describeSafety,
   'event-timeline': () =>
-    'socket and MQTT events in order, during the walkthrough',
+    'socket and message events in order, during the walkthrough',
   'scenario-comparison': (details) =>
     `${formatCodeList(details.scenarios)} played on the merge-base and on head, side by side`,
   terminal: () => 'the commands and their output',

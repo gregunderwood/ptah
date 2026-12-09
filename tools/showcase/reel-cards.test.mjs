@@ -154,7 +154,7 @@ describe('reel cards', () => {
 
   it('cuts each after-merge step at its first sentence and keeps the card above its footer', () => {
     const longStep =
-      'Run the migration on host-one before restarting the server there. Then watch the broker reconnect every node within a minute of it.';
+      'Run the migration on host-one before restarting the server there. Then watch the queue reconnect every node within a minute of it.';
     const card = describeSceneCard(storyboard, {
       ...storyboard.scenes.find((scene) => scene.layout === 'next'),
       content: { steps: Array.from({ length: 5 }, () => longStep) },

@@ -350,20 +350,20 @@ describe('a safety proof the PR shows', () => {
 describe('screenshots of two planned items', () => {
   const plan = structuredClone(PLAN);
   plan.evidence.push({
-    id: 'zones-page',
+    id: 'rooms-page',
     kind: 'screenshots',
-    proves: 'The zones page lists every zone with its rules.',
+    proves: 'The rooms page lists every room with its rules.',
     setup: '',
     capture: 'pre-review',
-    details: { pages: ['zones'], mode: 'before-after', history: false },
+    details: { pages: ['rooms'], mode: 'before-after', history: false },
   });
   const twoPagesComment = `${SCREENSHOTS_COMMENT}
-### \`/zones\`
+### \`/rooms\`
 
 | | Before | After |
 | --- | --- | --- |
-| Desktop, 1280 px | <img src="${MEDIA}/zones-desktop-before.png" width="400"> | <img src="${MEDIA}/zones-desktop-after.png" width="400"> |
-| Phone, 390 px | <img src="${MEDIA}/zones-phone-before.png" width="180"> | <img src="${MEDIA}/zones-phone-after.png" width="180"> |
+| Desktop, 1280 px | <img src="${MEDIA}/rooms-desktop-before.png" width="400"> | <img src="${MEDIA}/rooms-desktop-after.png" width="400"> |
+| Phone, 390 px | <img src="${MEDIA}/rooms-phone-before.png" width="180"> | <img src="${MEDIA}/rooms-phone-after.png" width="180"> |
 `;
 
   function buildTwoPageStoryboard(comment) {
@@ -380,8 +380,8 @@ describe('screenshots of two planned items', () => {
       'The node page shows each line with its cut-off level',
     );
     assert.equal(
-      findScene(storyboard, 'pr-screenshots-zones').onScreen,
-      'The zones page lists every zone with its rules',
+      findScene(storyboard, 'pr-screenshots-rooms').onScreen,
+      'The rooms page lists every room with its rules',
     );
     assert.ok(!storyboard.leftOut.some((item) => item.kind === 'screenshots'));
   });
@@ -392,7 +392,7 @@ describe('screenshots of two planned items', () => {
     );
     assert.equal(
       storyboard.stale[0].command,
-      'npx ptah screenshots 270 nodes/sample-node zones',
+      'npx ptah screenshots 270 nodes/sample-node rooms',
     );
   });
 });
@@ -464,39 +464,39 @@ describe('two planned screenshot items over the same pages (#301)', () => {
   });
 
   it('gives a page only another plan item lists to that item, not to the same-id one', () => {
-    const zonesPlanItem = {
-      id: 'zones-listed',
+    const roomsPlanItem = {
+      id: 'rooms-listed',
       kind: 'screenshots',
-      proves: 'The zones page lists every zone with its rules.',
+      proves: 'The rooms page lists every room with its rules.',
       setup: '',
       capture: 'pre-review',
-      details: { pages: ['zones'], mode: 'after-only', history: false },
+      details: { pages: ['rooms'], mode: 'after-only', history: false },
     };
     const loadingState = buildReportScreenshots('report-loading-state');
-    const zonesFile = `${MEDIA}/report-loading-state/zones-desktop-after.png`;
+    const roomsFile = `${MEDIA}/report-loading-state/rooms-desktop-after.png`;
     const widerStoryboard = buildStoryboard({
       ...buildInputs({
-        plan: { ...plan, evidence: [...plan.evidence, zonesPlanItem] },
+        plan: { ...plan, evidence: [...plan.evidence, roomsPlanItem] },
         comments: [],
       }),
       evidence: [
         {
           ...loadingState,
           commit: OLD_COMMIT,
-          files: { ...loadingState.files, 'zones-desktop-after': zonesFile },
+          files: { ...loadingState.files, 'rooms-desktop-after': roomsFile },
         },
       ],
     });
     assert.equal(
-      findScene(widerStoryboard, 'report-loading-state-zones').onScreen,
-      'The zones page lists every zone with its rules',
+      findScene(widerStoryboard, 'report-loading-state-rooms').onScreen,
+      'The rooms page lists every room with its rules',
     );
     assert.equal(
       widerStoryboard.stale[0].command,
-      'npx ptah screenshots 270 reports/runtime reports/freeze-margin zones',
+      'npx ptah screenshots 270 reports/runtime reports/freeze-margin rooms',
     );
     assert.ok(
-      !widerStoryboard.leftOut.some((item) => item.id === 'zones-listed'),
+      !widerStoryboard.leftOut.some((item) => item.id === 'rooms-listed'),
     );
   });
 
@@ -823,7 +823,7 @@ describe('slide ids', () => {
 
 describe('what happens after merge', () => {
   it('ends a long step at a sentence', () => {
-    const body = `Closes #244.\n\nWhy.\n\n## After merge\n\n- Deploy to host-one and watch the node card for a day. That waits on the bench test on host-four, which needs the heat tape wired and a cold night to prove anything.`;
+    const body = `Closes #244.\n\nWhy.\n\n## After merge\n\n- Deploy to host-one and watch the node card for a day. That waits on the bench test on host-four, which needs the drain pump wired and a cold night to prove anything.`;
     const storyboard = buildStoryboard(
       buildInputs({
         pullRequest: { ...buildInputs().pullRequest, body },
@@ -930,7 +930,7 @@ describe('evidence captured before head', () => {
     const storyboard = buildCapturedEarlier([
       'apps/api/src/app/nodes/nodes.controller.ts',
       'libs/contracts/src/node.ts',
-      'libs/contracts/src/zone.ts',
+      'libs/contracts/src/room.ts',
       'libs/contracts/src/index.ts',
     ]);
     assert.deepEqual(listStaleIds(storyboard), [
@@ -941,7 +941,7 @@ describe('evidence captured before head', () => {
     ]);
     assert.equal(
       storyboard.stale[2].reason,
-      'changed since 0ld0000: apps/api/src/app/nodes/nodes.controller.ts, libs/contracts/src/node.ts, libs/contracts/src/zone.ts and 1 more',
+      'changed since 0ld0000: apps/api/src/app/nodes/nodes.controller.ts, libs/contracts/src/node.ts, libs/contracts/src/room.ts and 1 more',
     );
   });
 
@@ -1085,13 +1085,11 @@ describe('evidence captured before head', () => {
   });
 
   it('lists a red-green proof when only a shared library its spec imports changed', () => {
-    const storyboard = buildCapturedEarlier([
-      'libs/shared/src/lib/thermostat.ts',
-    ]);
+    const storyboard = buildCapturedEarlier(['libs/shared/src/lib/timer.ts']);
     assert.ok(listStaleIds(storyboard).includes('refused-send-proof'));
     assert.equal(
       storyboard.stale.find((item) => item.id === 'refused-send-proof').reason,
-      'changed since 0ld0000: libs/shared/src/lib/thermostat.ts',
+      'changed since 0ld0000: libs/shared/src/lib/timer.ts',
     );
   });
 

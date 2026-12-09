@@ -61,7 +61,7 @@ describe('resolving braces in a path', () => {
       { id: SIM_PI_ID, slug: 'sample-node' },
       { id: 'esp-id', slug: 'sim-esp32' },
     ],
-    devices: [{ id: 'heater-id', name: 'heater' }],
+    devices: [{ id: 'printer-id', name: 'printer' }],
   };
 
   it('lists each braced value with the collection named before it', () => {
@@ -83,8 +83,8 @@ describe('resolving braces in a path', () => {
 
   it('finds a device by its name', () => {
     assert.equal(
-      resolvePathBraces('/api/devices/{heater}/on', collectionsByName),
-      '/api/devices/heater-id/on',
+      resolvePathBraces('/api/devices/{printer}/on', collectionsByName),
+      '/api/devices/printer-id/on',
     );
   });
 
@@ -97,8 +97,8 @@ describe('resolving braces in a path', () => {
 
   it('leaves a path without braces alone', () => {
     assert.equal(
-      resolvePathBraces('/api/zones', collectionsByName),
-      '/api/zones',
+      resolvePathBraces('/api/rooms', collectionsByName),
+      '/api/rooms',
     );
   });
 });
@@ -108,13 +108,13 @@ describe('redacting secrets', () => {
     assert.deepEqual(
       redactSecrets({
         writeToken: 'abc',
-        brokerPassword: 'hunter2',
+        queuePassword: 'hunter2',
         apiKey: 'k-123',
         name: 'sample-node',
       }),
       {
         writeToken: REDACTED,
-        brokerPassword: REDACTED,
+        queuePassword: REDACTED,
         apiKey: REDACTED,
         name: 'sample-node',
       },
@@ -122,12 +122,9 @@ describe('redacting secrets', () => {
   });
 
   it('masks inside nested objects and lists', () => {
-    assert.deepEqual(
-      redactSecrets({ nodes: [{ broker: { password: 'x' } }] }),
-      {
-        nodes: [{ broker: { password: REDACTED } }],
-      },
-    );
+    assert.deepEqual(redactSecrets({ nodes: [{ queue: { password: 'x' } }] }), {
+      nodes: [{ queue: { password: REDACTED } }],
+    });
   });
 
   it('keeps a secret-named field that is null, since null hides nothing', () => {
@@ -157,8 +154,8 @@ describe('redacting secrets', () => {
 
   it('masks the password in a URL but keeps the rest', () => {
     assert.equal(
-      redactSecrets('mqtt://acme:s3cret@host-one:1883'),
-      `mqtt://acme:${REDACTED}@host-one:1883`,
+      redactSecrets('amqp://acme:s3cret@host-one:1883'),
+      `amqp://acme:${REDACTED}@host-one:1883`,
     );
   });
 
@@ -177,7 +174,7 @@ describe('telling a secret-looking name', () => {
     for (const name of [
       'pinCode',
       'pin_code',
-      'MQTTPassword',
+      'AMQPPassword',
       'JWTSecret',
       'enrolmentCode',
       'writeToken',
@@ -261,7 +258,7 @@ describe('picking the ApiErrorCode', () => {
   it('finds none in a list, a string or a lower-case code', () => {
     assert.equal(pickApiErrorCode([{ code: 'NOT_FOUND' }]), null);
     assert.equal(pickApiErrorCode('Not Found'), null);
-    assert.equal(pickApiErrorCode({ code: 'scd4x' }), null);
+    assert.equal(pickApiErrorCode({ code: 'mx200' }), null);
   });
 });
 
@@ -276,10 +273,10 @@ describe('the curl line', () => {
   it('sends a redacted JSON body, quoted for the shell', () => {
     assert.equal(
       buildCurlLine('POST', '/api/devices', {
-        name: "Greg's heater",
+        name: "Greg's printer",
         token: 'x',
       }),
-      `curl -s -X POST http://localhost:3000/api/devices -H 'Content-Type: application/json' -d '{"name":"Greg'\\''s heater","token":"${REDACTED}"}'`,
+      `curl -s -X POST http://localhost:3000/api/devices -H 'Content-Type: application/json' -d '{"name":"Greg'\\''s printer","token":"${REDACTED}"}'`,
     );
   });
 });

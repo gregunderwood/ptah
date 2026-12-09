@@ -17,7 +17,7 @@ function buildPlan(overrides = {}) {
     story: {
       before: 'Configuring a node meant calling the API by hand.',
       change: 'The node page sends its configuration behind a confirmation.',
-      why: 'Claiming a relay line is a safety act.',
+      why: 'Claiming a contact line is a safety act.',
     },
     evidence: [buildScreenshots()],
     buildObligations: [],
@@ -73,7 +73,7 @@ function buildEvidenceOfEveryKind() {
       },
     },
     {
-      id: 'stale-sensor-fix',
+      id: 'stale-meter-fix',
       kind: 'red-green',
       proves: 'The spec catches the bug.',
       setup: '',
@@ -103,12 +103,12 @@ function buildEvidenceOfEveryKind() {
       details: {},
     },
     {
-      id: 'cold-snap',
+      id: 'night-shift',
       kind: 'scenario-comparison',
       proves: 'Less runtime.',
       setup: '',
       capture: 'pre-review',
-      details: { scenarios: ['cold-snap'] },
+      details: { scenarios: ['night-shift'] },
     },
     {
       id: 'box-before',
@@ -215,12 +215,16 @@ describe('validatePlan', () => {
 
   it('refuses a scenario comparison that names no scenarios', () => {
     const scenarioComparison = buildEvidenceOfEveryKind()[6];
-    for (const details of [{}, { scenarios: [] }, { scenarios: 'cold-snap' }]) {
+    for (const details of [
+      {},
+      { scenarios: [] },
+      { scenarios: 'night-shift' },
+    ]) {
       scenarioComparison.details = details;
       assert.deepEqual(
         validatePlan(buildPlan({ evidence: [scenarioComparison] })),
         [
-          'evidence[0] (cold-snap): details.scenarios must list at least one scenario name',
+          'evidence[0] (night-shift): details.scenarios must list at least one scenario name',
         ],
       );
     }
@@ -228,7 +232,7 @@ describe('validatePlan', () => {
 
   it('accepts a scenario this checkout lacks, since the issue may add it', () => {
     const scenarioComparison = buildEvidenceOfEveryKind()[6];
-    scenarioComparison.details = { scenarios: ['cold-snap', 'heat-wave'] };
+    scenarioComparison.details = { scenarios: ['night-shift', 'heat-wave'] };
     assert.deepEqual(
       validatePlan(buildPlan({ evidence: [scenarioComparison] })),
       [],

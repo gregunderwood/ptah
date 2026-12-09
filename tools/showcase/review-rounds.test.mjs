@@ -126,13 +126,13 @@ describe('reading review rounds', () => {
   it('refuses a round that rates something blocking it could not read', () => {
     const roundsRatedOutsideItems = {
       'a bold label paragraph':
-        '**Blocking:** `foo.ts:12` energises the relay on boot.',
+        '**Blocking:** `foo.ts:12` energises the contact on boot.',
       'a Blocking heading over a paragraph':
-        '### Blocking\n\n**`foo.ts:12`.** The relay energises on boot.',
+        '### Blocking\n\n**`foo.ts:12`.** The contact energises on boot.',
       'a Blocking heading with no summary':
-        '#### Blocking\n\nThe relay energises on boot (`foo.ts:12`).',
+        '#### Blocking\n\nThe contact energises on boot (`foo.ts:12`).',
       'a bold paragraph after a list of nits':
-        '1. **nit**: naming.\n\n**Blocking.** `foo.ts:12` energises the relay on boot.',
+        '1. **nit**: naming.\n\n**Blocking.** `foo.ts:12` energises the contact on boot.',
     };
     for (const [format, findings] of Object.entries(roundsRatedOutsideItems)) {
       const state = describeReviewState(

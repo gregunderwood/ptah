@@ -20,14 +20,14 @@ const HEAD_COMMIT = '50f4808bbbbbbb';
 const GREEN_RUN = {
   loadError: null,
   tests: [
-    { name: 'accepts the pumphouse', status: 'passed', failure: null },
+    { name: 'accepts the basement', status: 'passed', failure: null },
     { name: 'refuses toString as a kind', status: 'passed', failure: null },
   ],
 };
 const RED_RUN = {
   loadError: null,
   tests: [
-    { name: 'accepts the pumphouse', status: 'passed', failure: null },
+    { name: 'accepts the basement', status: 'passed', failure: null },
     {
       name: 'refuses toString as a kind',
       status: 'failed',
@@ -71,7 +71,7 @@ describe('reading a Vitest JSON report', () => {
           message: '',
           assertionResults: [
             {
-              fullName: 'accepts the pumphouse',
+              fullName: 'accepts the basement',
               status: 'passed',
               failureMessages: [],
             },

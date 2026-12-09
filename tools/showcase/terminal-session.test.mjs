@@ -66,7 +66,7 @@ describe('refusing a command that names a real host', () => {
   it('lets a command that names no real host through', () => {
     assert.deepEqual(
       findRealHostsNamed(
-        ['tools/simulator/up.sh', '--name', 'sample-node'],
+        ['tools/emulator/up.sh', '--name', 'sample-node'],
         REFUSED_HOSTS,
       ),
       [],
@@ -97,13 +97,13 @@ describe('finding values that look like credentials', () => {
   it('finds a variable whose name has a secret word, and skips the rest', () => {
     const found = findSecretVariables({
       SHOWCASE_DEMO_TOKEN: MADE_UP_TOKEN,
-      MQTT_PASSWORD: 'made-up-password',
+      AMQP_PASSWORD: 'made-up-password',
       HOME: '/home/someone',
       EMPTY_SECRET: '',
     });
     assert.deepEqual(
       found.map((variable) => variable.name),
-      ['SHOWCASE_DEMO_TOKEN', 'MQTT_PASSWORD'],
+      ['SHOWCASE_DEMO_TOKEN', 'AMQP_PASSWORD'],
     );
   });
 
@@ -203,11 +203,11 @@ describe('masking', () => {
 
   it('masks the password in a URL and keeps its user and host', () => {
     const masked = maskSecrets(
-      ['MQTT_URL=mqtt://demo:made-up-pass@localhost:1883\r\n'],
+      ['AMQP_URL=amqp://demo:made-up-pass@localhost:1883\r\n'],
       [],
     );
     assert.deepEqual(masked.texts, [
-      `MQTT_URL=mqtt://demo:${REDACTED}@localhost:1883\r\n`,
+      `AMQP_URL=amqp://demo:${REDACTED}@localhost:1883\r\n`,
     ]);
     assert.deepEqual(masked.maskedPatterns, ['a password in a URL']);
   });
@@ -401,7 +401,7 @@ describe('a recorded session', () => {
       commandWords: ['./show-config'],
       recording: recordChunks([
         { delay: 0.01, text: 'Authorization: Bearer abc.def\r\n' },
-        { delay: 0.01, text: 'mqtt://demo:made-up-pass@localhost\r\n' },
+        { delay: 0.01, text: 'amqp://demo:made-up-pass@localhost\r\n' },
       ]),
       environment: {},
       startedAt: '2026-12-08T00:00:00Z',

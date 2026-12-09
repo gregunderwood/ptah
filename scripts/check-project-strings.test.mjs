@@ -43,6 +43,16 @@ describe('the check for project-specific strings', () => {
     assert.doesNotMatch(outcome.stdout, /17020/);
   });
 
+  it("fails a folder that keeps the original project's domain in its test data", () => {
+    const outcome = checkFolderHolding(
+      "const HEATER = 'heater-1';\nrun('tools/simulator/up.sh');\nreadonly RELAYOUT_MILLISECONDS=1000\n",
+    );
+    assert.equal(outcome.status, 1);
+    assert.match(outcome.stdout, /tool\.sh:1:const HEATER/);
+    assert.match(outcome.stdout, /tool\.sh:2:run\('tools\/simulator/);
+    assert.doesNotMatch(outcome.stdout, /RELAYOUT/);
+  });
+
   it('passes the package, the plugin and the fixture as they are', () => {
     const outcome = spawnSync(CHECK, [], { encoding: 'utf8' });
     assert.equal(outcome.status, 0, outcome.stdout);

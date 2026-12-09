@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/check-project-strings.sh [path...]
-# Searches the package and the plugin for the paths, names, ports and buckets of the project the cycle was extracted from.
+# Searches the package and the plugin for the paths, names, ports, buckets and domain words of the project the cycle was extracted from.
 # Lists each match and exits 1 when any is found; an adapter in the project itself is the only place they belong.
 
 set -euo pipefail
@@ -14,6 +14,8 @@ readonly PROJECT_STRINGS=(
   'elantris' 'patji' 'braize' 'taldain'
   'sim-pi' 'north-pi'
   'greenhouse' 'propane' 'burner'
+  'heater' 'heat tape' 'thermostat' 'pumphouse' 'cold-snap' 'simulator'
+  '\bco2\b' 'scd4x' 'ds18b20' 'mqtt' 'micropython' '\bsensors?\b' '\brelays?\b' '\bzones?\b'
   'apps/server' 'apps/web' 'apps/agent-linux' 'apps/agent-micropython' 'libs/domain'
   'tools/sandbox' 'tools/e2e-stack' 'fake-stack' 'HARDWARE_DRIVER'
   'wayfinder' 'ca-central-1'
@@ -31,7 +33,7 @@ main() {
     echo "$matches"
     exit 1
   fi
-  echo "Searched ${paths[*]} for ${#PROJECT_STRINGS[@]} project-specific paths, names, ports and buckets: none found."
+  echo "Searched ${paths[*]} for ${#PROJECT_STRINGS[@]} project-specific paths, names, ports, buckets and domain words: none found."
 }
 
 join_alternatives() {

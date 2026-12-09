@@ -83,7 +83,7 @@ export const PLAN = {
       setup: '',
       capture: 'pre-review',
       details: {
-        invariant: 'No relay line is claimed unless the operator saw it.',
+        invariant: 'No contact line is claimed unless the operator saw it.',
         provenBy: [
           'node-configurations.service.spec.ts',
           'host-four bench run',
