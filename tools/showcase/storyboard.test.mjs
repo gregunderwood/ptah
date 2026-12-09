@@ -1555,6 +1555,27 @@ describe('captures recorded under their plan ids', () => {
     });
   });
 
+  it('reads a walkthrough with a dotted name back under its whole name', () => {
+    const playerData = {
+      pullRequest: 270,
+      commit: HEAD,
+      kind: 'walkthrough',
+      videos: [
+        buildPlayerEntry(
+          { name: 'notes.v2', title: 'Finding the notes', durationSeconds: 17 },
+          CHAPTERS,
+          1,
+          { folder: 'walkthroughs', suffix: '.walk.mjs' },
+        ),
+      ],
+    };
+    const marker = '<!-- showcase-walkthrough -->';
+    const [commentItem] = readEvidenceFromComments([
+      { body: renderWalkthroughComment(playerData, MEDIA, marker) },
+    ]);
+    assert.equal(commentItem?.id, 'notes.v2');
+  });
+
   describe('a walkthrough read from both its comment and the manifest', () => {
     const playerData = {
       pullRequest: 270,

@@ -13,7 +13,6 @@ const TOOLS_LIB_DIR = fileURLToPath(new URL('.', import.meta.url));
 const APP_START = `echo "started $PTAH_SIDE history=$PTAH_SEED_HISTORY" >>"$APP_EVENTS"; exec node -e 'require("node:http").createServer((request, response) => response.end("ok")).listen(Number(process.env.PTAH_WEB_PORT), "127.0.0.1")'`;
 const APP_STOP = `echo "stopped $PTAH_SIDE history=$PTAH_SEED_HISTORY" >>"$APP_EVENTS"`;
 
-// Starts a plain app and then a seeded-history app for one side, the way ptah screenshots does, then tears down.
 const TWO_APPS_FOR_ONE_SIDE = `
   set -euo pipefail
   source "$TOOLS_LIB_DIR/console.sh"
