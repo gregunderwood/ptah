@@ -1,0 +1,34 @@
+{
+  "name": "ptah",
+  "evidenceKinds": ["terminal"],
+  "gate": {
+    "commands": ["npm run gate", "npm run check:plugin"],
+    "checkName": "gate"
+  },
+  "codeMap": [
+    { "area": "adapter", "paths": ["tools/config/"] },
+    {
+      "area": "capture and presentation tools",
+      "paths": [
+        "tools/showcase/",
+        "tools/lib/",
+        "tools/pr-video/",
+        "tools/pr-media/",
+        "tools/*.sh",
+        "bin/"
+      ]
+    },
+    { "area": "walkthrough recorder", "paths": ["tools/walkthrough/"] },
+    {
+      "area": "plugin, skills and rules",
+      "paths": [".claude-plugin/", "plugins/ptah/"]
+    },
+    { "area": "fixture project", "paths": ["fixture/"] },
+    { "area": "checks", "paths": ["scripts/", ".github/workflows/"] }
+  ],
+  "media": {
+    "stackName": "tempestas-pr-media",
+    "region": "ca-central-1",
+    "profile": "wayfinder"
+  }
+}
