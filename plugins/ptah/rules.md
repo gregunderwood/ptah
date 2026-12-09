@@ -76,5 +76,6 @@ says how each step applies there: run `npx ptah config show` to read it.
 7. **Hand off** with the `ptah:handoff` skill, then start a fresh session for the next piece of
    work.
 
-Hand off too when switching issues, and when the context passes 150k tokens, which the status line
-shows in red. Every turn re-reads the whole context, so a long session costs more with each turn.
+Hand off too when switching issues, and when the context passes 150k tokens. A session cannot see
+its own size, so that one is the user's call, from `/context` or a status line that shows it.
+Every turn re-reads the whole context, so a long session costs more with each turn.

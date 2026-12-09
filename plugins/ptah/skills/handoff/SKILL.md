@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Write where the work stands onto its issue or PR, and any lasting fact into memory, so a fresh session can pick it up, then tell the user to start one and give the line to paste into it. Covers one issue or several being shepherded at once, work still running in the background, and picking up a handoff in the new session. Use after a PR is presented, when switching issues, when the context runs heavy, or when asked to hand off or pick up.
+description: Write where the work stands onto its issue or PR, and any lasting fact into memory, so a fresh session can pick it up, then tell the user to start one and give the line to paste into it. Covers one issue or several being shepherded at once, work still running in the background, and picking up a handoff in the new session. Use after a PR is presented, when switching issues, when the user says the context is heavy, or when asked to hand off or pick up.
 ---
 
 # Hand off to a fresh session
@@ -22,8 +22,8 @@ List every issue and PR this session has worked on. For each, find:
 - **Running**: agents, workflows and background commands this session started that have not
   finished.
 
-Commit and push work in progress on its branch, so the next session finds it. If it is not ready
-to commit, say which worktree holds it and what is uncommitted.
+Commit and push work in progress on the issue's own branch, never `main`, so the next session
+finds it. If it is not ready to commit, say which worktree holds it and what is uncommitted.
 
 Anything still running reports back to this session, never to the next one. Wait for it if it is
 nearly done. Otherwise write down what it is doing and where its result will show up, such as a
@@ -41,14 +41,15 @@ instead.
 
 ## Handoff
 
-- **State:** Branch `<branch>` in `<worktree>`, pushed. PR open, round 2 answered.
+- **State:** Branch `<branch>`, pushed. PR open, round 2 answered.
 - **Next:** Start review round 3 on the commits since round 2.
 - **Open questions:** None.
 - **Running:** Nothing.
 ```
 
 Keep each line to a sentence or two. Post it with `gh issue comment <n> --body-file <file>`, which
-works for a PR's number too. Each handoff is a new comment: the latest is the current one.
+works for a PR's number too. Each handoff is a new comment: the latest is the current one. Name a
+worktree only when it holds uncommitted work; a pushed branch is enough for anyone else.
 
 ## 3. Save lasting facts to memory
 
@@ -67,14 +68,16 @@ block of its own:
 Pick up <owner>/<repo>#<n> from its latest handoff comment.
 ```
 
-Name the repo in full, since the fresh session may start in another folder. If nothing is still
+`<n>` is the number the comment was posted on: the PR's when there is one, not its issue's. Name
+the repo in full, since the fresh session may start in another folder. If nothing is still
 running, `/clear` starts the fresh session here. If something is, tell the user to start the fresh
 session in a new window and leave this one open until the running work has reported.
 
 ### A session shepherding several issues
 
 When this session runs several issues through the cycle at once, step 2 posts a comment on each,
-and the paste is a short list, one line per issue, with the step it is waiting on:
+and the paste is a short list, one line per comment, each naming the number it sits on and the
+step it is waiting on:
 
 ```text
 Pick up these from their latest handoff comments, and keep shepherding them:
@@ -82,7 +85,8 @@ Pick up these from their latest handoff comments, and keep shepherding them:
 - <owner>/<repo>#<n>: build, plan posted.
 ```
 
-Keep the user's main issue out of this list when it has a session of its own.
+Leave out any issue the user said they are working in another session, and post no comment on
+it: that session hands it off itself.
 
 ## Picking up a handoff
 
@@ -90,6 +94,13 @@ In the fresh session, read the latest handoff comment on each issue or PR named:
 
 ```bash
 gh issue view <n> --repo <owner>/<repo> --json comments --jq '[.comments[] | select(.body | startswith("<!-- handoff -->"))] | last | .body'
+```
+
+It prints `null` when that number has no handoff comment. Look instead on the issue a PR's body
+closes, or on the PR that closes an issue:
+
+```bash
+gh pr list --repo <owner>/<repo> --state all --search 'in:body "Closes #<n>"' --json number,title
 ```
 
 Then check what it said was running, since it may have finished since, and carry on from its next
