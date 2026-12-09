@@ -45,6 +45,43 @@ const TOP_LEVEL_KEYS = [
   'narration',
 ];
 
+// Every section's keys, so a misspelt key anywhere is refused rather than quietly ignored.
+const KEYS_BY_SECTION = {
+  gate: ['commands', 'checkName'],
+  'codeMap[]': ['area', 'paths'],
+  safety: ['doc', 'triggers'],
+  app: [
+    'start',
+    'stop',
+    'ports',
+    'readyPath',
+    'apiReadyPath',
+    'apiPrefix',
+    'curlBaseUrl',
+  ],
+  'app.ports': ['screenshots', 'apiExamples'],
+  'app.ports.screenshots': ['server', 'web'],
+  'app.ports.apiExamples': ['server', 'web'],
+  routes: ['pages', 'apiRoutes', 'fromSources', 'discover'],
+  'routes.apiRoutes[]': ['method', 'path'],
+  'routes.fromSources': [
+    'pageFiles',
+    'controllerFolder',
+    'controllerSuffix',
+    'apiPrefix',
+  ],
+  'routes.fromSources.pageFiles[]': ['file', 'prefix'],
+  walkthroughs: ['folder', 'suffix', 'record', 'recordingsFolder'],
+  video: ['record', 'videosFolder'],
+  redGreen: ['projectMarker', 'projectFolders', 'sharedPaths'],
+  scenarios: ['folder', 'suffix', 'capture', 'safetySet', 'safetySetTriggers'],
+  terminal: ['refusedHosts'],
+  evidenceDependencies: EVIDENCE_KINDS,
+  media: ['stackName', 'region', 'profile', 'prefix', 'retentionDays'],
+  narration: ['voiceId', 'engine', 'region'],
+};
+const LIST_MARK = '[]';
+
 export async function loadProjectConfig(projectRoot = findProjectRoot()) {
   const configFile = findConfigFile(projectRoot);
   const rawConfig = await readConfigFile(configFile);
@@ -88,6 +125,7 @@ export function validateProjectConfig(config) {
   const evidenceKinds = config.evidenceKinds ?? [];
   return [
     ...findUnexpectedKeys(config, TOP_LEVEL_KEYS, 'the config'),
+    ...findUnexpectedSectionKeys(config),
     ...checkName(config.name),
     ...checkEvidenceKinds(evidenceKinds),
     ...checkGate(config.gate),
@@ -317,6 +355,31 @@ export function describeShellVariables(config) {
 
 function quoteForShell(value) {
   return `'${String(value).replaceAll("'", `'\\''`)}'`;
+}
+
+function findUnexpectedSectionKeys(config) {
+  return Object.entries(KEYS_BY_SECTION).flatMap(([sectionPath, allowedKeys]) =>
+    findSections(config, sectionPath.split('.'), '')
+      .filter((section) => isPlainObject(section.value))
+      .flatMap((section) =>
+        findUnexpectedKeys(section.value, allowedKeys, section.label),
+      ),
+  );
+}
+
+// A segment ending in [] is a list, and each of its entries is a section of its own.
+function findSections(value, segments, label) {
+  if (segments.length === 0) return [{ label, value }];
+  const [segment, ...remainingSegments] = segments;
+  const isList = segment.endsWith(LIST_MARK);
+  const key = isList ? segment.slice(0, -LIST_MARK.length) : segment;
+  const child = isPlainObject(value) ? value[key] : undefined;
+  const childLabel = label ? `${label}.${key}` : key;
+  if (!isList) return findSections(child, remainingSegments, childLabel);
+  if (!Array.isArray(child)) return [];
+  return child.flatMap((entry, index) =>
+    findSections(entry, remainingSegments, `${childLabel}[${index}]`),
+  );
 }
 
 function findUnexpectedKeys(object, allowedKeys, label) {

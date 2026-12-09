@@ -19,6 +19,72 @@ const MINIMAL_CONFIG = {
   media: { stackName: 'notes-pr-media', region: 'us-east-2' },
 };
 
+const EVERY_KEY_CONFIG = {
+  name: 'notes-app',
+  repository: 'notes-app',
+  evidenceKinds: [
+    'screenshots',
+    'api-examples',
+    'walkthrough',
+    'scenario-comparison',
+  ],
+  gate: { commands: ['npm test'], checkName: 'gate' },
+  codeMap: [{ area: 'pages', paths: ['src/pages/'] }],
+  safety: { doc: 'docs/Safety.md', triggers: ['src/rules/'] },
+  app: {
+    start: 'npm start',
+    stop: 'npm run stop',
+    ports: {
+      screenshots: { server: 8001, web: 8000 },
+      apiExamples: { server: 8011, web: 8010 },
+    },
+    readyPath: '/',
+    apiReadyPath: '/api/health',
+    apiPrefix: '/api',
+    curlBaseUrl: 'http://notes.local',
+  },
+  routes: {
+    pages: ['notes'],
+    apiRoutes: [{ method: 'GET', path: '/api/notes' }],
+    fromSources: {
+      pageFiles: [{ file: 'src/routes.ts', prefix: '' }],
+      controllerFolder: 'src/api',
+      controllerSuffix: '.controller.ts',
+      apiPrefix: '/api',
+    },
+    discover: 'node tools/routes.mjs',
+  },
+  walkthroughs: {
+    folder: 'e2e/walkthroughs',
+    suffix: '.walk.ts',
+    record: 'npx playwright test',
+    recordingsFolder: 'dist/walkthroughs',
+  },
+  video: { record: 'npx playwright test', videosFolder: 'dist/videos' },
+  redGreen: {
+    projectMarker: 'package.json',
+    projectFolders: ['apps/'],
+    sharedPaths: ['libs/'],
+  },
+  scenarios: {
+    folder: 'scenarios',
+    suffix: '.json',
+    capture: 'tools/scenarios.sh',
+    safetySet: ['cold-start'],
+    safetySetTriggers: ['src/rules/'],
+  },
+  terminal: { refusedHosts: ['production-box'] },
+  evidenceDependencies: { screenshots: ['src/'] },
+  media: {
+    stackName: 'notes-pr-media',
+    region: 'us-east-2',
+    profile: 'media',
+    prefix: 'pr',
+    retentionDays: 90,
+  },
+  narration: { voiceId: 'Ruth', engine: 'neural', region: 'us-east-1' },
+};
+
 const PROJECT = { projectRoot: '/work/notes-app', repositoryName: 'notes-app' };
 
 let projectRoot;
@@ -60,6 +126,50 @@ describe('validating a project config', () => {
     assert.deepEqual(validateProjectConfig({ ...MINIMAL_CONFIG, medai: {} }), [
       'the config has a key it does not take: medai',
     ]);
+  });
+
+  it('refuses a misspelt key inside a section, so a typo never moves the media', () => {
+    assert.deepEqual(
+      validateProjectConfig({
+        ...MINIMAL_CONFIG,
+        media: { ...MINIMAL_CONFIG.media, prefx: 'pr' },
+      }),
+      ['media has a key it does not take: prefx'],
+    );
+  });
+
+  it('refuses a misspelt key at any depth, naming where it is', () => {
+    assert.deepEqual(
+      validateProjectConfig({
+        ...MINIMAL_CONFIG,
+        evidenceKinds: ['screenshots'],
+        app: {
+          start: 'npm start',
+          strat: 'npm start',
+          ports: { screenshots: { server: 8001, web: 8000, wbe: 8002 } },
+        },
+        routes: {
+          apiRoutes: [{ method: 'GET', path: '/api/notes', pth: '/x' }],
+          fromSources: { pageFiles: [{ file: 'routes.ts', prefx: 'admin' }] },
+        },
+        codeMap: [{ area: 'pages', path: ['src/'] }],
+        evidenceDependencies: { screenshot: ['src/'] },
+        narration: { voice: 'Ruth' },
+      }),
+      [
+        'codeMap[0] has a key it does not take: path',
+        'app has a key it does not take: strat',
+        'app.ports.screenshots has a key it does not take: wbe',
+        'routes.apiRoutes[0] has a key it does not take: pth',
+        'routes.fromSources.pageFiles[0] has a key it does not take: prefx',
+        'evidenceDependencies has a key it does not take: screenshot',
+        'narration has a key it does not take: voice',
+      ],
+    );
+  });
+
+  it('takes every key the README documents', () => {
+    assert.deepEqual(validateProjectConfig(EVERY_KEY_CONFIG), []);
   });
 
   it('needs the app and its ports when screenshots or API examples are captured', () => {
