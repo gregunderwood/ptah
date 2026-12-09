@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "issue": 1,
+  "audience": "developers and product owners",
+  "noShowcase": false,
+  "story": {
+    "before": "Nobody could see the notes without opening the source.",
+    "change": "The notes are listed at the command line and on their own page.",
+    "why": "Anyone can check what is left to do in a second."
+  },
+  "evidence": [
+    {
+      "id": "notes-listed",
+      "kind": "terminal",
+      "proves": "Listing the notes prints each one with whether it is done, and how many there are.",
+      "setup": "node app/list-notes.mjs",
+      "capture": "pre-review",
+      "details": {}
+    },
+    {
+      "id": "notes-page",
+      "kind": "screenshots",
+      "proves": "The notes page lists every note.",
+      "setup": "",
+      "capture": "pre-review",
+      "details": { "pages": ["notes"], "mode": "after-only", "history": false }
+    }
+  ],
+  "buildObligations": ["A notes page the fixture app serves."]
+}

@@ -1,0 +1,21 @@
+{
+  "pullRequest": 101,
+  "items": [
+    {
+      "id": "notes-listed",
+      "kind": "terminal",
+      "commit": "abc1234def5678abc1234def5678abc1234def56",
+      "capturedAt": "2026-12-08T12:00:00Z",
+      "commentMarker": "<!-- showcase-terminal:notes-listed -->",
+      "command": "node app/list-notes.mjs",
+      "files": {
+        "data": "../../local/terminal/notes-listed/terminal.json",
+        "cast": "../../local/terminal/notes-listed/terminal.cast",
+        "mp4": "../../local/terminal/notes-listed/terminal.mp4",
+        "gif": "../../local/terminal/notes-listed/terminal.gif",
+        "poster": "../../local/terminal/notes-listed/terminal.png"
+      },
+      "summary": "node app/list-notes.mjs, exited 0"
+    }
+  ]
+}
