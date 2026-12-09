@@ -285,15 +285,17 @@ async function listStaleEvidence(pullRequestNumber, { planFile, config }) {
   const pullRequest = readPullRequest(pullRequestNumber);
   const comments = await gitHubIssueComments.list(pullRequestNumber);
   requireHeadPushedAndClean(pullRequest);
-  reportStale(
-    await buildStoryboardFromEvidence({
-      pullRequest,
-      comments,
-      gate: null,
-      planFile,
-      config,
-    }),
-  );
+  const storyboard = await buildStoryboardFromEvidence({
+    pullRequest,
+    comments,
+    gate: null,
+    planFile,
+    config,
+  });
+  printLines([
+    ...describeEvidenceFreshness(storyboard),
+    ...describeLeftOut(storyboard),
+  ]);
 }
 
 async function buildStoryboardFromEvidence({
@@ -537,33 +539,45 @@ function reportGathered(storyboard, paths) {
   );
   console.log(`  ${paths.storyboard}`);
   console.log(`The deck page, to open in a browser:\n  ${paths.deckPage}`);
-  reportStale(storyboard);
-  for (const item of storyboard.leftOut) {
-    console.log(
-      `Left out, never faked: ${item.id} (${item.kind}): ${item.reason}.`,
-    );
-  }
+  printLines([
+    ...describeEvidenceFreshness(storyboard),
+    ...describeLeftOut(storyboard),
+  ]);
   console.log(
     `\nWrite the narration in ${paths.narration}, by scene id, then ptah present publish --local ${storyboard.pullRequest} to look at it, and ptah present publish ${storyboard.pullRequest} to upload it.`,
   );
 }
 
-function reportStale(storyboard) {
+// With nothing captured, nothing can be stale, so it says so rather than calling the evidence current.
+export function describeEvidenceFreshness(storyboard) {
+  if ((storyboard.captured ?? []).length === 0) {
+    return [
+      'No captured evidence item was found on the PR or in this checkout’s manifest, so none can be stale.',
+    ];
+  }
   if (storyboard.stale.length === 0) {
-    console.log(
+    return [
       'Every evidence item is current: nothing it shows has changed since its capture.',
-    );
-    return;
+    ];
   }
-  console.log(
+  return [
     '\nStale: something it shows changed since its capture. Recapture, then run present again:',
+    ...storyboard.stale.map(
+      (item) => `  ${item.id} (${item.kind}): ${item.reason}`,
+    ),
+    ...storyboard.recaptureCommands.map((command) => `  $ ${command}`),
+  ];
+}
+
+export function describeLeftOut(storyboard) {
+  return storyboard.leftOut.map(
+    (item) =>
+      `Left out, never faked: ${item.id} (${item.kind}): ${item.reason}.`,
   );
-  for (const item of storyboard.stale) {
-    console.log(`  ${item.id} (${item.kind}): ${item.reason}`);
-  }
-  for (const command of storyboard.recaptureCommands) {
-    console.log(`  $ ${command}`);
-  }
+}
+
+function printLines(lines) {
+  for (const line of lines) console.log(line);
 }
 
 function countTotalMinutes(storyboard) {

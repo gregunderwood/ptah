@@ -148,6 +148,7 @@ export function buildStoryboard(inputs) {
     scenes,
     stale,
     recaptureCommands: [...new Set(stale.map((item) => item.command))],
+    captured: (inputs.evidence ?? []).map((item) => item.id),
     leftOut: listLeftOutEvidence(context),
   };
 }

@@ -2,7 +2,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PRESENTATION_MARKER,
+  describeEvidenceFreshness,
   describeGateProblem,
+  describeLeftOut,
   describePresentPaths,
   describeHeadProblem,
   describeStoryboardProblem,
@@ -380,5 +382,28 @@ describe('an existing storyboard', () => {
       ),
       null,
     );
+  });
+});
+
+describe('saying whether the evidence is current', () => {
+  it('says no evidence was captured, rather than calling it current, when nothing was', () => {
+    const storyboard = buildStoryboard(buildInputs({ evidence: [] }));
+    assert.deepEqual(describeEvidenceFreshness(storyboard), [
+      'No captured evidence item was found on the PR or in this checkout’s manifest, so none can be stale.',
+    ]);
+    assert.ok(
+      describeLeftOut(storyboard).some((line) =>
+        line.startsWith('Left out, never faked: '),
+      ),
+    );
+  });
+
+  it('calls captured evidence current when nothing it shows has changed', () => {
+    const storyboard = buildStoryboard(
+      buildInputs({ evidence: [{ ...API_ITEM, commit: HEAD }] }),
+    );
+    assert.deepEqual(describeEvidenceFreshness(storyboard), [
+      'Every evidence item is current: nothing it shows has changed since its capture.',
+    ]);
   });
 });
