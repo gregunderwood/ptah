@@ -5,7 +5,6 @@
 //   reel.mjs comment <pr> <media url base> <marker> <commenting pr>   print the Reel comment
 //   reel.mjs manifest <pr> <media url base> <marker>              record the reel in dist/showcase/<pr>/manifest.json
 
-import { execFileSync } from 'node:child_process';
 import {
   copyFileSync,
   existsSync,
@@ -14,22 +13,18 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { chromium } from 'playwright-core';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { mediaFileName } from './present.mjs';
 import { renderCardPage, renderOverlayPage } from './reel-cards.mjs';
 import {
   buildCardArguments,
   buildClipArguments,
-  buildJoinArguments,
   buildPanArguments,
   buildPosterArguments,
-  buildSoundtrackArguments,
   buildWipeArguments,
   findPanDistance,
   readPngSize,
-  renderConcatList,
 } from './reel-filters.mjs';
 import {
   LEFT_OUT_REASONS,
@@ -49,21 +44,23 @@ import {
 import { recordManifestItems } from './showcase-manifest.mjs';
 import { shortenCommit } from './storyboard.mjs';
 import { formatClock } from './walkthrough-media.mjs';
+import { FRAME_SIZE } from './video-encoding.mjs';
 import {
-  FRAME_SIZE,
-  readFfmpegPath,
-  readFfprobePath,
-} from './video-encoding.mjs';
+  PLAYER_TEMPLATE,
+  joinUnderNarration,
+  measureMediaSeconds,
+  numberFile,
+  readJson,
+  runFfmpeg,
+  shootPictures,
+  writeJson,
+} from './video-assembly.mjs';
 import { findProjectRoot } from '../config/project-root.mjs';
 import { setTimeout as pause } from 'node:timers/promises';
 
 export const REEL_KIND = 'reel';
 export const REEL_ITEM_ID = 'reel';
 
-const PLAYER_TEMPLATE = fileURLToPath(
-  new URL('../pr-video/player.html', import.meta.url),
-);
-const SILENT_REEL_FILE = 'reel-silent.mp4';
 const PLAYER_FILES = {
   page: 'index.html',
   data: 'videos.json',
@@ -378,35 +375,17 @@ function isVideo(file) {
   return file.endsWith('.mp4');
 }
 
-function measureMediaSeconds(file) {
-  const output = execFileSync(
-    readFfprobePath(),
-    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file],
-    { encoding: 'utf8' },
-  );
-  return Number(output.trim());
-}
-
-// Shot by the same Chrome the walkthroughs record with, so cards and captions share their fonts.
 async function renderPictures(plan, paths) {
-  const browser = await chromium.launch({ channel: 'chrome' });
-  try {
-    const page = await browser.newPage({ viewport: FRAME_SIZE });
-    for (const [index, segment] of plan.segments.entries()) {
-      for (const [name, picture] of Object.entries(
-        describeSegmentPictures(segment),
-      )) {
-        await page.setContent(picture.html);
-        await page.evaluate(() => document.fonts.ready);
-        await page.screenshot({
-          path: picturePath(paths, index, name),
-          omitBackground: picture.isOverlay,
-        });
-      }
-    }
-  } finally {
-    await browser.close();
-  }
+  await shootPictures(
+    plan.segments.flatMap((segment, index) =>
+      Object.entries(describeSegmentPictures(segment)).map(
+        ([name, picture]) => ({
+          ...picture,
+          file: picturePath(paths, index, name),
+        }),
+      ),
+    ),
+  );
 }
 
 function describeSegmentPictures(segment) {
@@ -436,16 +415,13 @@ function overlayPicture(overlay) {
 }
 
 function picturePath(paths, index, name) {
-  return join(
-    paths.picturesDir,
-    `${String(index + 1).padStart(2, '0')}-${name}.png`,
-  );
+  return join(paths.picturesDir, numberFile(index, name, 'png'));
 }
 
 function encodeSegment(segment, index, context) {
   const output = join(
     context.paths.segmentsDir,
-    `${String(index + 1).padStart(2, '0')}-${segment.kind}.mp4`,
+    numberFile(index, segment.kind, 'mp4'),
   );
   runFfmpeg(SEGMENT_ENCODERS[segment.kind](segment, index, output, context));
   return output;
@@ -510,12 +486,13 @@ function readImageSize(file) {
 }
 
 function writePlayer(plan, segmentFiles, paths) {
-  const listFile = join(paths.segmentsDir, 'segments.txt');
-  writeFileSync(listFile, renderConcatList(segmentFiles));
   const video = join(paths.playerDir, PLAYER_FILES.video);
-  const silentVideo = join(paths.segmentsDir, SILENT_REEL_FILE);
-  runFfmpeg(buildJoinArguments({ listFile, output: silentVideo }));
-  addSoundtrack(plan, silentVideo, video);
+  joinUnderNarration({
+    segmentFiles,
+    segmentsDir: paths.segmentsDir,
+    placements: listNarrationPlacements(plan),
+    output: video,
+  });
   runFfmpeg(
     buildPosterArguments({
       video,
@@ -525,17 +502,6 @@ function writePlayer(plan, segmentFiles, paths) {
   );
   copyFileSync(PLAYER_TEMPLATE, join(paths.playerDir, PLAYER_FILES.page));
   writeJson(join(paths.playerDir, PLAYER_FILES.data), buildPlayerData(plan));
-}
-
-function addSoundtrack(plan, silentVideo, video) {
-  const placements = listNarrationPlacements(plan);
-  if (placements.length === 0) {
-    copyFileSync(silentVideo, video);
-    return;
-  }
-  runFfmpeg(
-    buildSoundtrackArguments({ video: silentVideo, placements, output: video }),
-  );
 }
 
 function reportReel(plan, paths) {
@@ -596,21 +562,6 @@ function recordReelInManifest(pullRequestNumber, mediaUrlBase, marker) {
     capturedAt: new Date().toISOString(),
   });
   console.log(`  ${recordManifestItems(pullRequestNumber, [item])}`);
-}
-
-function runFfmpeg(ffmpegArguments) {
-  execFileSync(readFfmpegPath(), ffmpegArguments, {
-    stdio: ['ignore', 'inherit', 'inherit'],
-  });
-}
-
-function readJson(file) {
-  return JSON.parse(readFileSync(file, 'utf8'));
-}
-
-function writeJson(file, value) {
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
 }
 
 export function parseArguments(commandLine) {

@@ -252,7 +252,7 @@ config>` with the app started by the config's `webServer` or by the project's ow
   ``For the showcase plan's `<id>` item.`` It records a `walkthrough` item per walkthrough in the
   manifest, under its plan id.
 - **`--box <address>` records demos on a real dev box**, not walkthroughs on the stack. A demo
-  is a script written with `ptah/walkthrough`, in the adapter's `demos.folder` with its
+  script, which records a demo, is written with `ptah/walkthrough`, in the adapter's `demos.folder` with its
   `demos.suffix`, recorded by `demos.record` with `PTAH_BOX_URL` set to the box and
   `PTAH_RECORDINGS_FOLDER` to `demos.recordingsFolder`. It takes no stack lock, starts no app and
   resets nothing: the demo drives the box's own app and leaves it as the demo left it. Each demo
@@ -416,3 +416,59 @@ A 1920 × 1080, 30 fps mp4 of about one to two minutes, made from the storyboard
 `narration.json` applied and narrated by the deck's clips. It stays under two minutes, keeping the
 title, the story, the first walkthrough and the end card, then the rest by priority. It needs the
 system ffmpeg and ffprobe, and refuses a storyboard not built at the PR's head.
+
+## A narrated demo of a project
+
+```bash
+ptah demo --local <name>   # renders it only, into dist/showcase/demos/<name>/
+ptah demo <name>           # renders it and publishes it with a player page; posts nothing
+```
+
+A demo belongs to no PR, such as how to install a project: several recordings joined into one
+video to share as one link. A demo script records one of its clips on a dev box; a demo file
+joins its clips, from that or any other local recording, into the one video. It is made from the
+same recordings and tools as PR evidence, and looks and sounds like a reel.
+
+- **A demo file describes it**: `<name>.demo.json` in the adapter's `demos.filesFolder`, which
+  defaults to `demos.folder`, beside the demo scripts, or else to `demos`. A project that records
+  no demo on a box sets `filesFolder` alone. Its `title` goes on the opening card. Its `chapters`, in order, each have a `card`,
+  the words on the card shown before it; `narration`, the words spoken over it, which may be left
+  out; and `clips`, the recordings it shows, each a path under the project's
+  `dist/showcase/local/`. A folder holding one mp4 names it, such as `terminal/notes-listed` from
+  `ptah terminal --local notes-listed`. A folder holding several, such as `walkthrough-player`
+  from `ptah walkthrough --local`, needs the file named: `walkthrough-player/notes-tour.mp4`. A
+  demo script recorded on a box lands in its own folder under `demos.recordingsFolder`, such as
+  `demos/add-note` when that is `dist/showcase/local/demos`.
+
+  ```json
+  {
+    "title": "Getting started with the notes app",
+    "chapters": [
+      {
+        "card": "List the notes from a terminal",
+        "narration": "Start at the command line. One command lists every note.",
+        "clips": ["terminal/notes-listed"]
+      },
+      {
+        "card": "Find the notes in the browser",
+        "narration": "Then open the app. The notes are one click away.",
+        "clips": ["walkthrough-player/notes-tour.mp4"]
+      }
+    ]
+  }
+  ```
+
+- **A clip never recorded is refused before anything is rendered or voiced**, naming the chapter
+  and the folder, since Polly is paid for by the character.
+- **The video opens on the title card and puts a card before each chapter**, then plays the
+  chapter's clips at their recorded pace. It is a 1920 × 1080, 30 fps mp4 with the reel's cards
+  and encoding, and has no length limit.
+- **A chapter's narration starts on its card and runs on over its clips**, in the adapter's
+  `narration` voice. When it outlasts them, the last clip's final frame holds until it ends. A
+  clip is named by a hash of its words and voice and kept in the demo's `narration/` folder, so a
+  rerun voices only words that changed. With `--local`, narration Polly cannot voice stays muted.
+- **Publishing replaces the demo's folder** in the media bucket, `<prefix>/demo/<name>/` with
+  `no-cache`, beside the repository's PR folders, such as `pr/notes-app/demo/getting-started/`.
+  The link stays the same across reruns and is printed, and nothing is posted on GitHub.
+- **The bucket deletes a demo `media.retentionDays` days after it is published**, as it does PR
+  media. `ptah demo` prints the date; publishing it again renews it.

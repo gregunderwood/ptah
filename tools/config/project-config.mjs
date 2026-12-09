@@ -21,6 +21,7 @@ export const DEFAULT_MEDIA_PREFIX = `pr/${REPOSITORY_PLACEHOLDER}`;
 export const DEFAULT_GATE_CHECK_NAME = 'gate';
 export const DEFAULT_NARRATION_VOICE = { voiceId: 'Ruth', engine: 'neural' };
 export const DEFAULT_MEDIA_RETENTION_DAYS = 180;
+export const DEFAULT_DEMO_FILES_FOLDER = 'demos';
 export const WHOLE_CHECKOUT = '';
 
 const KEBAB_CASE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -74,7 +75,14 @@ const KEYS_BY_SECTION = {
   ],
   'routes.fromSources.pageFiles[]': ['file', 'prefix'],
   walkthroughs: ['folder', 'suffix', 'record', 'recordingsFolder'],
-  demos: ['folder', 'suffix', 'record', 'recordingsFolder', 'devBoxes'],
+  demos: [
+    'folder',
+    'suffix',
+    'record',
+    'recordingsFolder',
+    'devBoxes',
+    'filesFolder',
+  ],
   video: ['record', 'videosFolder'],
   redGreen: ['projectMarker', 'projectFolders', 'sharedPaths'],
   scenarios: ['folder', 'suffix', 'capture', 'safetySet', 'safetySetTriggers'],
@@ -264,6 +272,20 @@ function checkCommandSection(evidenceKinds, kind, key, section, requiredKeys) {
 function checkDemos(demos, refusedHosts) {
   if (demos === undefined) return [];
   if (!isPlainObject(demos)) return ['demos must be an object'];
+  const filesFolderProblems =
+    demos.filesFolder === undefined || isFilledString(demos.filesFolder)
+      ? []
+      : ['demos.filesFolder must name the folder that holds the demo files'];
+  if (isOnlyJoiningDemos(demos)) return filesFolderProblems;
+  return [...filesFolderProblems, ...checkDemoRecording(demos, refusedHosts)];
+}
+
+// A project may join recorded clips into demos without recording any demo on a box itself.
+function isOnlyJoiningDemos(demos) {
+  return Object.keys(demos).every((key) => key === 'filesFolder');
+}
+
+function checkDemoRecording(demos, refusedHosts) {
   const missing = DEMO_COMMAND_KEYS.filter(
     (key) => !isFilledString(demos[key]),
   ).map((key) => `demos.${key} is missing`);
@@ -360,6 +382,15 @@ function withAppDefaults(app = {}) {
     ports: {},
     ...app,
   };
+}
+
+// Demo files sit beside the demo scripts unless the adapter names a folder of their own.
+export function resolveDemoFilesFolder(config) {
+  return (
+    config.demos?.filesFolder ??
+    config.demos?.folder ??
+    DEFAULT_DEMO_FILES_FOLDER
+  );
 }
 
 // The repository's name is in the prefix so two repos' PR numbers never share a folder.

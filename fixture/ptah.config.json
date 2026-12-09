@@ -49,5 +49,8 @@
     "stackName": "fixture-pr-media",
     "region": "us-east-2",
     "profile": "fixture"
+  },
+  "narration": {
+    "region": "us-east-1"
   }
 }

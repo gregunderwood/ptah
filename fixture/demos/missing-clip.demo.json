@@ -1,0 +1,15 @@
+{
+  "title": "Searching the notes",
+  "chapters": [
+    {
+      "card": "List the notes from a terminal",
+      "narration": "Start at the command line, where one command lists every note.",
+      "clips": ["terminal/notes-listed"]
+    },
+    {
+      "card": "Search the notes",
+      "narration": "Then search them by a word in the title.",
+      "clips": ["terminal/notes-searched"]
+    }
+  ]
+}

@@ -327,7 +327,7 @@ function renderPage(body, background) {
   html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: ${background}; }
   body { font-family: ${FONT}; color: ${TEXT}; }
   .card { box-sizing: border-box; height: 1080px; padding: 150px 160px 0; border-left: 14px solid ${ACCENT}; }
-  .title, .end { display: flex; flex-direction: column; justify-content: center; padding-top: 0; }
+  .title, .end, .chapter { display: flex; flex-direction: column; justify-content: center; padding-top: 0; }
   .eyebrow { margin: 0 0 28px; font-size: 34px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: ${ACCENT}; }
   h1 { margin: 0 0 44px; max-width: 1560px; font-size: 72px; line-height: 1.15; font-weight: 700; }
   .title h1 { font-size: 88px; }

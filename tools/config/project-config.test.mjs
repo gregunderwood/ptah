@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   applyDefaults,
+  resolveDemoFilesFolder,
   describeShellVariables,
   findConfigFile,
   loadProjectConfig,
@@ -66,6 +67,7 @@ const EVERY_KEY_CONFIG = {
     record: 'npx playwright test --config e2e/playwright.demo.config.ts',
     recordingsFolder: 'dist/demos',
     devBoxes: ['bench-box'],
+    filesFolder: 'showcase/demos',
   },
   video: { record: 'npx playwright test', videosFolder: 'dist/videos' },
   redGreen: {
@@ -269,6 +271,20 @@ describe('validating a project config', () => {
     );
   });
 
+  it('takes a demos section that only names where demo files are, for a project that joins demos but records none on a box', () => {
+    assert.deepEqual(
+      validateProjectConfig({
+        ...MINIMAL_CONFIG,
+        demos: { filesFolder: 'showcase/demos' },
+      }),
+      [],
+    );
+    assert.deepEqual(
+      validateProjectConfig({ ...MINIMAL_CONFIG, demos: { filesFolder: '' } }),
+      ['demos.filesFolder must name the folder that holds the demo files'],
+    );
+  });
+
   it('refuses an allowed copy that names no path', () => {
     assert.deepEqual(
       validateProjectConfig({
@@ -307,6 +323,26 @@ describe('filling in the defaults', () => {
     assert.deepEqual(config.doctor.allowedCopies, []);
     assert.equal(config.demos, null);
     assert.equal(config.app.apiReadyPath, '/');
+  });
+
+  it('finds demo files in demos.filesFolder, else beside the demo scripts, else in demos', () => {
+    const withDemos = (demos) =>
+      resolveDemoFilesFolder(
+        applyDefaults({ ...MINIMAL_CONFIG, demos }, PROJECT),
+      );
+    assert.equal(
+      withDemos({ filesFolder: 'showcase/demos' }),
+      'showcase/demos',
+    );
+    assert.equal(withDemos(EVERY_KEY_CONFIG.demos), 'showcase/demos');
+    assert.equal(
+      withDemos({ ...EVERY_KEY_CONFIG.demos, filesFolder: undefined }),
+      'e2e/demos',
+    );
+    assert.equal(
+      resolveDemoFilesFolder(applyDefaults(MINIMAL_CONFIG, PROJECT)),
+      'demos',
+    );
   });
 });
 

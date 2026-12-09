@@ -22,6 +22,7 @@ declare -A SHELL_COMMANDS=(
   [terminal]="tools/showcase/terminal.sh"
   [present]="tools/showcase/present.sh"
   [reel]="tools/showcase/reel.sh"
+  [demo]="tools/showcase/demo.sh"
   [media-deploy]="tools/pr-media/deploy.sh"
 )
 
@@ -62,6 +63,7 @@ fail_with_usage() {
     echo "  terminal <pr> <id> -- <command> a recorded terminal session"
     echo "  present <pr> | publish | stale  the PR's deck"
     echo "  reel <pr>                       the PR's reel"
+    echo "  demo [--local] <name>           a demo file's recorded clips as one narrated video"
     echo "  media-deploy                    create or update the PR media bucket"
     echo "  --version                       the installed ptah's version"
   } >&2
