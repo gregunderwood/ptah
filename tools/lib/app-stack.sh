@@ -1,0 +1,103 @@
+# Sourced by ptah screenshots and ptah api-examples, after project.sh, console.sh, failure.sh and stack-lock.sh:
+# a throwaway copy of the project's app, started and stopped as its ptah config says.
+# The caller sets TOOL_NAME, SERVER_PORT, WEB_PORT, PULL_REQUEST and WORK_DIR.
+
+readonly STARTUP_ATTEMPTS=240
+readonly STARTUP_POLL_SECONDS=1
+
+APP_PROCESS=""
+SHOULD_SEED_HISTORY=false
+STARTED_SIDES=()
+
+require_free_port() {
+  local port=$1
+  if is_port_listening "$port"; then
+    fail "something is already listening on port $port. Stop it, or choose other ports in the app.ports section of ptah.config."
+  fi
+}
+
+is_port_listening() {
+  [[ -n "$(ss -ltnH "sport = :$1")" ]]
+}
+
+# The adapter's start command runs in the side's checkout and learns everything it needs from these variables.
+app_environment() {
+  local checkout=$1 side=$2
+  echo PTAH_SIDE="$side"
+  echo PTAH_CHECKOUT="$checkout"
+  echo PTAH_PULL_REQUEST="$PULL_REQUEST"
+  echo PTAH_SERVER_PORT="$SERVER_PORT"
+  echo PTAH_WEB_PORT="$WEB_PORT"
+  echo PTAH_WORK_DIR="$WORK_DIR"
+  echo PTAH_SEED_HISTORY="$($SHOULD_SEED_HISTORY && echo 1 || echo 0)"
+}
+
+start_app() {
+  local checkout=$1 side=$2 ready_url=$3
+  local log_name="$side-app.log"
+  say "Starting the app for $side, from $(git -C "$checkout" rev-parse --short HEAD), on ports $SERVER_PORT and $WEB_PORT"
+  local environment
+  mapfile -t environment < <(app_environment "$checkout" "$side")
+  (cd "$checkout" && exec setsid env "${environment[@]}" bash -c "$PTAH_APP_START") >"$WORK_DIR/$log_name" 2>&1 &
+  APP_PROCESS=$!
+  STARTED_SIDES+=("$checkout:$side")
+  remember_stack_process_group "$APP_PROCESS"
+  wait_until_answering "$ready_url" "$APP_PROCESS" "$log_name"
+}
+
+wait_until_answering() {
+  local url=$1 process=$2 log_name=$3
+  local attempt
+  for attempt in $(seq 1 "$STARTUP_ATTEMPTS"); do
+    kill -0 "$process" 2>/dev/null || fail_with_log "the app exited while starting" "$log_name"
+    curl -sf -o /dev/null "$url" && return 0
+    sleep "$STARTUP_POLL_SECONDS"
+  done
+  fail_with_log "$url never answered" "$log_name"
+}
+
+stop_app() {
+  stop_process_group "$APP_PROCESS"
+  APP_PROCESS=""
+  wait_until_ports_free || fail "ports $SERVER_PORT and $WEB_PORT are still in use after stopping the app"
+}
+
+wait_until_ports_free() {
+  local attempt
+  for attempt in $(seq 1 "$STARTUP_ATTEMPTS"); do
+    are_ports_free && return 0
+    sleep "$STARTUP_POLL_SECONDS"
+  done
+  return 1
+}
+
+are_ports_free() {
+  ! is_port_listening "$SERVER_PORT" && ! is_port_listening "$WEB_PORT"
+}
+
+# The adapter's stop command clears what its start left behind, such as a database, once per side started.
+run_app_stop_commands() {
+  [[ -n "$PTAH_APP_STOP" ]] || return 0
+  local started checkout side environment
+  for started in "${STARTED_SIDES[@]}"; do
+    checkout="${started%:*}"
+    side="${started##*:}"
+    mapfile -t environment < <(app_environment "$checkout" "$side")
+    (cd "$checkout" && env "${environment[@]}" bash -c "$PTAH_APP_STOP") >>"$WORK_DIR/stop.log" 2>&1 ||
+      echo "$TOOL_NAME: the app's stop command failed for $side; see what it left behind." >&2
+  done
+}
+
+tear_down_app() {
+  stop_process_group "$APP_PROCESS"
+  run_app_stop_commands
+  warn_if_still_listening "$SERVER_PORT"
+  warn_if_still_listening "$WEB_PORT"
+}
+
+warn_if_still_listening() {
+  local port=$1
+  if is_port_listening "$port"; then
+    echo "$TOOL_NAME: something still listens on port $port after tear-down; stop it by hand." >&2
+  fi
+}

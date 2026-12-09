@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# ptah <command> [arguments...]
+# Runs one of the development cycle's tools in the project checkout it is called from, configured by that project's ptah.config.
+
+set -euo pipefail
+
+readonly TOOLS_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+
+declare -A NODE_COMMANDS=(
+  [plan]="tools/showcase/plan-comment.mjs"
+  [config]="tools/config/config-command.mjs"
+)
+
+declare -A SHELL_COMMANDS=(
+  [screenshots]="tools/pr-screenshots.sh"
+  [video]="tools/pr-video.sh"
+  [walkthrough]="tools/showcase/walkthrough.sh"
+  [api-examples]="tools/showcase/api-capture.sh"
+  [red-green]="tools/showcase/red-green.sh"
+  [terminal]="tools/showcase/terminal.sh"
+  [present]="tools/showcase/present.sh"
+  [reel]="tools/showcase/reel.sh"
+  [media-deploy]="tools/pr-media/deploy.sh"
+)
+
+main() {
+  local command="${1:-}"
+  [[ -n "$command" ]] || fail_with_usage
+  shift
+  if [[ -n "${NODE_COMMANDS[$command]:-}" ]]; then
+    exec node "$TOOLS_ROOT/${NODE_COMMANDS[$command]}" "$@"
+  fi
+  if [[ -n "${SHELL_COMMANDS[$command]:-}" ]]; then
+    exec "$TOOLS_ROOT/${SHELL_COMMANDS[$command]}" "$@"
+  fi
+  fail_with_usage
+}
+
+fail_with_usage() {
+  {
+    echo "Usage: ptah <command> [arguments...]"
+    echo
+    echo "  plan check|render|post|read     the issue's showcase plan"
+    echo "  config check|show|shell         this project's ptah.config"
+    echo "  screenshots <pr> <page>...      before and after screenshots of pages"
+    echo "  walkthrough <pr> [name...]      paced walkthrough videos"
+    echo "  video <pr> [spec...]            the end-to-end specs at test speed"
+    echo "  api-examples <pr>               the plan's API requests on base and head"
+    echo "  red-green <pr> [spec...]        regression specs red at base, green at head"
+    echo "  terminal <pr> <id> -- <command> a recorded terminal session"
+    echo "  present <pr> | publish | stale  the PR's deck"
+    echo "  reel <pr>                       the PR's reel"
+    echo "  media-deploy                    create or update the PR media bucket"
+  } >&2
+  exit 2
+}
+
+main "$@"
