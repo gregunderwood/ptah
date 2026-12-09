@@ -65,6 +65,8 @@ const INSTALLED_PACKAGES = 'package-lock.json';
 const WHOLE_CHECKOUT = '';
 const NO_PROJECT_SETTINGS = {
   evidenceDependencies: {},
+  appEvidenceDependencies: {},
+  defaultApp: null,
   redGreen: { projectFolders: [], sharedPaths: [] },
 };
 const TRANSCRIPT_LINES_ON_SLIDE = 14;
@@ -87,17 +89,17 @@ const RECAPTURE_COMMANDS = {
 
 // A path ending in a slash, or the whole checkout, covers everything under it but tests, which change nothing on screen; any other path is one file.
 const EVIDENCE_DEPENDENCIES = {
-  screenshots: (context) => [
-    ...listProjectDependencies(context, 'screenshots'),
+  screenshots: (context, item) => [
+    ...listProjectDependencies(context, item),
     INSTALLED_PACKAGES,
   ],
   walkthrough: (context, item) => [
-    ...listProjectDependencies(context, 'walkthrough'),
+    ...listProjectDependencies(context, item),
     INSTALLED_PACKAGES,
     ...listWalkthroughScripts(context, item),
   ],
-  'api-examples': (context) => [
-    ...listProjectDependencies(context, 'api-examples'),
+  'api-examples': (context, item) => [
+    ...listProjectDependencies(context, item),
     INSTALLED_PACKAGES,
   ],
   'red-green': (context, item) => listRedGreenDependencies(context, item),
@@ -365,8 +367,19 @@ function listWalkthroughScripts(context, item) {
   return [item.script, ...plannedScripts].filter(Boolean);
 }
 
-function listProjectDependencies(context, kind) {
-  return context.project.evidenceDependencies[kind] ?? [WHOLE_CHECKOUT];
+// An app's own files for the kind come first, so a change to one app leaves another app's captures fresh.
+function listProjectDependencies(context, item) {
+  const { appEvidenceDependencies = {}, evidenceDependencies } =
+    context.project;
+  const appDependencies =
+    appEvidenceDependencies[findEvidenceApp(context, item)]?.[item.kind];
+  return appDependencies ?? evidenceDependencies[item.kind] ?? [WHOLE_CHECKOUT];
+}
+
+function findEvidenceApp(context, item) {
+  return (
+    item.app ?? findPlanItem(context, item)?.app ?? context.project.defaultApp
+  );
 }
 
 // A spec is judged with its whole project and the shared paths, since a change to a helper or config there can turn it red.
@@ -449,6 +462,10 @@ function describeScreenshotOptions(context, item) {
     planItems.length > 0 &&
     planItems.every((planItem) => planItem.details.mode === 'after-only');
   const options = [];
+  const appName = findEvidenceApp(context, item);
+  if (appName && appName !== context.project.defaultApp) {
+    options.push(`--app ${appName}`);
+  }
   if (isPlannedAfterOnly || !hasBefore) options.push('--after-only');
   if (planItems.some((planItem) => planItem.details.history)) {
     options.push('--history');

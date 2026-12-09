@@ -1,23 +1,21 @@
 #!/usr/bin/env bash
-# ptah walkthrough [--plan <file>] <pr> [name...]
-# ptah walkthrough --local [--plan <file>] [name...]
+# ptah walkthrough [--app <name>] [--plan <file>] <pr> [name...]
+# ptah walkthrough --local [--app <name>] [--plan <file>] [name...]
 # ptah walkthrough --local --box <address> <demo>...
 # Records the showcase plan's walkthroughs, or the named ones, with the project's recorder, uploads them with a player page, and posts them on the PR.
 # A name is a plan item's id or a walkthrough's file name without its suffix; each is recorded under its plan id.
-# With --local it records them and writes the player page, and uploads and posts nothing; with no plan or names it records every walkthrough.
+# Each plan item is recorded by its own app's recorder, from that app's folder; a file name given by hand is --app's, the default app's unless named.
+# With --local it records them and writes the player page, and uploads and posts nothing; with no plan or names it records every walkthrough of --app's.
 # With --box it records the named demos on a dev box the adapter lists, with no stack, and writes an mp4 and a GIF for each, uploading nothing.
 # When and how to use it: the showcase reference in the ptah plugin.
 
 set -euo pipefail
 
-readonly USAGE="Usage: ptah walkthrough [--plan <file>] <pr> [name...]   or   ptah walkthrough --local [--plan <file>] [name...]   or   ptah walkthrough --local --box <address> <demo>..."
+readonly USAGE="Usage: ptah walkthrough [--app <name>] [--plan <file>] <pr> [name...]   or   ptah walkthrough --local [--app <name>] [--plan <file>] [name...]   or   ptah walkthrough --local --box <address> <demo>..."
 readonly TOOLS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$TOOLS_ROOT/tools/lib/project.sh"
 readonly TOOL_NAME="walkthrough"
 readonly COMMENT_MARKER="<!-- showcase-walkthrough -->"
-readonly WALKTHROUGHS_SOURCE="$PTAH_WALKTHROUGHS_FOLDER"
-readonly WALKTHROUGH_SUFFIX="$PTAH_WALKTHROUGHS_SUFFIX"
-readonly RECORDINGS_FOLDER="$PROJECT_ROOT/$PTAH_WALKTHROUGHS_RECORDINGS_FOLDER"
 readonly PLAYER_TEMPLATE="$TOOLS_ROOT/tools/pr-video/player.html"
 readonly MEDIA_SCRIPT="$TOOLS_ROOT/tools/showcase/walkthrough-media.mjs"
 readonly CHECK_BOX_SCRIPT="$TOOLS_ROOT/tools/showcase/check-box.mjs"
@@ -35,9 +33,12 @@ PULL_REQUEST=""
 IS_LOCAL=false
 PLAN_FILE=""
 BOX_ADDRESS=""
+REQUESTED_APP=""
 REQUESTED_NAMES=()
 WALKTHROUGHS=()
 WALKTHROUGH_IDS=()
+WALKTHROUGH_APPS=()
+WALKTHROUGH_SCRIPTS=()
 WORK_DIR=""
 PLAYER_FOLDER=""
 FFMPEG_PATH=""
@@ -53,7 +54,6 @@ main() {
 }
 
 record_walkthroughs_on_stack() {
-  require_walkthroughs_configured
   require_publishing_ready
   FFMPEG_PATH="$(find_ffmpeg)"
   choose_walkthroughs
@@ -78,6 +78,7 @@ parse_arguments() {
     case "$1" in
       --local) IS_LOCAL=true && PULL_REQUEST="local" ;;
       --plan) PLAN_FILE="$(realpath "${2:?$USAGE}")" && shift ;;
+      --app) REQUESTED_APP="${2:?$USAGE}" && shift ;;
       --box) BOX_ADDRESS="${2:?$USAGE}" && shift ;;
       *) usage_error ;;
     esac
@@ -98,6 +99,7 @@ parse_arguments() {
 parse_demo_arguments() {
   $IS_LOCAL || fail "a box records only under --local, which uploads and posts nothing"
   [[ -z "$PLAN_FILE" ]] || fail "a box records demos by name, not a showcase plan's walkthroughs"
+  [[ -z "$REQUESTED_APP" ]] || fail "a box records demos, which belong to no app"
   [[ $# -ge 1 ]] || usage_error
   REQUESTED_NAMES=("$@")
 }
@@ -112,8 +114,8 @@ require_publishing_ready() {
 }
 
 require_walkthroughs_configured() {
-  [[ -n "$PTAH_WALKTHROUGHS_RECORD" && -n "$WALKTHROUGHS_SOURCE" ]] ||
-    fail "ptah.config needs the walkthroughs section before walkthroughs can be recorded"
+  [[ -n "$PTAH_WALKTHROUGHS_RECORD" && -n "$PTAH_WALKTHROUGHS_FOLDER" ]] ||
+    fail "ptah.config needs the walkthroughs section for $(describe_app) before walkthroughs can be recorded"
 }
 
 usage_error() {
@@ -127,45 +129,66 @@ choose_walkthroughs() {
     plan_source=(--plan "$PLAN_FILE")
   elif ! $IS_LOCAL; then
     plan_source=(--pull-request "$PULL_REQUEST")
-  elif [[ ${#REQUESTED_NAMES[@]} -eq 0 ]]; then
-    name_every_walkthrough
   fi
   local chosen
-  chosen="$(PTAH_WALKTHROUGHS_FOLDER="$WALKTHROUGHS_SOURCE" PTAH_WALKTHROUGHS_SUFFIX="$WALKTHROUGH_SUFFIX" \
-    node "$MEDIA_SCRIPT" choose "${plan_source[@]}" "${REQUESTED_NAMES[@]}")" ||
+  chosen="$(node "$MEDIA_SCRIPT" choose ${REQUESTED_APP:+--app "$REQUESTED_APP"} "${plan_source[@]}" "${REQUESTED_NAMES[@]}")" ||
     fail "could not choose the walkthroughs, for the reason above"
-  local id name
-  while IFS=$'\t' read -r id name; do
-    [[ -f "$WALKTHROUGHS_SOURCE/$name$WALKTHROUGH_SUFFIX" ]] ||
-      fail "there is no walkthrough $WALKTHROUGHS_SOURCE/$name$WALKTHROUGH_SUFFIX"
+  local id app name script
+  while IFS=$'\t' read -r id app name script; do
+    [[ -f "$script" ]] || fail "there is no walkthrough $script"
     WALKTHROUGH_IDS+=("$id")
+    WALKTHROUGH_APPS+=("$app")
     WALKTHROUGHS+=("$name")
-    echo "  $id: $WALKTHROUGHS_SOURCE/$name$WALKTHROUGH_SUFFIX"
+    WALKTHROUGH_SCRIPTS+=("$script")
+    echo "  $id: $script"
   done <<<"$chosen"
+  require_names_apart
 }
 
-# A local run with no plan to read records every walkthrough in the folder.
-name_every_walkthrough() {
-  local script
-  for script in "$WALKTHROUGHS_SOURCE"/*"$WALKTHROUGH_SUFFIX"; do
-    REQUESTED_NAMES+=("$(basename "$script" "$WALKTHROUGH_SUFFIX")")
+# The recordings of every app are gathered in one folder by name, so two apps' walkthroughs cannot share one.
+require_names_apart() {
+  local repeated
+  repeated="$(printf '%s\n' "${WALKTHROUGHS[@]}" | sort | uniq -d)"
+  [[ -z "$repeated" ]] || fail "two walkthroughs are named $repeated; rename one, since their recordings would share a folder"
+}
+
+# In the order the walkthroughs first name them, each once.
+list_walkthrough_apps() {
+  printf '%s\n' "${WALKTHROUGH_APPS[@]}" | awk '!seen[$0]++'
+}
+
+record_walkthroughs() {
+  mkdir -p "$WORK_DIR/recordings"
+  local app
+  for app in $(list_walkthrough_apps); do
+    record_app_walkthroughs "$app"
   done
+  grep -E " s at the (review|present) tempo|^  (scene|the walkthrough) " "$WORK_DIR/stack.log" || true
 }
 
 # Cleared first, so a walkthrough left out of this run cannot be posted from an older one.
-# The project's recorder gets the scripts as arguments and writes one folder per walkthrough into its recordings folder.
-record_walkthroughs() {
-  say "Recording ${WALKTHROUGHS[*]}"
-  rm -rf "$RECORDINGS_FOLDER"
-  local scripts=()
-  local name
-  for name in "${WALKTHROUGHS[@]}"; do
-    scripts+=("$WALKTHROUGHS_SOURCE/$name$WALKTHROUGH_SUFFIX")
+# The app's recorder gets the scripts as arguments and writes one folder per walkthrough into its recordings folder.
+record_app_walkthroughs() {
+  local app=$1
+  load_app_config "$app"
+  require_walkthroughs_configured
+  local recordings_folder="$PROJECT_ROOT/$PTAH_WALKTHROUGHS_RECORDINGS_FOLDER"
+  local names=() scripts=() index
+  for index in "${!WALKTHROUGHS[@]}"; do
+    [[ "${WALKTHROUGH_APPS[$index]}" == "$app" ]] || continue
+    names+=("${WALKTHROUGHS[$index]}")
+    scripts+=("${WALKTHROUGH_SCRIPTS[$index]}")
   done
-  FFMPEG="$FFMPEG_PATH" PTAH_RECORDINGS_FOLDER="$RECORDINGS_FOLDER" \
-    bash -c "$PTAH_WALKTHROUGHS_RECORD"' "$@"' _ "${scripts[@]}" >"$WORK_DIR/stack.log" 2>&1 ||
+  say "Recording ${names[*]}$(describe_on_app)"
+  rm -rf "$recordings_folder"
+  FFMPEG="$FFMPEG_PATH" PTAH_RECORDINGS_FOLDER="$recordings_folder" \
+    bash -c "$PTAH_WALKTHROUGHS_RECORD"' "$@"' _ "${scripts[@]}" >>"$WORK_DIR/stack.log" 2>&1 ||
     fail_with_log "a walkthrough failed, so there is nothing worth posting" stack.log
-  grep -E " s at the (review|present) tempo|^  (scene|the walkthrough) " "$WORK_DIR/stack.log" || true
+  local name
+  for name in "${names[@]}"; do
+    [[ -d "$recordings_folder/$name" ]] || fail "the recorder for $(describe_app) left no $recordings_folder/$name"
+    cp -r "$recordings_folder/$name" "$WORK_DIR/recordings/$name"
+  done
 }
 
 # Kept in dist, not the work folder, so the player can still be opened locally after this script ends.
@@ -175,12 +198,12 @@ write_player() {
   rm -rf "$PLAYER_FOLDER"
   mkdir -p "$PLAYER_FOLDER"
   cp "$PLAYER_TEMPLATE" "$PLAYER_FOLDER/index.html"
-  local named_ids=() index
+  local named_recordings=() index
   for index in "${!WALKTHROUGHS[@]}"; do
-    named_ids+=("${WALKTHROUGHS[$index]}=${WALKTHROUGH_IDS[$index]}")
+    named_recordings+=("${WALKTHROUGHS[$index]}=${WALKTHROUGH_IDS[$index]}=${WALKTHROUGH_APPS[$index]}")
   done
-  PTAH_WALKTHROUGHS_FOLDER="$WALKTHROUGHS_SOURCE" PTAH_WALKTHROUGHS_SUFFIX="$WALKTHROUGH_SUFFIX" \
-    node "$MEDIA_SCRIPT" player "$RECORDINGS_FOLDER" "$PLAYER_FOLDER" "$PULL_REQUEST" "${HEAD_SHA:0:7}" "${named_ids[@]}"
+  node "$MEDIA_SCRIPT" player "$WORK_DIR/recordings" "$PLAYER_FOLDER" "$PULL_REQUEST" "${HEAD_SHA:0:7}" \
+    "${named_recordings[@]}"
 }
 
 convert_videos_to_gifs() {
@@ -241,7 +264,13 @@ choose_demos() {
 }
 
 is_stack_walkthrough() {
-  [[ -n "$WALKTHROUGHS_SOURCE" && -f "$WALKTHROUGHS_SOURCE/$1$WALKTHROUGH_SUFFIX" ]]
+  local name=$1
+  local app
+  for app in $PTAH_APP_NAMES; do
+    load_app_config "$app"
+    [[ -n "$PTAH_WALKTHROUGHS_FOLDER" && -f "$PTAH_WALKTHROUGHS_FOLDER/$name$PTAH_WALKTHROUGHS_SUFFIX" ]] && return 0
+  done
+  return 1
 }
 
 record_demos() {

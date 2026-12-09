@@ -34,6 +34,7 @@ const PORT_CHECKING_CAPTURE = `
   source "$TOOLS_LIB_DIR/console.sh"
   source "$TOOLS_LIB_DIR/failure.sh"
   source "$TOOLS_LIB_DIR/stack-lock.sh"
+  source "$TOOLS_LIB_DIR/app-name.sh"
   source "$TOOLS_LIB_DIR/app-stack.sh"
   TOOL_NAME=port-checking-capture
   take_stack_lock "$STACK"

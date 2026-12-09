@@ -1,8 +1,8 @@
 // What ptah screenshots shoots, read from the showcase plan or its own arguments, and the manifest items it records.
 // Usage, from ptah screenshots: screenshot-items.mjs plan (--pull-request <pr> | --plan <file>) [--item <id>]... --out <items.json>
-//        screenshot-items.mjs ad-hoc [--after-only] [--history] --out <items.json> -- <page>...
+//        screenshot-items.mjs ad-hoc [--app <name>] [--after-only] [--history] --out <items.json> -- <page>...
 //        screenshot-items.mjs manifest --items <items.json> --shots <folder> --media-url <url> --commit <sha> --pull-request <pr>
-// plan and ad-hoc print one line per item for the shell: id, marker, after-only, history and the pages, tab-separated.
+// plan and ad-hoc print one line per item for the shell: id, app, marker, after-only, history and the pages, tab-separated.
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { readCapturePlan, selectEvidence } from './capture-plan.mjs';
 import { recordManifestItems } from './showcase-manifest.mjs';
+import { findApp, loadProjectConfig } from '../config/project-config.mjs';
 
 export const SCREENSHOTS_KIND = 'screenshots';
 // Pages given on the command line belong to no plan item, so they keep the name and marker every earlier PR used.
@@ -56,6 +57,7 @@ export function selectScreenshotItems(plan, requestedIds = []) {
 function toCaptureItem(planItem) {
   return {
     id: planItem.id,
+    app: planItem.app ?? null,
     marker: describeScreenshotsMarker(planItem.id),
     isAfterOnly: planItem.details.mode === 'after-only',
     hasHistory: Boolean(planItem.details.history),
@@ -63,9 +65,10 @@ function toCaptureItem(planItem) {
   };
 }
 
-export function buildAdHocItem(pages, { isAfterOnly, hasHistory }) {
+export function buildAdHocItem(pages, { app = null, isAfterOnly, hasHistory }) {
   return {
     id: AD_HOC_SCREENSHOTS_ID,
+    app,
     marker: AD_HOC_SCREENSHOTS_MARKER,
     isAfterOnly,
     hasHistory,
@@ -76,6 +79,7 @@ export function buildAdHocItem(pages, { isAfterOnly, hasHistory }) {
 export function formatCaptureLine(item) {
   return [
     item.id,
+    item.app,
     item.marker,
     item.isAfterOnly,
     item.hasHistory,
@@ -99,6 +103,7 @@ export function buildScreenshotManifestItems(
     return {
       id: item.id,
       kind: SCREENSHOTS_KIND,
+      app: item.app,
       commit,
       capturedAt,
       commentMarker: item.marker,
@@ -114,22 +119,32 @@ async function writePlannedItems(options) {
     pullRequest: options['pull-request'],
     planFile: options.plan,
   });
-  writeCaptureItems(options.out, selectScreenshotItems(plan, options.item));
+  await writeCaptureItems(
+    options.out,
+    selectScreenshotItems(plan, options.item),
+  );
 }
 
-function writeAdHocItems(options, pages) {
+async function writeAdHocItems(options, pages) {
   if (pages.length === 0) throw new Error('ad-hoc needs at least one page');
-  writeCaptureItems(options.out, [
+  await writeCaptureItems(options.out, [
     buildAdHocItem(pages, {
+      app: options.app,
       isAfterOnly: Boolean(options['after-only']),
       hasHistory: Boolean(options.history),
     }),
   ]);
 }
 
-function writeCaptureItems(path, items) {
-  writeFileSync(path, `${JSON.stringify(items, null, 2)}\n`);
-  for (const item of items) console.log(formatCaptureLine(item));
+// Each item names its app, the default one when it gave none, so the shell starts the right app for it.
+async function writeCaptureItems(path, items) {
+  const config = await loadProjectConfig();
+  const appItems = items.map((item) => ({
+    ...item,
+    app: findApp(config, item.app).name,
+  }));
+  writeFileSync(path, `${JSON.stringify(appItems, null, 2)}\n`);
+  for (const item of appItems) console.log(formatCaptureLine(item));
 }
 
 function recordShotItems(options) {
@@ -164,6 +179,7 @@ const OPTIONS = {
   'pull-request': { type: 'string' },
   plan: { type: 'string' },
   item: { type: 'string', multiple: true, default: [] },
+  app: { type: 'string' },
   out: { type: 'string' },
   'after-only': { type: 'boolean' },
   history: { type: 'boolean' },
@@ -174,7 +190,7 @@ const OPTIONS = {
 };
 
 const USAGE =
-  'Usage: screenshot-items.mjs plan (--pull-request <pr> | --plan <file>) [--item <id>]... --out <items.json> | ad-hoc [--after-only] [--history] --out <items.json> -- <page>... | manifest --items <items.json> --shots <folder> --media-url <url> --commit <sha> --pull-request <pr>';
+  'Usage: screenshot-items.mjs plan (--pull-request <pr> | --plan <file>) [--item <id>]... --out <items.json> | ad-hoc [--app <name>] [--after-only] [--history] --out <items.json> -- <page>... | manifest --items <items.json> --shots <folder> --media-url <url> --commit <sha> --pull-request <pr>';
 
 async function main() {
   const [command, ...rest] = process.argv.slice(2);

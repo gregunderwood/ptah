@@ -1,6 +1,7 @@
 // Chooses the walkthroughs to record from the showcase plan, and turns the recordings into the player's videos.json, the PR comment, and the evidence manifest's items.
-// Usage, from ptah walkthrough: walkthrough-media.mjs choose [--pull-request <pr> | --plan <file>] [name...]   prints each walkthrough's id and name, tab-separated
-//        walkthrough-media.mjs player <walkthroughs folder> <player folder> <pr> <commit> <name=id...>
+// Usage, from ptah walkthrough: walkthrough-media.mjs choose [--app <name>] [--pull-request <pr> | --plan <file>] [name...]
+//          prints each walkthrough's id, app, name and script, tab-separated
+//        walkthrough-media.mjs player <recordings folder> <player folder> <pr> <commit> <name=id=app...>
 //        walkthrough-media.mjs comment <player folder> <media url base> <marker>
 //        walkthrough-media.mjs manifest <player folder> <media url base> <marker> <manifest file>
 
@@ -16,6 +17,7 @@ import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { readCapturePlan, selectEvidence } from './capture-plan.mjs';
+import { findApp, loadProjectConfig } from '../config/project-config.mjs';
 
 const PLAYER_PAGE = 'index.html';
 const PLAYER_DATA = 'videos.json';
@@ -23,6 +25,7 @@ const GIF_WIDTH = 800;
 const SECONDS_PER_MINUTE = 60;
 const WALKTHROUGH_KIND = 'walkthrough';
 const POSTER_PATTERN = /^poster-\d+\.png$/;
+const FIELD_SEPARATOR = '\t';
 
 export function describeWalkthroughScript(name, scriptsLayout) {
   return `${scriptsLayout.folder}/${name}${scriptsLayout.suffix}`;
@@ -32,9 +35,22 @@ function nameWalkthroughScript(script, scriptsLayout) {
   return basename(script, scriptsLayout.suffix);
 }
 
-// With no names, the plan's walkthrough items; a name is a plan item's id or a walkthrough's file name, recorded under the plan id that names its script.
-export function chooseWalkthroughs(plan, names, scriptsLayout) {
+// With no names, the plan's walkthrough items, each from its own app's folder; a name is a plan item's id or a walkthrough's file name in the requested app, recorded under the plan id that names its script.
+// walkthroughApps gives each app's { folder, suffix } in layouts, the defaultApp, and the requestedApp for names given by hand.
+export function chooseWalkthroughs(plan, names, walkthroughApps) {
+  const { layouts, defaultApp, requestedApp = defaultApp } = walkthroughApps;
   const planItems = plan ? selectEvidence(plan, WALKTHROUGH_KIND) : [];
+  const describePlanned = (planItem, id = planItem.id) => {
+    const app = planItem.app ?? defaultApp;
+    return {
+      id,
+      app,
+      name: nameWalkthroughScript(
+        planItem.details.script,
+        findLayout(layouts, app),
+      ),
+    };
+  };
   if (names.length === 0) {
     if (planItems.length === 0) {
       throw new Error(
@@ -43,29 +59,30 @@ export function chooseWalkthroughs(plan, names, scriptsLayout) {
           : 'no walkthroughs named and no plan to read them from',
       );
     }
-    return planItems.map((planItem) => ({
-      id: planItem.id,
-      name: nameWalkthroughScript(planItem.details.script, scriptsLayout),
-    }));
+    return planItems.map((planItem) => describePlanned(planItem));
   }
+  const requestedLayout = findLayout(layouts, requestedApp);
   return names.map((name) => {
     const sameIdPlanItem = planItems.find((planItem) => planItem.id === name);
-    if (sameIdPlanItem) {
-      return {
-        id: name,
-        name: nameWalkthroughScript(
-          sameIdPlanItem.details.script,
-          scriptsLayout,
-        ),
-      };
-    }
+    if (sameIdPlanItem) return describePlanned(sameIdPlanItem, name);
     const sameScriptPlanItem = planItems.find(
       (planItem) =>
+        (planItem.app ?? defaultApp) === requestedApp &&
         planItem.details.script ===
-        describeWalkthroughScript(name, scriptsLayout),
+          describeWalkthroughScript(name, requestedLayout),
     );
-    return { id: sameScriptPlanItem?.id ?? name, name };
+    return { id: sameScriptPlanItem?.id ?? name, app: requestedApp, name };
   });
+}
+
+function findLayout(layouts, appName) {
+  const layout = layouts[appName];
+  if (!layout) {
+    throw new Error(
+      `the ${appName} app has no walkthroughs section in ptah.config`,
+    );
+  }
+  return layout;
 }
 
 export function formatClock(seconds) {
@@ -163,6 +180,7 @@ export function buildManifestItems(
     commit: playerData.commit,
     capturedAt,
     commentMarker: marker,
+    ...(video.app ? { app: video.app } : {}),
     script: video.script,
     files: {
       mp4: `${mediaUrlBase}/${video.file}`,
@@ -216,26 +234,32 @@ function copyWalkthroughFiles(sourceFolder, playerFolder, entry) {
   );
 }
 
-function writePlayerData(
-  walkthroughsFolder,
+// Each recording sits in a folder named for its walkthrough, and its script is named from its own app's layout.
+async function writePlayerData(
+  recordingsFolder,
   playerFolder,
   pullRequest,
   commit,
-  namedIds,
+  namedRecordings,
 ) {
-  const videos = namedIds.map((namedId) => {
-    const [name, id = name] = namedId.split('=');
-    const sourceFolder = join(walkthroughsFolder, name);
+  const config = await loadProjectConfig();
+  const videos = namedRecordings.map((namedRecording) => {
+    const [name, id = name, appName] = namedRecording.split('=');
+    const sourceFolder = join(recordingsFolder, name);
     const posterCount = readdirSync(sourceFolder).filter((file) =>
       POSTER_PATTERN.test(file),
     ).length;
-    const entry = buildPlayerEntry(
-      readJson(join(sourceFolder, 'walkthrough.json')),
-      readJson(join(sourceFolder, 'chapters.json')),
-      posterCount,
-      readScriptsLayout(),
-      id,
-    );
+    const app = findApp(config, appName);
+    const entry = {
+      ...buildPlayerEntry(
+        readJson(join(sourceFolder, 'walkthrough.json')),
+        readJson(join(sourceFolder, 'chapters.json')),
+        posterCount,
+        app.walkthroughs,
+        id,
+      ),
+      app: app.name,
+    };
     copyWalkthroughFiles(sourceFolder, playerFolder, entry);
     return entry;
   });
@@ -245,14 +269,6 @@ function writePlayerData(
     kind: 'walkthrough',
     videos,
   });
-}
-
-// ptah walkthrough passes the project's walkthrough folder and suffix from its ptah config.
-function readScriptsLayout() {
-  return {
-    folder: process.env.PTAH_WALKTHROUGHS_FOLDER,
-    suffix: process.env.PTAH_WALKTHROUGHS_SUFFIX,
-  };
 }
 
 function updateManifest(playerFolder, mediaUrlBase, marker, manifestFile) {
@@ -277,17 +293,53 @@ async function printChosenWalkthroughs(options) {
     options: {
       'pull-request': { type: 'string' },
       plan: { type: 'string' },
+      app: { type: 'string' },
     },
     allowPositionals: true,
   });
+  const config = await loadProjectConfig();
+  const walkthroughApps = describeWalkthroughApps(config, values.app);
   const plan = await readPlanForNames(values, positionals);
-  for (const { id, name } of chooseWalkthroughs(
+  const names =
+    !plan && positionals.length === 0
+      ? listEveryWalkthrough(config.projectRoot, walkthroughApps)
+      : positionals;
+  for (const { id, app, name } of chooseWalkthroughs(
     plan,
-    positionals,
-    readScriptsLayout(),
+    names,
+    walkthroughApps,
   )) {
-    console.log(`${id}\t${name}`);
+    const script = describeWalkthroughScript(
+      name,
+      walkthroughApps.layouts[app],
+    );
+    console.log([id, app, name, script].join(FIELD_SEPARATOR));
   }
+}
+
+function describeWalkthroughApps(config, requestedApp) {
+  const layouts = Object.fromEntries(
+    Object.entries(config.apps)
+      .filter(([, app]) => app.walkthroughs)
+      .map(([appName, app]) => [appName, app.walkthroughs]),
+  );
+  return {
+    layouts,
+    defaultApp: config.defaultApp,
+    requestedApp: findApp(config, requestedApp).name,
+  };
+}
+
+// A local run with no plan to read records every walkthrough in the requested app's folder.
+function listEveryWalkthrough(projectRoot, walkthroughApps) {
+  const layout = findLayout(
+    walkthroughApps.layouts,
+    walkthroughApps.requestedApp,
+  );
+  return readdirSync(join(projectRoot, layout.folder))
+    .filter((fileName) => fileName.endsWith(layout.suffix))
+    .map((fileName) => basename(fileName, layout.suffix))
+    .sort();
 }
 
 // Names given on the command line need no plan, so a PR with none, or a local run, still records them under their own names.
@@ -312,7 +364,7 @@ async function readPlanForNames(values, names) {
 }
 
 const USAGE =
-  'Usage: walkthrough-media.mjs choose [--pull-request <pr> | --plan <file>] [name...] | player <walkthroughs> <player> <pr> <commit> <name=id...> | comment <player> <media url base> <marker> | manifest <player> <media url base> <marker> <manifest file>';
+  'Usage: walkthrough-media.mjs choose [--app <name>] [--pull-request <pr> | --plan <file>] [name...] | player <recordings> <player> <pr> <commit> <name=id=app...> | comment <player> <media url base> <marker> | manifest <player> <media url base> <marker> <manifest file>';
 
 const isRunDirectly = import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isRunDirectly) {
@@ -323,15 +375,18 @@ if (isRunDirectly) {
       process.exit(1);
     });
   } else if (command === 'player' && options.length >= 5) {
-    const [walkthroughsFolder, playerFolder, pullRequest, commit, ...names] =
+    const [recordingsFolder, playerFolder, pullRequest, commit, ...names] =
       options;
     writePlayerData(
-      walkthroughsFolder,
+      recordingsFolder,
       playerFolder,
       pullRequest,
       commit,
       names,
-    );
+    ).catch((error) => {
+      console.error(`walkthrough-media: ${error.message}`);
+      process.exit(1);
+    });
   } else if (command === 'comment' && options.length === 3) {
     const [playerFolder, mediaUrlBase, marker] = options;
     const playerData = readJson(join(playerFolder, PLAYER_DATA));

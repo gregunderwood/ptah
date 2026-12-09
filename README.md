@@ -13,7 +13,7 @@ skills and the tools they call always agree:
 - **A Node package of the tools**, installed globally and run as `ptah <command>` from the `PATH`.
 
 A small adapter in each project, `ptah.config.json`, tells both what that project is: how to start
-its app, which pages and routes it has, which kinds of evidence apply, and where its PR media goes.
+its app, or each of its apps, which pages and routes each has, which kinds of evidence apply, and where its PR media goes.
 
 **ptah is private and never runs in CI.** No project lists it in its `package.json`, in any
 dependency field, and no workflow installs it, runs it or holds a token for it. The projects that
@@ -220,13 +220,14 @@ in any section, and
 | `app`                  | for `screenshots` and `api-examples` | `start`, the command that starts the app in a checkout; `stop`, one that clears what it left, run after each app it started stops; `ports.screenshots` and `ports.apiExamples`, each `{ "server": …, "web": … }`; `readyPath` (`/`) on the web port and `apiReadyPath` on the server port; `apiPrefix` (`/api`); `curlBaseUrl`, shown in the curl lines.                                                                                                                                                                                                                         |
 | `routes`               | no                                   | What exists, for the plan's check: `pages` and `apiRoutes` (`{ "method", "path" }`) listed; `fromSources`, Angular-style `pageFiles: [{ "file", "prefix" }]` and Nest-style `controllerFolder`, `controllerSuffix` and `apiPrefix`, read from source; or `discover`, a command printing `{ "pages", "apiRoutes" }` as JSON.                                                                                                                                                                                                                                                      |
 | `walkthroughs`         | for `walkthrough`                    | `folder` and `suffix` of the scripts; `record`, the command that runs the scripts it is given, such as `npx playwright test --config walkthroughs/playwright.config.mjs`, a config that spreads `RECORDING_USE` from `ptah/walkthrough/settings` into `use` and sets `timeout` to `WALKTHROUGH_TIMEOUT_MILLISECONDS`; `recordingsFolder`, where it writes them.                                                                                                                                                                                                                  |
+| `apps`                 | no                                   | Instead of `app`, `routes` and `walkthroughs`, for a project that serves more than one app: each app by name, in kebab-case, with the keys `app` takes plus its own `routes`, `walkthroughs` and `evidenceDependencies`. The first is the default app. See [A project with more than one app](#a-project-with-more-than-one-app).                                                                                                                                                                                                                                                |
 | `demos`                | for `ptah walkthrough --box`         | A demo script records a demo; a demo file joins recordings into one. `folder` and `suffix` of the demo scripts; `record`, the command that runs the demo scripts it is given against the box in `PTAH_BOX_URL`; `recordingsFolder`, where it writes them; `devBoxes`, the boxes a demo may record on, by name, none of them a number or in `terminal.refusedHosts`. `filesFolder`, where `ptah demo` finds each `<name>.demo.json`, `folder` or else `demos` by default; a section with only `filesFolder` records nothing. The demo file's format is in the showcase reference. |
 | `video`                | for `ptah video`                     | `record`, the command that runs the end-to-end specs it is given and writes each test's webm into `$PTAH_VIDEOS_FOLDER`; `videosFolder`.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `redGreen`             | no                                   | `projectMarker`, the file marking a spec's project, `package.json` by default; `projectFolders` and `sharedPaths`, what a spec's staleness counts.                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `scenarios`            | for `scenario-comparison`            | `folder` and `suffix` of the scenario files; `capture`, the project's own comparison command; `safetySet`, the scenarios a change to `safetySetTriggers` must play.                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `terminal`             | no                                   | `refusedHosts`, real hosts a recorded command may never name, and a demo may never record on.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `doctor`               | no                                   | `allowedCopies`, the paths of copies of ptah skills or tools the project keeps on purpose, such as `tools/lib/console.sh`; `ptah doctor` passes them and names them.                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `evidenceDependencies` | no                                   | Per kind, the files and folders (ending in `/`) whose change makes its evidence stale. A kind left out counts the whole checkout.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `evidenceDependencies` | no                                   | Per kind, the files and folders (ending in `/`) whose change makes its evidence stale, as `git diff` names them from the repository's root. A kind left out counts the whole checkout. An app under `apps` may give its own for `screenshots`, `walkthrough` and `api-examples`, which replace these for its captures.                                                                                                                                                                                                                                                           |
 | `media`                | yes                                  | `stackName`, `region`, `profile`; `prefix`, `pr/{repository}` by default; `retentionDays`, 180 by default.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `narration`            | no                                   | The Polly voice: `voiceId` (`Ruth`), `engine` (`neural`), `region` (the media region).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
@@ -243,10 +244,53 @@ in any section, and
 | `PTAH_WEB_PORT`     | the web port for this tool                             |
 | `PTAH_WORK_DIR`     | a scratch folder for the run                           |
 | `PTAH_SEED_HISTORY` | `1` for screenshots with seeded history, otherwise `0` |
+| `PTAH_APP`          | the app's name under `apps`, or `default`              |
 
 It keeps running until ptah stops its process group, so it should build, migrate and seed whatever
 the side needs, then serve. A project whose stack needs a database or an emulated device wraps that in a
 script of its own and names the script here.
+
+### A project with more than one app
+
+A project that serves a second app, with its own stack, pages and walkthroughs, names each app
+under `apps` in place of `app`, `routes` and `walkthroughs`:
+
+```json
+"apps": {
+  "notes": {
+    "start": "node app/serve.mjs",
+    "ports": { "screenshots": { "server": 8631, "web": 8630 } },
+    "routes": { "pages": ["", "notes"] }
+  },
+  "admin": {
+    "start": "node admin/serve.mjs",
+    "ports": { "screenshots": { "server": 8641, "web": 8640 } },
+    "routes": { "pages": ["people", "audit"] },
+    "walkthroughs": {
+      "folder": "admin/walkthroughs",
+      "suffix": ".walk.mjs",
+      "record": "npx playwright test --config admin/walkthroughs/playwright.config.mjs",
+      "recordingsFolder": "dist/showcase/admin-walkthroughs"
+    },
+    "evidenceDependencies": { "screenshots": ["admin/"], "walkthrough": ["admin/"] }
+  }
+}
+```
+
+- **The first app is the default.** A config with one unnamed `app` reads as one app named
+  `default`, so it works as it always has.
+- **Each app is checked for what it gives**: one with a `start` needs the ports for each kind
+  that starts the app, and one with `walkthroughs` needs all of that section. Some app must start
+  for `screenshots` and `api-examples`, and some app must have `walkthroughs` for `walkthrough`.
+- **A plan item names its app** with `"app"`, on a `screenshots`, `walkthrough` or `api-examples`
+  item, and captures the default app when it leaves it out. `ptah plan check` checks each item
+  against its own app's routes, walkthrough folder and API prefix, and refuses an app the config
+  does not name.
+- **The capture tools follow the item's app**, starting one app's stack at a time with its own
+  start and stop commands, ready paths and ports, and reading its own walkthrough folder and
+  recorder. Pages or walkthroughs given by hand take `--app <name>`.
+- **`ptah config shell --app <name>`** prints that app's variables for a script of the project's
+  own.
 
 ### Moving a project that already has the cycle
 
@@ -274,6 +318,18 @@ bin/ptah present offline fixture/showcase/stub-pull-request.json
 The last builds `fixture/dist/showcase/101/deck/index.html` from the stub manifest in
 [fixture/showcase](fixture/showcase).
 
+[fixture/two-apps/](fixture/two-apps/) is a project with two apps: the notes app as its default,
+and an admin app with its own pages and walkthrough. One of its plans checks cleanly and the other
+plans a page under the wrong app and names an app it does not have:
+
+```bash
+export PTAH_PROJECT_ROOT="$PWD/fixture/two-apps"
+bin/ptah config show
+bin/ptah plan check fixture/two-apps/showcase/plan.json
+bin/ptah plan check fixture/two-apps/showcase/wrong-app-plan.json
+bin/ptah walkthrough --local --plan fixture/two-apps/showcase/plan.json
+```
+
 The fixture's demo files are in [fixture/demos](fixture/demos). `record-clips.sh` records the
 terminal session they name and generates stand-ins for their walkthroughs; `missing-clip` names a
 clip that is never recorded, so it is refused:
@@ -291,6 +347,8 @@ answer as if the checkout's HEAD were the PR's head, and keep each comment and u
 
 ```bash
 PATH="$PWD/fixture/stand-ins:$PATH" bin/ptah screenshots --plan fixture/showcase/plan.json 1
+PATH="$PWD/fixture/stand-ins:$PATH" PTAH_PROJECT_ROOT="$PWD/fixture/two-apps" \
+  bin/ptah screenshots --plan fixture/two-apps/showcase/plan.json 1   # each app's items on its own stack
 ```
 
 ## Work on ptah

@@ -171,6 +171,10 @@ describe('mergeManifestItems', () => {
 });
 
 describe('chooseWalkthroughs', () => {
+  const SITE_ONLY = {
+    layouts: { site: WALKTHROUGH_SCRIPTS },
+    defaultApp: 'site',
+  };
   const plan = {
     version: 1,
     issue: 320,
@@ -197,15 +201,15 @@ describe('chooseWalkthroughs', () => {
   };
 
   it('records only the plan’s walkthroughs when no names are given, under their ids', () => {
-    assert.deepEqual(chooseWalkthroughs(plan, [], WALKTHROUGH_SCRIPTS), [
-      { id: 'report-tabs-from-plan', name: 'report-tabs' },
+    assert.deepEqual(chooseWalkthroughs(plan, [], SITE_ONLY), [
+      { id: 'report-tabs-from-plan', app: 'site', name: 'report-tabs' },
     ]);
   });
 
   it('reads a name as a plan item’s id', () => {
     assert.deepEqual(
-      chooseWalkthroughs(plan, ['report-tabs-from-plan'], WALKTHROUGH_SCRIPTS),
-      [{ id: 'report-tabs-from-plan', name: 'report-tabs' }],
+      chooseWalkthroughs(plan, ['report-tabs-from-plan'], SITE_ONLY),
+      [{ id: 'report-tabs-from-plan', app: 'site', name: 'report-tabs' }],
     );
   });
 
@@ -214,19 +218,19 @@ describe('chooseWalkthroughs', () => {
       chooseWalkthroughs(
         plan,
         ['report-tabs', 'node-configuration'],
-        WALKTHROUGH_SCRIPTS,
+        SITE_ONLY,
       ),
       [
-        { id: 'report-tabs-from-plan', name: 'report-tabs' },
-        { id: 'node-configuration', name: 'node-configuration' },
+        { id: 'report-tabs-from-plan', app: 'site', name: 'report-tabs' },
+        { id: 'node-configuration', app: 'site', name: 'node-configuration' },
       ],
     );
   });
 
   it('records named walkthroughs under their own names when there is no plan', () => {
     assert.deepEqual(
-      chooseWalkthroughs(null, ['node-configuration'], WALKTHROUGH_SCRIPTS),
-      [{ id: 'node-configuration', name: 'node-configuration' }],
+      chooseWalkthroughs(null, ['node-configuration'], SITE_ONLY),
+      [{ id: 'node-configuration', app: 'site', name: 'node-configuration' }],
     );
   });
 
@@ -236,10 +240,61 @@ describe('chooseWalkthroughs', () => {
         chooseWalkthroughs(
           { ...plan, evidence: [plan.evidence[1]] },
           [],
-          WALKTHROUGH_SCRIPTS,
+          SITE_ONLY,
         ),
       /has no walkthrough items/,
     );
+  });
+
+  describe('in a project with a second app', () => {
+    const TWO_APPS = {
+      layouts: {
+        site: WALKTHROUGH_SCRIPTS,
+        admin: { folder: 'admin/walkthroughs', suffix: '.walk.mjs' },
+      },
+      defaultApp: 'site',
+    };
+    const adminTour = {
+      id: 'people-tour',
+      kind: 'walkthrough',
+      app: 'admin',
+      proves: 'The people page, toured.',
+      setup: '',
+      capture: 'pre-review',
+      details: { script: 'admin/walkthroughs/people.walk.mjs' },
+    };
+    const twoAppPlan = { ...plan, evidence: [...plan.evidence, adminTour] };
+
+    it('records each plan item from its own app’s folder', () => {
+      assert.deepEqual(chooseWalkthroughs(twoAppPlan, [], TWO_APPS), [
+        { id: 'report-tabs-from-plan', app: 'site', name: 'report-tabs' },
+        { id: 'people-tour', app: 'admin', name: 'people' },
+      ]);
+    });
+
+    it('reads a name given by hand in the requested app, under the plan id that names its script', () => {
+      assert.deepEqual(
+        chooseWalkthroughs(twoAppPlan, ['people', 'audit'], {
+          ...TWO_APPS,
+          requestedApp: 'admin',
+        }),
+        [
+          { id: 'people-tour', app: 'admin', name: 'people' },
+          { id: 'audit', app: 'admin', name: 'audit' },
+        ],
+      );
+    });
+
+    it('refuses an item whose app has no walkthroughs', () => {
+      assert.throws(
+        () =>
+          chooseWalkthroughs(twoAppPlan, [], {
+            ...TWO_APPS,
+            layouts: { site: WALKTHROUGH_SCRIPTS },
+          }),
+        /the admin app has no walkthroughs section/,
+      );
+    });
   });
 });
 

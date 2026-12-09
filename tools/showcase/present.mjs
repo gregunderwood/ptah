@@ -325,12 +325,24 @@ async function buildStoryboardFromEvidence({
     comments,
     gate,
     planFile,
-    project: {
-      evidenceDependencies: config.evidenceDependencies,
-      redGreen: config.redGreen,
-    },
+    project: describeProjectSettings(config),
     builtAt: new Date().toISOString(),
   });
+}
+
+// What the storyboard needs from the adapter to judge staleness: each kind's files, project-wide and per app.
+function describeProjectSettings(config) {
+  return {
+    evidenceDependencies: config.evidenceDependencies,
+    appEvidenceDependencies: Object.fromEntries(
+      Object.entries(config.apps).map(([appName, app]) => [
+        appName,
+        app.evidenceDependencies,
+      ]),
+    ),
+    defaultApp: config.defaultApp,
+    redGreen: config.redGreen,
+  };
 }
 
 function readPullRequest(pullRequestNumber) {
@@ -496,10 +508,7 @@ async function buildOfflineDeck(stubFile, config) {
     changedFilesSinceCapture: {},
     comments: stub.comments ?? [],
     gate: stub.gate ?? null,
-    project: {
-      evidenceDependencies: config.evidenceDependencies,
-      redGreen: config.redGreen,
-    },
+    project: describeProjectSettings(config),
     builtAt: new Date().toISOString(),
   });
   writeJson(paths.storyboard, storyboard);

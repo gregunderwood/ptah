@@ -138,7 +138,9 @@ export function extractStringConstants(source) {
   );
 }
 
-export function findUnknownRoutes(plan, knownRoutes) {
+// A project with several apps names the app whose routes were searched, so a page planned under the wrong app is plain.
+export function findUnknownRoutes(plan, knownRoutes, appName = null) {
+  const inApp = appName ? ` in the ${appName} app` : '';
   const unreadable = knownRoutes.unreadableControllers.map(
     (file) => `could not read the routes in ${file}, so they are not checked`,
   );
@@ -147,7 +149,8 @@ export function findUnknownRoutes(plan, knownRoutes) {
       return listScreenshotPages(item.details.pages)
         .filter((pagePath) => !isKnownPage(pagePath, knownRoutes.pages))
         .map(
-          (pagePath) => `${item.id}: no web route matches page "${pagePath}"`,
+          (pagePath) =>
+            `${item.id}: no web route${inApp} matches page "${pagePath}"`,
         );
     }
     if (item.kind === 'api-examples') {
@@ -155,7 +158,7 @@ export function findUnknownRoutes(plan, knownRoutes) {
         .filter((request) => !isKnownApiRoute(request, knownRoutes.apiRoutes))
         .map(
           (request) =>
-            `${item.id}: no controller handles ${request.method} ${request.path}`,
+            `${item.id}: no controller${inApp} handles ${request.method} ${request.path}`,
         );
     }
     return [];
