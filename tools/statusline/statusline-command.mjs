@@ -142,7 +142,7 @@ function describeInstall({
   }
   if (isSettingChanged && isOtherStatusLine(previousSetting)) {
     lines.push(
-      `It replaced the status line that ran ${previousSetting.command}, which is left where it was.`,
+      `It replaced the status line that ran ${previousSetting.command ?? JSON.stringify(previousSetting)}, which is left where it was.`,
     );
   }
   return lines.join('\n');

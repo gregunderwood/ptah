@@ -339,6 +339,16 @@ describe('ptah statusline install', () => {
     });
   });
 
+  it('names an entry with no command by its settings', () => {
+    const homeDir = makeHome();
+    writeSettings(homeDir, JSON.stringify({ statusLine: { type: 'command' } }));
+    const result = runInstall(homeDir);
+    assert.match(
+      result.stdout,
+      /replaced the status line that ran \{"type":"command"\}/,
+    );
+  });
+
   it('leaves settings that are not valid JSON alone', () => {
     const homeDir = makeHome();
     const brokenSettings = '{ "model": "opus",';
