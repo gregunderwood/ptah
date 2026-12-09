@@ -27,7 +27,9 @@ set and the change touches anything its `safety.triggers` name, read that doc fi
 
 ### Check the evidence against the plan
 
-Read the showcase plan on the issue the PR closes:
+Round 1 checks all of it; rounds 2 and 3 check only evidence captured again since the previous
+round, and evidence the reviewer added to the plan. Read the showcase plan on the issue the PR
+closes:
 
 ```bash
 npx ptah plan read <issue>
@@ -146,8 +148,8 @@ The PR is then ready to merge. Merging is the user's call: never merge your own 
 
 Once the loop has ended, with a round that found nothing, a `Nits addressed`, or an answered
 round 3, build the deck with the `ptah:present` skill. Every PR whose review has ended can be
-presented. A plan with no showcase still gives the story; with no plan, the deck tells it from the
-PR body. Either way it shows the checks and what review hardened. If `npx ptah present` says review
-has not ended, it names the round and why: fix the comment's format or finish the loop, never
-present around it. Then, if a reel is wanted, make it with `npx ptah reel`, as that skill's last
-step says.
+presented; one with a round-3 finding declined at the cap goes to merge without a deck. A plan
+with no showcase still gives the story; with no plan, the deck tells it from the PR body. Either
+way it shows the checks and what review hardened. If `npx ptah present` says review has not ended,
+it names the round and why: fix the comment's format or finish the loop, never present around it.
+Then, if a reel is wanted, make it with `npx ptah reel`, as that skill's last step says.
