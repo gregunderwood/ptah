@@ -6,7 +6,7 @@
     {
       "name": "ptah",
       "source": "./plugins/ptah",
-      "description": "Shared rules for every session, and the plan-showcase, open-pr, review-round and present skills, configured per project by ptah.config."
+      "description": "Shared rules for every session, and the plan-showcase, open-pr, review-round, present and handoff skills, configured per project by ptah.config."
     }
   ]
 }

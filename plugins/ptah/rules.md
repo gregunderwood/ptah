@@ -73,3 +73,8 @@ says how each step applies there: run `npx ptah config show` to read it.
 5. **Review in rounds** with the `ptah:review-round` skill, by someone other than the author, until
    a round finds only nits; the author then posts `Nits addressed` and no further round follows.
 6. **Present** with the `ptah:present` skill: a deck built from the plan and the evidence.
+7. **Hand off** with the `ptah:handoff` skill, then start a fresh session for the next piece of
+   work.
+
+Hand off too when switching issues, and when the context passes 150k tokens, which the status line
+shows in red. Every turn re-reads the whole context, so a long session costs more with each turn.
