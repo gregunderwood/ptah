@@ -37,6 +37,11 @@ function hasTarget(step) {
   return step !== undefined && 'target' in step;
 }
 
+// A native select's list is drawn by the browser, outside the page, so its option is chosen rather than clicked.
+async function isNativeSelect(select) {
+  return (await select.evaluate((element) => element.tagName)) === 'SELECT';
+}
+
 function hasViewChanged(before, after) {
   return after.url !== before.url || after.hasDialog !== before.hasDialog;
 }
@@ -167,11 +172,15 @@ export class Director {
   }
 
   async playChoose(step) {
-    const openSelect = await this.pointAndClick(
-      this.pageParts.findSelect(this.page, step.field),
-    );
+    const select = await this.pageParts.findSelect(this.page, step.field);
+    if (await isNativeSelect(select)) {
+      return this.pointAndAct(select, () =>
+        select.selectOption({ label: step.option }),
+      );
+    }
+    const openSelect = await this.pointAndClick(select);
     const pickOption = await this.pointAndClick(
-      this.pageParts.findOption(this.page, step.option),
+      await this.pageParts.findOption(this.page, step.option),
     );
     return {
       glide: openSelect['glide'] + pickOption['glide'],
@@ -218,7 +227,11 @@ export class Director {
     return { glide, hold };
   }
 
-  async pointAndClick(target, { isNavigating } = { isNavigating: false }) {
+  pointAndClick(target, options) {
+    return this.pointAndAct(target, () => target.click(), options);
+  }
+
+  async pointAndAct(target, act, { isNavigating } = { isNavigating: false }) {
     const box = await this.bringIntoView(target);
     await this.caption.keepClearOf(box);
     const hover = hoverMilliseconds(this.tempo);
@@ -228,7 +241,7 @@ export class Director {
     });
     await pause(hover);
     const viewBefore = await this.readView();
-    await target.click();
+    await act();
     if (isNavigating) await this.waitForUrlToChange(viewBefore.url);
     await this.hideCaptionIfViewChanged(viewBefore);
     return { glide, hover };
