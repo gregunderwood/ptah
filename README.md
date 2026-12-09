@@ -99,15 +99,16 @@ naming each path and what to do, when the project:
 - **holds a skill the plugin ships**: a folder under `.claude/skills/` with the name of any skill
   in [plugins/ptah/skills](plugins/ptah/skills);
 - **holds a tool the package ships**: a file at the same path under the project's `tools/` as one
-  under ptah's [tools/](tools), such as `tools/showcase/deck.mjs`. A project's own tools at other
-  paths are its business;
+  the package ships under its [tools/](tools), such as `tools/showcase/deck.mjs`; ptah's tests and
+  fixtures are not shipped, so they do not count. A project's own tools at other paths are its
+  business;
 - **does not enable the plugin** in its checked-in `.claude/settings.json`: the `ptah` marketplace
   under `extraKnownMarketplaces` and `"ptah@ptah": true` under `enabledPlugins`, as in step 1.
 
 Both lists are read from the installed package each run, so a skill or tool ptah adds is covered
 without a change in the project. A clean project gets one line saying so. A copy kept on purpose,
 such as a shell helper the project's own scripts source, goes in `doctor.allowedCopies`, and the
-pass line names it.
+pass line names it. An entry that names no copy fails, so the exemption cannot outlast its file.
 
 A copy drifts: it gets edited in place and stops matching what every other project runs. A change
 to a skill or tool is a ptah issue instead, so it reaches every project at once.
