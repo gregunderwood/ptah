@@ -265,7 +265,8 @@ config>` with the app started by the config's `webServer` or by the project's ow
   records. An address is refused when it is not an http or https address, carries a username or
   password, gives the box by number, has a production box's name from `terminal.refusedHosts` as
   any of its labels, or names a box the list does not have. An address may add `.local` to a
-  listed name, as mDNS gives it; the list itself names each box without it, and never by number. The demo's Playwright config can check again before a browser opens:
+  listed name, as mDNS gives it; the list itself names each box without it, and never by
+  number. The demo's Playwright config can check again before a browser opens:
   `await requireDevBox(process.env.PTAH_BOX_URL)` from `ptah/showcase/dev-box-rule.mjs` returns
   the address or throws the refusal. The fixture's
   [demos](https://github.com/gregunderwood/ptah/tree/main/fixture/demos) record against
