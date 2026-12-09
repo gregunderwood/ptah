@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
+import { isDeepStrictEqual } from 'node:util';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -21,11 +22,9 @@ const STATUS_LINE_SOURCE = fileURLToPath(
   new URL('./statusline.sh', import.meta.url),
 );
 const INSTALLED_SCRIPT_RELATIVE_PATH = join('ptah', 'statusline.sh');
-const STATUS_LINE_SETTING = {
-  type: 'command',
-  command: `~/.claude/${INSTALLED_SCRIPT_RELATIVE_PATH}`,
-  padding: 0,
-};
+const STATUS_LINE_COMMAND = `~/.claude/${INSTALLED_SCRIPT_RELATIVE_PATH}`;
+const PTAH_STATUS_LINE = { type: 'command', command: STATUS_LINE_COMMAND };
+const DEFAULT_STATUS_LINE_OPTIONS = { padding: 0 };
 const JSON_INDENT = 2;
 const EXECUTABLE_MODE = 0o755;
 const DEFAULT_SETTINGS_MODE = 0o644;
@@ -38,12 +37,13 @@ function installStatusLine(claudeDir) {
   const isScriptChanged = copyScript(
     join(claudeDir, INSTALLED_SCRIPT_RELATIVE_PATH),
   );
-  const isSettingChanged = !isSameSetting(previousSetting, STATUS_LINE_SETTING);
+  const statusLineSetting = buildStatusLineSetting(previousSetting);
+  const isSettingChanged = !isDeepStrictEqual(
+    previousSetting,
+    statusLineSetting,
+  );
   if (isSettingChanged) {
-    writeSettings(settingsPath, {
-      ...settings,
-      statusLine: STATUS_LINE_SETTING,
-    });
+    writeSettings(settingsPath, { ...settings, statusLine: statusLineSetting });
   }
   return { isScriptChanged, isSettingChanged, previousSetting, settingsPath };
 }
@@ -86,8 +86,14 @@ function copyScript(scriptPath) {
   return true;
 }
 
-function isSameSetting(previousSetting, setting) {
-  return JSON.stringify(previousSetting) === JSON.stringify(setting);
+function buildStatusLineSetting(previousSetting) {
+  const userOptions = isPlainObject(previousSetting) ? previousSetting : {};
+  return {
+    ...PTAH_STATUS_LINE,
+    ...DEFAULT_STATUS_LINE_OPTIONS,
+    ...userOptions,
+    ...PTAH_STATUS_LINE,
+  };
 }
 
 function writeSettings(settingsPath, settings) {
@@ -99,10 +105,8 @@ function writeSettings(settingsPath, settings) {
   writeFileSync(
     partialPath,
     `${JSON.stringify(settings, null, JSON_INDENT)}\n`,
-    {
-      mode: readFileMode(targetPath),
-    },
   );
+  chmodSync(partialPath, readFileMode(targetPath));
   renameSync(partialPath, targetPath);
 }
 
@@ -123,21 +127,26 @@ function describeInstall({
   }
   const lines = [];
   if (isScriptChanged) {
-    lines.push(
-      `Installed the status line script at ${STATUS_LINE_SETTING.command}.`,
-    );
+    lines.push(`Installed the status line script at ${STATUS_LINE_COMMAND}.`);
   }
   if (isSettingChanged) {
     lines.push(
       `Registered it in ${settingsPath}, keeping every other setting.`,
     );
   }
-  if (isSettingChanged && previousSetting) {
+  if (isSettingChanged && isOtherStatusLine(previousSetting)) {
     lines.push(
       `It replaced the status line that ran ${previousSetting.command ?? JSON.stringify(previousSetting)}, which is left where it was.`,
     );
   }
   return lines.join('\n');
+}
+
+function isOtherStatusLine(previousSetting) {
+  return (
+    previousSetting !== undefined &&
+    previousSetting?.command !== STATUS_LINE_COMMAND
+  );
 }
 
 function warnWithoutJq() {

@@ -28,6 +28,8 @@ const GREEN = '\u001b[32m';
 const YELLOW = '\u001b[33m';
 const RED = '\u001b[31m';
 const PRIVATE_FILE_MODE = 0o600;
+const GROUP_WRITABLE_FILE_MODE = 0o664;
+const PERMISSION_BITS = 0o777;
 const HAND_OFF_PROMPT = 'hand off and start fresh';
 const PTAH_STATUS_LINE_SETTING = {
   type: 'command',
@@ -67,6 +69,12 @@ function sessionWithContext(contextTokens, workingDir = scratchDir) {
       },
     },
   };
+}
+
+function findTool(toolName) {
+  return spawnSync('bash', ['-c', `command -v ${toolName}`], {
+    encoding: 'utf8',
+  }).stdout.trim();
 }
 
 function makeGitCheckout(branchName) {
@@ -145,6 +153,34 @@ describe('the status line', () => {
       current_usage: null,
     };
     assertIncludes(runStatusLine(session), `${YELLOW}ctx 123k`);
+  });
+
+  it('reads the total input tokens while the current usage is all zeros, as after /compact', () => {
+    const session = sessionWithContext(0);
+    session.context_window = {
+      total_input_tokens: 123_456,
+      current_usage: {
+        input_tokens: 0,
+        output_tokens: 0,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+      },
+    };
+    assertIncludes(runStatusLine(session), `${YELLOW}ctx 123k`);
+  });
+
+  it('says the context size is unknown without jq, rather than showing a light session', () => {
+    const toolsWithoutJq = mkdtempSync(join(scratchDir, 'tools-without-jq-'));
+    for (const toolName of ['bash', 'cat', 'git']) {
+      symlinkSync(findTool(toolName), join(toolsWithoutJq, toolName));
+    }
+    const result = spawnSync('bash', [STATUS_LINE_SCRIPT], {
+      input: JSON.stringify(sessionWithContext(160_000)),
+      encoding: 'utf8',
+      env: { ...process.env, PATH: toolsWithoutJq },
+    });
+    assertIncludes(result.stdout, 'ctx ? (needs jq)');
+    assert.equal(result.stdout.includes(HAND_OFF_PROMPT), false);
   });
 
   it('shows 0k before the first response', () => {
@@ -238,15 +274,47 @@ describe('ptah statusline install', () => {
     );
   });
 
-  it('keeps the settings file private when it was', () => {
+  for (const fileMode of [PRIVATE_FILE_MODE, GROUP_WRITABLE_FILE_MODE]) {
+    it(`keeps the settings file's ${fileMode.toString(8)} permissions`, () => {
+      const homeDir = makeHome();
+      writeSettings(homeDir, readFileSync(HAND_MADE_SETTINGS, 'utf8'));
+      chmodSync(settingsPathIn(homeDir), fileMode);
+      runInstall(homeDir);
+      assert.equal(
+        statSync(settingsPathIn(homeDir)).mode & PERMISSION_BITS,
+        fileMode,
+      );
+    });
+  }
+
+  it('keeps options the user added to its status line, and names no replacement', () => {
     const homeDir = makeHome();
-    writeSettings(homeDir, readFileSync(HAND_MADE_SETTINGS, 'utf8'));
-    chmodSync(settingsPathIn(homeDir), PRIVATE_FILE_MODE);
     runInstall(homeDir);
-    assert.equal(
-      statSync(settingsPathIn(homeDir)).mode & 0o777,
-      PRIVATE_FILE_MODE,
+    const settings = readSettings(homeDir);
+    settings.statusLine.refreshInterval = 5;
+    writeSettings(homeDir, JSON.stringify(settings));
+    const result = runInstall(homeDir);
+    assert.match(result.stdout, /already installed: nothing changed/);
+    assert.equal(readSettings(homeDir).statusLine.refreshInterval, 5);
+  });
+
+  it('puts its own command back in an entry the user pointed elsewhere, keeping their padding', () => {
+    const homeDir = makeHome();
+    writeSettings(
+      homeDir,
+      JSON.stringify({
+        statusLine: { type: 'command', command: '~/my-line.sh', padding: 2 },
+      }),
     );
+    const result = runInstall(homeDir);
+    assert.match(
+      result.stdout,
+      /replaced the status line that ran ~\/my-line\.sh/,
+    );
+    assert.deepEqual(readSettings(homeDir).statusLine, {
+      ...PTAH_STATUS_LINE_SETTING,
+      padding: 2,
+    });
   });
 
   it('leaves settings that are not valid JSON alone', () => {
