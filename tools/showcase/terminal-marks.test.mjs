@@ -84,6 +84,44 @@ describe('placing a step script on a recording', () => {
     ]);
   });
 
+  it('finds a typed answer in its echo and Enter, not in the menu printed before it', () => {
+    const steps =
+      'wait Choose\nsay Picks the first.\ntype 1\nsay Picked.\ntimelapse installed\n';
+    const marks = place(steps, [
+      printed(0.5, 'Choose:\r\n'),
+      printed(0.6, ' 1) new\r\n 2) join\r\n> '),
+      printed(4, '1'),
+      printed(4.3, '\r\n'),
+      printed(9.3, 'installed\r\n'),
+    ]);
+    assert.deepEqual(
+      marks.captions.map((caption) => caption.fromMilliseconds),
+      [500, 4000],
+    );
+    assert.deepEqual(
+      marks.timelapses.map((timelapse) => [
+        timelapse.fromMilliseconds,
+        timelapse.toMilliseconds,
+      ]),
+      [[4300, 9300]],
+    );
+  });
+
+  it('places a secret, which is not echoed, at the first output once its pauses have passed', () => {
+    const marks = place(
+      'wait Password:\npause 1\ntype-secret DEMO_PASSWORD\nsay Signed in.\n',
+      [
+        printed(0.5, 'Password: '),
+        printed(2, '\r\n'),
+        printed(2.4, 'Signed in.\r\n'),
+      ],
+    );
+    assert.deepEqual(
+      marks.captions.map((caption) => caption.fromMilliseconds),
+      [2000],
+    );
+  });
+
   it('plays a timelapse too short to squeeze as recorded, and says so', () => {
     const steps = 'type sleep 9; echo done\ntimelapse done\n';
     const events = [

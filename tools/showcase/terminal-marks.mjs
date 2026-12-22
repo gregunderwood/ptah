@@ -31,8 +31,12 @@ const NOT_PRINTED = new RegExp(
 );
 const SHOWN_TEXT_CHARACTERS = 60;
 
+// Enter's new line, as it is left once the carriage returns are dropped.
+const ENTER_ECHO = '\n';
+
 const STEP_PLACERS = {
-  type: placeFoundText,
+  type: placeTypedText,
+  'type-secret': placeKey,
   wait: placeFoundText,
   timelapse: placeTimelapse,
   key: placeKey,
@@ -87,7 +91,28 @@ export function placeSteps(session, steps) {
 }
 
 function placeFoundText(step, placing) {
-  placing.cursor = findTextAfterCursor(step, placing);
+  const foundAt = findTextAfterCursor(step, step.text, placing);
+  moveCursorPast(placing, foundAt + step.text.length, step.line);
+}
+
+// A typed line is its echo followed by the Enter's new line, so a short answer such as 1 is not found in a menu printed before it.
+function placeTypedText(step, placing) {
+  const foundAt = findTextAfterCursor(
+    step,
+    `${step.text}${ENTER_ECHO}`,
+    placing,
+  );
+  moveCursorPast(placing, foundAt + step.text.length, step.line);
+}
+
+function moveCursorPast(placing, textIndex, line) {
+  const eventIndex = placing.printed.eventIndexes[textIndex - 1];
+  placing.cursor = {
+    textIndex,
+    eventIndex,
+    seconds: placing.printed.outputEvents[eventIndex].seconds,
+    line,
+  };
   placing.pausedSeconds = 0;
 }
 
@@ -107,7 +132,7 @@ function placeTimelapse(step, placing) {
   });
 }
 
-// A key prints nothing to find, so it is placed at the first output once its pauses have passed; the recording cut each pause to PAUSE_SECONDS_AT_MOST.
+// A key, or a secret that is not echoed, prints nothing to find, so it is placed at the first output once its pauses have passed; the recording cut each pause to PAUSE_SECONDS_AT_MOST.
 function placeKey(step, placing) {
   const { printed, cursor } = placing;
   const dueSeconds =
@@ -148,22 +173,15 @@ function placeCaption(step, placing) {
   });
 }
 
-function findTextAfterCursor(step, placing) {
+function findTextAfterCursor(step, text, placing) {
   const { printed, cursor } = placing;
-  const foundAt = printed.text.indexOf(step.text, cursor.textIndex);
+  const foundAt = printed.text.indexOf(text, cursor.textIndex);
   if (foundAt === -1) {
     throw new Error(
       `line ${step.line}: ${step.kind} "${step.text}" is not in the recording ${describeCursor(cursor)}, so the steps do not match it`,
     );
   }
-  const textIndex = foundAt + step.text.length;
-  const eventIndex = printed.eventIndexes[textIndex - 1];
-  return {
-    textIndex,
-    eventIndex,
-    seconds: printed.outputEvents[eventIndex].seconds,
-    line: step.line,
-  };
+  return foundAt;
 }
 
 function findFirstOutputAfterCursor({ printed, cursor }) {
