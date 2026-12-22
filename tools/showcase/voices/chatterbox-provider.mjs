@@ -34,6 +34,7 @@ export const chatterboxProvider = {
   name: 'chatterbox',
   title: 'Chatterbox Turbo',
   isFree: true,
+  settingKeys: [],
   memoryNeededBytes: MEMORY_NEEDED_BYTES,
   computeSecondsPerSpokenSecond: COMPUTE_SECONDS_PER_SPOKEN_SECOND,
   buildVoice({ machine }) {

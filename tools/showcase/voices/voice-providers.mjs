@@ -19,6 +19,15 @@ export const VOICE_PROVIDERS = {
 // Past this, voicing on the machine keeps the presenter waiting too long, so auto leaves the narration silent instead.
 export const AUTO_COMPUTE_SECONDS_AT_MOST = 20 * 60;
 
+// Each provider's own section under narration, for the config check: Polly's voice, region and engine.
+export function listProviderSettingKeys() {
+  return Object.fromEntries(
+    Object.values(VOICE_PROVIDERS)
+      .filter((provider) => provider.settingKeys.length > 0)
+      .map((provider) => [provider.name, provider.settingKeys]),
+  );
+}
+
 export function listProviderChoices() {
   return [...Object.keys(VOICE_PROVIDERS), AUTO_PROVIDER];
 }
@@ -64,8 +73,8 @@ export function listNarrationVoices(narration, machine = readMachine()) {
   );
 }
 
-// countSecondsToVoice(voice) is the speech still to voice in that voice, leaving out the clips already voiced.
-export function chooseVoice({
+// countSecondsToVoice(voice) resolves to the speech still to voice in that voice, leaving out the clips already voiced, here or published.
+export async function chooseVoice({
   narration,
   machine = readMachine(),
   countSecondsToVoice,
@@ -81,14 +90,14 @@ export function chooseVoice({
   return chooseFreeVoice(narration, machine, countSecondsToVoice);
 }
 
-function chooseFreeVoice(narration, machine, countSecondsToVoice) {
+async function chooseFreeVoice(narration, machine, countSecondsToVoice) {
   const refusals = [];
   for (const provider of listFreeProviders()) {
     const voice = buildVoice(provider.name, narration, machine);
     const judgement = judgeFreeProvider(
       provider,
       machine,
-      countSecondsToVoice(voice),
+      await countSecondsToVoice(voice),
     );
     if (judgement.canVoice) {
       return {

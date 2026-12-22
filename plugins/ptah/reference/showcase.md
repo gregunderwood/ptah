@@ -556,7 +556,8 @@ ptah voice check                    # which voices can run here, the voice sampl
 
 A new provider is one module under `tools/showcase/voices/` and one entry in `VOICE_PROVIDERS`:
 it says whether it can run here, voices text into a clip, names its voice for the clip key, and
-describes what a run cost.
+describes what a run cost. Its `settingKeys` are what `ptah.config` may set in its own section
+under `narration`, and the config check takes them from there.
 
 ## A narrated demo of a project
 

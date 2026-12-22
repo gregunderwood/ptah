@@ -189,6 +189,19 @@ describe('validating a project config', () => {
     assert.deepEqual(validateProjectConfig(EVERY_KEY_CONFIG), []);
   });
 
+  it('points a Polly setting left directly under narration to narration.polly', () => {
+    assert.deepEqual(
+      validateProjectConfig({
+        ...MINIMAL_CONFIG,
+        narration: { voiceId: 'Ruth' },
+      }),
+      [
+        'narration has a key it does not take: voiceId',
+        'narration.voiceId now goes under narration.polly',
+      ],
+    );
+  });
+
   it('refuses a narration provider it does not know, and a Polly setting it does not take', () => {
     assert.deepEqual(
       validateProjectConfig({

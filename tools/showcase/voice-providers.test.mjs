@@ -29,6 +29,7 @@ const TOO_LITTLE_MEMORY = 2 * GIGABYTE;
 const SHORT_NARRATION_SECONDS = 30;
 const LONG_NARRATION_SECONDS = 20 * 60;
 const STAND_IN_NAME = 'stand-in';
+const PUBLISHED_DECK = 'https://media.example/pr/301/deck';
 
 const STORYBOARD = {
   scenes: [
@@ -83,8 +84,12 @@ function chooseFor(provider, machine, secondsToVoice) {
 }
 
 describe('Polly behind the provider interface', () => {
-  it('is the voice when ptah.config names no provider, with the settings it gives', () => {
-    const choice = chooseFor('polly', buildMachine(), SHORT_NARRATION_SECONDS);
+  it('is the voice when ptah.config names no provider, with the settings it gives', async () => {
+    const choice = await chooseFor(
+      'polly',
+      buildMachine(),
+      SHORT_NARRATION_SECONDS,
+    );
     assert.deepEqual(choice.voice, {
       provider: 'polly',
       voiceId: 'Ruth',
@@ -158,8 +163,12 @@ describe('a new provider as one module', () => {
 });
 
 describe('auto', () => {
-  it('picks Chatterbox for a short narration on a machine with the memory for it, and says why', () => {
-    const choice = chooseFor('auto', buildMachine(), SHORT_NARRATION_SECONDS);
+  it('picks Chatterbox for a short narration on a machine with the memory for it, and says why', async () => {
+    const choice = await chooseFor(
+      'auto',
+      buildMachine(),
+      SHORT_NARRATION_SECONDS,
+    );
     assert.equal(choice.voice.provider, 'chatterbox');
     assert.equal(choice.canVoice, true);
     assert.match(
@@ -168,8 +177,12 @@ describe('auto', () => {
     );
   });
 
-  it('voices nothing for a long narration, never picking Polly, and says why', () => {
-    const choice = chooseFor('auto', buildMachine(), LONG_NARRATION_SECONDS);
+  it('voices nothing for a long narration, never picking Polly, and says why', async () => {
+    const choice = await chooseFor(
+      'auto',
+      buildMachine(),
+      LONG_NARRATION_SECONDS,
+    );
     assert.equal(choice.canVoice, false);
     assert.notEqual(choice.voice.provider, 'polly');
     assert.match(
@@ -178,8 +191,8 @@ describe('auto', () => {
     );
   });
 
-  it('voices nothing on a machine short of memory, and says why', () => {
-    const choice = chooseFor(
+  it('voices nothing on a machine short of memory, and says why', async () => {
+    const choice = await chooseFor(
       'auto',
       buildMachine({ freeMemoryBytes: TOO_LITTLE_MEMORY }),
       SHORT_NARRATION_SECONDS,
@@ -191,8 +204,8 @@ describe('auto', () => {
     );
   });
 
-  it('voices nothing where Chatterbox is not installed, and says how to install it', () => {
-    const choice = chooseFor(
+  it('voices nothing where Chatterbox is not installed, and says how to install it', async () => {
+    const choice = await chooseFor(
       'auto',
       buildMachine({ isChatterboxInstalled: false }),
       SHORT_NARRATION_SECONDS,
@@ -204,8 +217,8 @@ describe('auto', () => {
     );
   });
 
-  it('keeps clips already voiced, whatever the machine can spare', () => {
-    const choice = chooseFor(
+  it('keeps clips already voiced, whatever the machine can spare', async () => {
+    const choice = await chooseFor(
       'auto',
       buildMachine({ freeMemoryBytes: TOO_LITTLE_MEMORY }),
       0,
@@ -214,7 +227,8 @@ describe('auto', () => {
     assert.match(choice.reason, /its clips are all voiced already/);
   });
 
-  it('renders silent locally when no free voice can run, and fails a published render', async () => {
+  it('renders silent locally when no free voice can run, and fails a published render', async (context) => {
+    context.mock.method(console, 'warn', () => undefined);
     const machine = buildMachine({ isChatterboxInstalled: false });
     const narration = buildNarration('auto');
     const local = await voiceNarrationAsConfigured({
@@ -227,7 +241,7 @@ describe('auto', () => {
     assert.deepEqual(local.unvoiced, ['problem', 'change']);
     assert.match(
       describeVoicing(local),
-      /Chosen by auto: no free voice can run here/,
+      /Auto chose no voice: no free voice can run here/,
     );
     await assert.rejects(
       voiceNarrationAsConfigured({
@@ -241,22 +255,43 @@ describe('auto', () => {
     );
   });
 
-  it('gives way to a provider this machine names for one run', () => {
-    const machine = buildMachine({
-      env: { [PROVIDER_OVERRIDE_VARIABLE]: 'polly' },
+  it('counts a clip the published deck already has as voiced, and downloads it once', async () => {
+    const machine = buildMachine({ freeMemoryBytes: TOO_LITTLE_MEMORY });
+    const fetchedUrls = [];
+    const outcome = await voiceNarrationAsConfigured({
+      storyboard: STORYBOARD,
+      deckDir: join(workDir, 'fresh-checkout'),
+      deckUrlBase: PUBLISHED_DECK,
+      narration: buildNarration('auto'),
+      isSilenceAllowed: false,
+      machine,
+      fetchPublishedClip: async (url) => {
+        fetchedUrls.push(url);
+        return Buffer.from('published clip');
+      },
     });
-    assert.equal(
-      chooseFor('auto', machine, SHORT_NARRATION_SECONDS).voice.provider,
-      'polly',
+    assert.deepEqual(outcome.reusedFromBucket, ['problem', 'change']);
+    assert.equal(fetchedUrls.length, 2);
+    assert.match(
+      describeVoicing(outcome),
+      /Chosen by auto: Chatterbox Turbo, because its clips are all voiced already/,
     );
   });
 
-  it('refuses a provider this machine names that does not exist', () => {
+  it('gives way to a provider this machine names for one run', async () => {
+    const machine = buildMachine({
+      env: { [PROVIDER_OVERRIDE_VARIABLE]: 'polly' },
+    });
+    const choice = await chooseFor('auto', machine, SHORT_NARRATION_SECONDS);
+    assert.equal(choice.voice.provider, 'polly');
+  });
+
+  it('refuses a provider this machine names that does not exist', async () => {
     const machine = buildMachine({
       env: { [PROVIDER_OVERRIDE_VARIABLE]: 'elevenlabs' },
     });
-    assert.throws(
-      () => chooseFor('auto', machine, SHORT_NARRATION_SECONDS),
+    await assert.rejects(
+      chooseFor('auto', machine, SHORT_NARRATION_SECONDS),
       /PTAH_NARRATION_PROVIDER is elevenlabs; choose one of polly, chatterbox, auto/,
     );
   });

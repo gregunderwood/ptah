@@ -21,6 +21,7 @@ export const pollyProvider = {
   name: 'polly',
   title: 'Amazon Polly',
   isFree: false,
+  settingKeys: ['voiceId', 'engine', 'region'],
   buildVoice({ settings }) {
     return { ...POLLY_VOICE, ...settings };
   },

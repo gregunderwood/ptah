@@ -101,11 +101,32 @@ function findSceneClip(scene, deckDir, voices) {
   );
 }
 
-export function estimateSecondsToVoice(storyboard, deckDir, voice) {
-  const wordsToVoice = listNarratedScenes(storyboard, voice)
-    .filter(({ clip }) => !existsSync(join(deckDir, clip)))
-    .reduce((sum, { spokenText }) => sum + countWords(spokenText), 0);
+// A clip the published deck already has is fetched rather than voiced, so it costs nothing to voice.
+export async function estimateSecondsToVoice({
+  storyboard,
+  deckDir,
+  voice,
+  deckUrlBase = null,
+  fetchPublishedClip = fetchClip,
+}) {
+  let wordsToVoice = 0;
+  for (const { clip, spokenText } of listNarratedScenes(storyboard, voice)) {
+    if (existsSync(join(deckDir, clip))) continue;
+    if (deckUrlBase && (await fetchPublishedClip(`${deckUrlBase}/${clip}`))) {
+      continue;
+    }
+    wordsToVoice += countWords(spokenText);
+  }
   return wordsToVoice / WORDS_SPOKEN_PER_SECOND;
+}
+
+// Each published clip is downloaded once, though both the estimate and the voicing ask for it.
+function rememberPublishedClips(fetchPublishedClip) {
+  const fetchedClips = new Map();
+  return (url) => {
+    if (!fetchedClips.has(url)) fetchedClips.set(url, fetchPublishedClip(url));
+    return fetchedClips.get(url);
+  };
 }
 
 // Voices in the voice ptah.config names, or the one auto picks, and says which and why.
@@ -116,12 +137,20 @@ export async function voiceNarrationAsConfigured({
   narration,
   isSilenceAllowed,
   machine = readMachine(),
+  fetchPublishedClip = fetchClip,
 }) {
-  const choice = chooseVoice({
+  const fetchOnce = rememberPublishedClips(fetchPublishedClip);
+  const choice = await chooseVoice({
     narration,
     machine,
     countSecondsToVoice: (voice) =>
-      estimateSecondsToVoice(storyboard, deckDir, voice),
+      estimateSecondsToVoice({
+        storyboard,
+        deckDir,
+        voice,
+        deckUrlBase,
+        fetchPublishedClip: fetchOnce,
+      }),
   });
   const outcome = await voiceNarration({
     storyboard,
@@ -130,9 +159,14 @@ export async function voiceNarrationAsConfigured({
     voice: choice.voice,
     machine,
     isSilenceAllowed,
+    fetchPublishedClip: fetchOnce,
     synthesize: choice.canVoice ? null : refuseVoicing(choice.reason),
   });
-  return { ...outcome, choiceReason: choice.reason };
+  return {
+    ...outcome,
+    choiceReason: choice.reason,
+    isChoiceRefused: !choice.canVoice,
+  };
 }
 
 function refuseVoicing(reason) {
@@ -244,9 +278,7 @@ export function describeVoicing(outcome) {
     outcome.reusedHere.length + outcome.reusedFromBucket.length;
   const lines = [
     `Voice: ${provider.describeVoice(outcome.voice)}.`,
-    ...(outcome.choiceReason
-      ? [`Chosen by auto: ${outcome.choiceReason}.`]
-      : []),
+    ...describeChoice(outcome),
     `Clips: ${outcome.voiced.length} voiced, ${reusedCount} reused (${outcome.reusedHere.length} already here, ${outcome.reusedFromBucket.length} from the published deck).`,
     provider.describeCost(outcome),
   ];
@@ -257,6 +289,14 @@ export function describeVoicing(outcome) {
     lines.push(`Left muted: ${outcome.unvoiced.join(', ')}.`);
   }
   return lines.join('\n');
+}
+
+function describeChoice(outcome) {
+  if (!outcome.choiceReason) return [];
+  if (outcome.isChoiceRefused) {
+    return [`Auto chose no voice: ${outcome.choiceReason}.`];
+  }
+  return [`Chosen by auto: ${outcome.choiceReason}.`];
 }
 
 function removeUnusedClips(deckDir, narratedScenes) {

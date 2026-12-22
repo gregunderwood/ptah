@@ -8,6 +8,7 @@ import { POLLY_VOICE } from '../showcase/voices/polly-provider.mjs';
 import {
   DEFAULT_PROVIDER,
   listProviderChoices,
+  listProviderSettingKeys,
 } from '../showcase/voices/voice-providers.mjs';
 
 export const CONFIG_FILE_NAMES = ['ptah.config.json', 'ptah.config.mjs'];
@@ -118,10 +119,11 @@ const KEYS_BY_SECTION = {
   doctor: ['allowedCopies'],
   evidenceDependencies: EVIDENCE_KINDS,
   media: ['stackName', 'region', 'profile', 'prefix', 'retentionDays'],
-  narration: ['provider', 'polly'],
-  'narration.polly': ['voiceId', 'engine', 'region'],
+  narration: ['provider', ...Object.keys(listProviderSettingKeys())],
+  ...placeSectionsUnder('narration', listProviderSettingKeys()),
 };
 const LIST_MARK = '[]';
+const POLLY_FLAT_KEYS = ['voiceId', 'engine', 'region'];
 const DEMO_COMMAND_KEYS = ['folder', 'suffix', 'record', 'recordingsFolder'];
 const IPV4_ADDRESS = /^\d{1,3}(\.\d{1,3}){3}$/;
 const IPV6_MARK = ':';
@@ -193,6 +195,7 @@ export function validateProjectConfig(config) {
     ),
     ...checkDemos(config.demos, config.terminal?.refusedHosts),
     ...checkNarrationProvider(config.narration?.provider),
+    ...pointToPollySection(config.narration),
     ...checkStringList(config.terminal?.refusedHosts, 'terminal.refusedHosts'),
     ...checkStringList(config.doctor?.allowedCopies, 'doctor.allowedCopies', {
       allowEmpty: false,
@@ -380,6 +383,14 @@ function checkNarrationProvider(provider) {
   return [
     `narration.provider: "${provider}" is not one of ${listProviderChoices().join(', ')}`,
   ];
+}
+
+// Polly's settings sat directly under narration before there were other providers.
+function pointToPollySection(narration) {
+  if (!isPlainObject(narration)) return [];
+  return POLLY_FLAT_KEYS.filter((key) => key in narration).map(
+    (key) => `narration.${key} now goes under narration.polly`,
+  );
 }
 
 // A demo or a typed session records on a real box, so the box it may use must never also be one the adapter calls production.
