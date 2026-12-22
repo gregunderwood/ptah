@@ -240,6 +240,17 @@ describe('a demo’s spoken captions', () => {
     assert.ok(firstEndsAt <= 11.5 + holds[0].seconds);
   });
 
+  it('holds on a frame showing the caption when the next cue starts with it', () => {
+    const { holds } = holdForSpokenCaptions(
+      [
+        { fromSeconds: 1, toSeconds: 2, text: 'First.', voice: voice(3) },
+        { fromSeconds: 1, toSeconds: 2, text: 'Second.', voice: voice(1) },
+      ],
+      6,
+    );
+    assert.equal(holds[0].atSeconds, 1.1);
+  });
+
   it('makes one longer hold of two on the same frame, so neither is lost', () => {
     const { holds } = holdForSpokenCaptions(
       [

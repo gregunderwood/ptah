@@ -213,7 +213,7 @@ export function holdForSpokenCaptions(voicedCaptions, recordedSeconds) {
     });
     if (holdSeconds === 0) return;
     addHold(holds, {
-      atSeconds: findHoldFrame(caption, takenDownSeconds),
+      atSeconds: findHoldFrame(caption, takenDownSeconds, recordedSeconds),
       seconds: holdSeconds,
     });
     heldSoFar += holdSeconds;
@@ -221,12 +221,17 @@ export function holdForSpokenCaptions(voicedCaptions, recordedSeconds) {
   return { holds, spokenCaptions };
 }
 
-function findHoldFrame(caption, takenDownSeconds) {
-  const atSeconds = Math.max(
-    takenDownSeconds - HOLD_BEFORE_CAPTION_ENDS_SECONDS,
+// Held a moment before the caption comes down, or just after it appears when another cue starts with it, and never past the clip's end.
+function findHoldFrame(caption, takenDownSeconds, recordedSeconds) {
+  const lastShownSeconds = takenDownSeconds - HOLD_BEFORE_CAPTION_ENDS_SECONDS;
+  const firstShownSeconds = Math.min(
     caption.fromSeconds + SHORTEST_PLAYED_SECONDS,
+    caption.toSeconds,
   );
-  return Math.min(atSeconds, takenDownSeconds);
+  return Math.min(
+    Math.max(lastShownSeconds, firstShownSeconds),
+    recordedSeconds,
+  );
 }
 
 // Two holds on the same frame, as when two cues start together, are one longer hold, since a clip cut twice at one frame loses the second.

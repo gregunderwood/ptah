@@ -578,8 +578,9 @@ same recordings and tools as PR evidence, and looks and sounds like a reel.
   `narration` voice. When it outlasts them, the last clip's final frame holds until it ends. A
   chapter whose clips speak their captions holds its card until the narration ends instead.
 - **A walkthrough clip speaks its captions**, each from its `captions.vtt` cue, in the same voice.
-  When a caption's speech outlasts the gap before the next cue, or the clip's end, the frame holds
-  while the caption is still shown until the speech ends, so no line is cut or overlaps the next.
+  When a caption's speech would outlast the caption itself, the gap before the next cue, or the
+  clip's end, the frame holds while the caption is still shown until the speech ends, so no line
+  is cut, plays over an empty screen, or overlaps the next.
   The video gets longer; nothing is sped up. A terminal clip has no captions and plays as recorded.
 - **Every spoken clip is named by a hash of its words and voice** and kept in the demo's
   `narration/` folder, so a rerun voices only words that changed. With `--local`, narration Polly
