@@ -1,7 +1,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -61,6 +61,40 @@ describe('refuses AI attribution', () => {
       'git commit -m "feat: x\n\nCo-Authored-By: Claude <noreply@anthropic.com>"',
       issueCheckout,
       /Co-Authored-By/,
+    );
+  });
+
+  it('as a message argument of its own, or only the trailer', () => {
+    assertRefused(
+      'git commit -m "fix: x" -m "Co-Authored-By: Claude <noreply@anthropic.com>"',
+      issueCheckout,
+      /attribution/,
+    );
+    assertRefused(
+      "git commit -m 'Co-Authored-By: Claude'",
+      issueCheckout,
+      /attribution/,
+    );
+  });
+
+  it('as a --trailer, in either form', () => {
+    assertRefused(
+      'git commit -m x --trailer "Co-authored-by: Claude <noreply@anthropic.com>"',
+      issueCheckout,
+      /attribution/,
+    );
+    assertRefused(
+      'git commit -m x --trailer=Co-authored-by=Claude',
+      issueCheckout,
+      /attribution/,
+    );
+  });
+
+  it('in a PR body given with --body', () => {
+    assertRefused(
+      'gh pr create --title t --body "Co-Authored-By: Claude"',
+      issueCheckout,
+      /attribution/,
     );
   });
 
@@ -129,6 +163,29 @@ describe('refuses a push to main', () => {
     assertRefused('git push -u origin HEAD', mainCheckout, /main/);
   });
 
+  it('after a cd into a checkout on main', () => {
+    assertRefused(`cd ${mainCheckout} && git push`, issueCheckout, /main/);
+    assertRefused(
+      `cd ${mainCheckout} && git push origin HEAD`,
+      issueCheckout,
+      /main/,
+    );
+  });
+
+  it('after a heredoc whose body has an apostrophe', () => {
+    assertRefused(
+      "cat > notes <<'EOF'\nit's fine\nEOF\ngit push origin main",
+      issueCheckout,
+      /main/,
+    );
+  });
+
+  it('behind sudo, timeout or backticks', () => {
+    assertRefused('sudo git push origin main', issueCheckout, /main/);
+    assertRefused('timeout 60 git push origin main', issueCheckout, /main/);
+    assertRefused('echo `git push origin main`', issueCheckout, /main/);
+  });
+
   it('in a checkout named with git -C', () => {
     assertRefused(`git -C ${mainCheckout} push`, issueCheckout, /main/);
   });
@@ -157,6 +214,18 @@ describe('refuses a merge', () => {
     );
   });
 
+  it('with a flag before merge', () => {
+    assertRefused('gh pr -R owner/repo merge 45', issueCheckout, /Merging/);
+  });
+
+  it('through the GraphQL mergePullRequest mutation', () => {
+    assertRefused(
+      'gh api graphql -f query=\'mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }\'',
+      issueCheckout,
+      /Merging/,
+    );
+  });
+
   it("through gh api's merge endpoint", () => {
     assertRefused(
       'gh api -X PUT repos/owner/repo/pulls/12/merge',
@@ -172,8 +241,16 @@ describe('refuses ptah through npx', () => {
     assertRefused('npx --yes ptah@0.5.0 doctor', issueCheckout, /npx/);
   });
 
-  it('as npm exec ptah', () => {
-    assertRefused('npm exec ptah -- doctor', issueCheckout, /npx/);
+  it('through npm exec, npm x, bunx, pnpm dlx and yarn dlx', () => {
+    for (const runner of [
+      'npm exec',
+      'npm x',
+      'bunx',
+      'pnpm dlx',
+      'yarn dlx',
+    ]) {
+      assertRefused(`${runner} ptah doctor`, issueCheckout, /npx/);
+    }
   });
 });
 
@@ -209,6 +286,25 @@ describe('lets ordinary work run', () => {
       issueCheckout,
     );
     assertAllowed('git pull origin main', mainCheckout);
+  });
+
+  it('a heredoc body that quotes a refused command', () => {
+    assertAllowed(
+      "git commit -s -F - <<'EOF'\nfix: guard\n\ngh pr merge is refused now\nEOF",
+      issueCheckout,
+    );
+    assertAllowed(
+      "gh pr create --title t --body-file - <<'EOF'\ngit push origin main is refused\nEOF",
+      issueCheckout,
+    );
+    assertAllowed(
+      "cat > doc.md <<'EOF'\nnpx ptah doctor fetches the wrong package\nEOF",
+      issueCheckout,
+    );
+  });
+
+  it('a cd into an issue checkout before pushing', () => {
+    assertAllowed(`cd ${issueCheckout} && git push`, mainCheckout);
   });
 
   it('the ptah tools from the PATH', () => {
@@ -251,6 +347,25 @@ describe('the hook', () => {
     );
     assert.equal(result.status, 0);
     assert.equal(result.stdout, '');
+  });
+
+  it('lets the command run, quietly, when a message file is a folder or a pipe', () => {
+    const folder = join(scratchFolder, 'a-folder');
+    mkdirSync(folder);
+    const pipe = join(scratchFolder, 'a-pipe');
+    execFileSync('mkfifo', [pipe]);
+    for (const path of [folder, pipe]) {
+      const result = runHook(
+        JSON.stringify({
+          tool_name: 'Bash',
+          cwd: issueCheckout,
+          tool_input: { command: `git commit -F ${path}` },
+        }),
+      );
+      assert.equal(result.status, 0);
+      assert.equal(result.stdout, '');
+      assert.equal(result.stderr, '');
+    }
   });
 
   it('lets the command run when its input cannot be read', () => {

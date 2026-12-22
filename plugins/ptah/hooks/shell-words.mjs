@@ -1,0 +1,178 @@
+const SEGMENT_OPERATORS = new Set([
+  '&&',
+  '||',
+  ';',
+  '|',
+  '&',
+  '\n',
+  '(',
+  ')',
+  '`',
+]);
+const BLANKS = new Set([' ', '\t']);
+const QUOTES = new Set(["'", '"']);
+const ESCAPABLE_IN_DOUBLE_QUOTES = new Set(['$', '`', '"', '\\', '\n']);
+const LINE_CONTINUATION = '\n';
+const HEREDOC_START = '<<';
+const HERE_STRING_START = '<<<';
+const HEREDOC_STRIPPING_TABS = '-';
+const DELIMITER_END = /[\s;&|()<>]/;
+
+export function splitIntoSimpleCommands(command) {
+  const commands = [[]];
+  for (const token of new ShellReader(command).readTokens()) {
+    if (token.isOperator) commands.push([]);
+    else commands.at(-1).push(token.word);
+  }
+  return commands.filter((words) => words.length > 0);
+}
+
+class ShellReader {
+  #command;
+  #index = 0;
+  #tokens = [];
+  #word = '';
+  #hasWord = false;
+  #pendingHeredocs = [];
+
+  constructor(command) {
+    this.#command = command;
+  }
+
+  readTokens() {
+    while (!this.#isAtEnd()) this.#readNext();
+    this.#finishWord();
+    return this.#tokens;
+  }
+
+  #readNext() {
+    const character = this.#current();
+    if (QUOTES.has(character)) return this.#readQuoted(character);
+    if (character === '\\') return this.#readEscaped();
+    if (this.#startsHeredoc()) return this.#readHeredocDelimiter();
+    if (BLANKS.has(character)) return this.#readBlank();
+    const operator = this.#readOperator();
+    if (operator) return this.#readOperatorToken(operator);
+    this.#append(character);
+    this.#index += 1;
+  }
+
+  #readQuoted(quote) {
+    this.#hasWord = true;
+    this.#index += 1;
+    while (!this.#isAtEnd() && this.#current() !== quote) {
+      if (this.#isEscapeInDoubleQuotes(quote)) this.#index += 1;
+      this.#append(this.#current() ?? '');
+      this.#index += 1;
+    }
+    this.#index += 1;
+  }
+
+  #isEscapeInDoubleQuotes(quote) {
+    return (
+      quote === '"' &&
+      this.#current() === '\\' &&
+      ESCAPABLE_IN_DOUBLE_QUOTES.has(this.#command[this.#index + 1])
+    );
+  }
+
+  #readEscaped() {
+    const escaped = this.#command[this.#index + 1] ?? '';
+    if (escaped !== LINE_CONTINUATION) this.#append(escaped);
+    this.#index += 2;
+  }
+
+  #startsHeredoc() {
+    return (
+      this.#command.startsWith(HEREDOC_START, this.#index) &&
+      !this.#command.startsWith(HERE_STRING_START, this.#index)
+    );
+  }
+
+  #readHeredocDelimiter() {
+    this.#finishWord();
+    this.#index += HEREDOC_START.length;
+    const stripsTabs = this.#current() === HEREDOC_STRIPPING_TABS;
+    if (stripsTabs) this.#index += 1;
+    while (BLANKS.has(this.#current())) this.#index += 1;
+    this.#pendingHeredocs.push({
+      delimiter: this.#readDelimiter(),
+      stripsTabs,
+    });
+  }
+
+  #readDelimiter() {
+    let delimiter = '';
+    while (!this.#isAtEnd() && !DELIMITER_END.test(this.#current())) {
+      const character = this.#current();
+      if (!QUOTES.has(character) && character !== '\\') delimiter += character;
+      this.#index += 1;
+    }
+    return delimiter;
+  }
+
+  #readBlank() {
+    this.#finishWord();
+    this.#index += 1;
+  }
+
+  #readOperatorToken(operator) {
+    this.#finishWord();
+    this.#tokens.push({ isOperator: true });
+    this.#index += operator.length;
+    if (operator === '\n') this.#skipHeredocBodies();
+  }
+
+  #skipHeredocBodies() {
+    for (const heredoc of this.#pendingHeredocs) this.#skipHeredocBody(heredoc);
+    this.#pendingHeredocs = [];
+  }
+
+  #skipHeredocBody({ delimiter, stripsTabs }) {
+    while (!this.#isAtEnd()) {
+      const line = this.#readLine();
+      const comparable = stripsTabs ? line.replace(/^\t+/, '') : line;
+      if (comparable === delimiter) return;
+    }
+  }
+
+  #readLine() {
+    const lineEnd = this.#command.indexOf('\n', this.#index);
+    const end = lineEnd === -1 ? this.#command.length : lineEnd;
+    const line = this.#command.slice(this.#index, end);
+    this.#index = end + 1;
+    return line;
+  }
+
+  #readOperator() {
+    if (this.#isAmpersandInRedirection()) return null;
+    const pair = this.#command.slice(this.#index, this.#index + 2);
+    if (SEGMENT_OPERATORS.has(pair)) return pair;
+    return SEGMENT_OPERATORS.has(this.#current()) ? this.#current() : null;
+  }
+
+  #isAmpersandInRedirection() {
+    if (this.#current() !== '&') return false;
+    const previous = this.#command[this.#index - 1] ?? '';
+    return /[<>]/.test(previous) || this.#command[this.#index + 1] === '>';
+  }
+
+  #append(text) {
+    this.#word += text;
+    this.#hasWord = true;
+  }
+
+  #finishWord() {
+    if (this.#hasWord) this.#tokens.push({ word: this.#word });
+    this.#word = '';
+    this.#hasWord = false;
+  }
+
+  #current() {
+    return this.#command[this.#index];
+  }
+
+  #isAtEnd() {
+    return this.#index >= this.#command.length;
+  }
+}
