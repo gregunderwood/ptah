@@ -1,5 +1,5 @@
 {
-  "description": "Gives every session the shared rules and the development cycle, again after a clear or a compaction, and says when the ptah tools on the PATH are missing or not the plugin's version.",
+  "description": "Gives every session the shared rules and the development cycle, again after a clear or a compaction, says when the ptah tools on the PATH are missing or not the plugin's version, and refuses a shell command that breaks a rule no session may break.",
   "hooks": {
     "SessionStart": [
       {
@@ -14,6 +14,18 @@
             "type": "command",
             "command": "bash",
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/check-tools.sh"]
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/guard-commands.mjs"]
           }
         ]
       }
