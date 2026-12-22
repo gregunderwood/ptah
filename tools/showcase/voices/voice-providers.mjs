@@ -23,7 +23,7 @@ export const AUTO_COMPUTE_SECONDS_AT_MOST = 20 * 60;
 export function listProviderSettingKeys() {
   return Object.fromEntries(
     Object.values(VOICE_PROVIDERS)
-      .filter((provider) => provider.settingKeys.length > 0)
+      .filter((provider) => provider.settingKeys?.length > 0)
       .map((provider) => [provider.name, provider.settingKeys]),
   );
 }

@@ -11,6 +11,7 @@ import {
   voiceNarrationAsConfigured,
 } from './narration-audio.mjs';
 import { describeChatterboxPaths } from './voices/chatterbox-provider.mjs';
+import { validateProjectConfig } from '../config/project-config.mjs';
 import {
   PROVIDER_OVERRIDE_VARIABLE,
   VOICE_SAMPLE_VARIABLE,
@@ -30,6 +31,12 @@ const SHORT_NARRATION_SECONDS = 30;
 const LONG_NARRATION_SECONDS = 20 * 60;
 const STAND_IN_NAME = 'stand-in';
 const PUBLISHED_DECK = 'https://media.example/pr/301/deck';
+const MINIMAL_CONFIG = {
+  name: 'notes-app',
+  evidenceKinds: ['terminal'],
+  gate: { commands: ['npm test'] },
+  media: { stackName: 'notes-pr-media', region: 'us-east-2', profile: 'media' },
+};
 
 const STORYBOARD = {
   scenes: [
@@ -110,6 +117,7 @@ describe('a new provider as one module', () => {
     name: STAND_IN_NAME,
     title: 'Stand-in Voice',
     isFree: false,
+    settingKeys: ['timbre'],
     buildVoice: () => ({ provider: STAND_IN_NAME, timbre: 'bright' }),
     identifyVoice: (voice) => [STAND_IN_NAME, voice.timbre],
     describeVoice: (voice) => `a ${voice.timbre} stand-in`,
@@ -132,6 +140,27 @@ describe('a new provider as one module', () => {
 
   afterEach(() => {
     delete VOICE_PROVIDERS[STAND_IN_NAME];
+  });
+
+  it('takes its own settings in ptah.config, with no change to the config check', () => {
+    const narration = {
+      provider: STAND_IN_NAME,
+      [STAND_IN_NAME]: { timbre: 'warm' },
+    };
+    assert.deepEqual(
+      validateProjectConfig({ ...MINIMAL_CONFIG, narration }),
+      [],
+    );
+    assert.deepEqual(
+      validateProjectConfig({
+        ...MINIMAL_CONFIG,
+        narration: {
+          provider: STAND_IN_NAME,
+          [STAND_IN_NAME]: { pitch: 'low' },
+        },
+      }),
+      [`narration.${STAND_IN_NAME} has a key it does not take: pitch`],
+    );
   });
 
   it('voices, names its clips, links them and reports, with no caller naming it', async () => {

@@ -4,7 +4,10 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findProjectRoot, findRepositoryName } from './project-root.mjs';
 import { KINDS_TAKING_AN_APP } from '../showcase/showcase-plan.mjs';
-import { POLLY_VOICE } from '../showcase/voices/polly-provider.mjs';
+import {
+  POLLY_VOICE,
+  pollyProvider,
+} from '../showcase/voices/polly-provider.mjs';
 import {
   DEFAULT_PROVIDER,
   listProviderChoices,
@@ -119,11 +122,8 @@ const KEYS_BY_SECTION = {
   doctor: ['allowedCopies'],
   evidenceDependencies: EVIDENCE_KINDS,
   media: ['stackName', 'region', 'profile', 'prefix', 'retentionDays'],
-  narration: ['provider', ...Object.keys(listProviderSettingKeys())],
-  ...placeSectionsUnder('narration', listProviderSettingKeys()),
 };
 const LIST_MARK = '[]';
-const POLLY_FLAT_KEYS = ['voiceId', 'engine', 'region'];
 const DEMO_COMMAND_KEYS = ['folder', 'suffix', 'record', 'recordingsFolder'];
 const IPV4_ADDRESS = /^\d{1,3}(\.\d{1,3}){3}$/;
 const IPV6_MARK = ':';
@@ -388,9 +388,9 @@ function checkNarrationProvider(provider) {
 // Polly's settings sat directly under narration before there were other providers.
 function pointToPollySection(narration) {
   if (!isPlainObject(narration)) return [];
-  return POLLY_FLAT_KEYS.filter((key) => key in narration).map(
-    (key) => `narration.${key} now goes under narration.polly`,
-  );
+  return pollyProvider.settingKeys
+    .filter((key) => key in narration)
+    .map((key) => `narration.${key} now goes under narration.polly`);
 }
 
 // A demo or a typed session records on a real box, so the box it may use must never also be one the adapter calls production.
@@ -631,13 +631,24 @@ function quoteForShell(value) {
   return `'${String(value).replaceAll("'", `'\\''`)}'`;
 }
 
+// The providers are read at each check, so a provider's own settings need no change here.
+function listKeysBySection() {
+  const settingKeysByProvider = listProviderSettingKeys();
+  return {
+    ...KEYS_BY_SECTION,
+    narration: ['provider', ...Object.keys(settingKeysByProvider)],
+    ...placeSectionsUnder('narration', settingKeysByProvider),
+  };
+}
+
 function findUnexpectedSectionKeys(config) {
-  return Object.entries(KEYS_BY_SECTION).flatMap(([sectionPath, allowedKeys]) =>
-    findSections(config, sectionPath.split('.'), '')
-      .filter((section) => isPlainObject(section.value))
-      .flatMap((section) =>
-        findUnexpectedKeys(section.value, allowedKeys, section.label),
-      ),
+  return Object.entries(listKeysBySection()).flatMap(
+    ([sectionPath, allowedKeys]) =>
+      findSections(config, sectionPath.split('.'), '')
+        .filter((section) => isPlainObject(section.value))
+        .flatMap((section) =>
+          findUnexpectedKeys(section.value, allowedKeys, section.label),
+        ),
   );
 }
 
