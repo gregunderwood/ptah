@@ -358,6 +358,7 @@ to it. ptah checks the plan's scenario names against `scenarios.folder` and list
 ptah terminal <pr> <id> -- <command>...                    # posts it on the PR
 ptah terminal --plan <file> <pr> <id> -- <command>...      # for a PR that says "Part of #N"
 ptah terminal --local <id> -- <command>...                 # into dist/showcase/local/terminal/<id>/
+ptah terminal --local --replace-steps <id> <steps file>    # a typed session's captions placed again
 ```
 
 - **script(1) from util-linux records it**, in a pty sized 100 × 28, and ptah turns its logs into
@@ -413,6 +414,8 @@ A step script, `<name>.steps`, has one step a line; `#` starts a comment:
 | `type <text>`        | Types the text as written, then presses Enter.                                                                                          |
 | `type-secret <NAME>` | Types the value of the environment variable `NAME`, then presses Enter.                                                                 |
 | `wait <text>`        | Waits until the text is printed after the last key pressed, colour codes aside.                                                         |
+| `timelapse <text>`   | Waits like `wait`, and squeezes the stretch from the last key pressed until the text appears.                                           |
+| `say <text>`         | Shows the text as a caption under the terminal from this moment. Types nothing.                                                         |
 | `key <key> [count]`  | Presses a key, such as `key Down 2`: `Enter`, `Tab`, `Space`, `Escape`, `Backspace`, `Up`, `Down`, `Left`, `Right`, `Ctrl-C`, `Ctrl-D`. |
 | `pause <seconds>`    | Waits that long, such as `pause 1.5`.                                                                                                   |
 | `timeout <seconds>`  | How long each later `wait` waits, 30 s until set.                                                                                       |
@@ -442,9 +445,29 @@ A step script, `<name>.steps`, has one step a line; `#` starts a comment:
   that never left. It also follows scrolling regions and cursor saves, as `apt` draws its
   progress bar.
 
+- **A `say` caption lasts until the next one or the clip's end.** It is drawn under the terminal,
+  which a captioned clip draws smaller to leave room, and written to `captions.vtt` beside
+  `terminal.mp4`, which `ptah demo` speaks. A clip with no `say` steps is drawn as before.
+- **A `timelapse` is squeezed as a walkthrough's is**, into about 2 s with a `⏩ N s later` label,
+  from the first thing printed after the last key, such as its Enter's new line, until the text
+  appears. N counts the recording's own time, after pauses over 2 s were cut, so a wait that prints
+  nothing is already short and a stretch under 3 s plays as recorded. The console says which.
+- **Captions and timelapses are placed after the session has run**, by lining the steps up with
+  what the recording printed: a `type` with its echo, a `wait` or `timelapse` with its text, each
+  in order; a `key` at the first output once the pauses before it have passed; a `say` where the
+  step before it was seen, plus its pauses. A `type-secret` is not echoed, so it is not lined up.
+  When a session's own steps do not line up, the recording is kept without them, saying so.
+- **`--replace-steps` places a steps file on a recording made already**, in
+  `dist/showcase/local/terminal/<id>/`, and renders its mp4, GIF and `captions.vtt` again, running
+  nothing, so a recording on a dev box can gain captions without the box being set up again. It
+  refuses a steps file whose `type`, `wait` or `timelapse` is not found in order, naming its line,
+  and leaves the recording as it was. A steps file with no `say` or `timelapse` steps renders it
+  plain. It works only with `--local`.
+
 The fixture's
-[typed-sessions](https://github.com/gregunderwood/ptah/tree/main/fixture/typed-sessions) answer a
-`whiptail` menu, sign in with a masked password, and open on its dev box and its refused host.
+[typed-sessions](https://github.com/gregunderwood/ptah/tree/main/fixture/typed-sessions) list the
+notes with captions and a timelapse, answer a `whiptail` menu, sign in with a masked password, and
+open on its dev box and its refused host.
 
 ## Waiting for a stack
 
@@ -557,7 +580,7 @@ same recordings and tools as PR evidence, and looks and sounds like a reel.
     "chapters": [
       {
         "card": "List the notes from a terminal",
-        "narration": "Start at the command line. One command lists every note.",
+        "narration": "Start at the command line.",
         "clips": ["terminal/notes-listed"]
       },
       {
@@ -577,11 +600,13 @@ same recordings and tools as PR evidence, and looks and sounds like a reel.
 - **A chapter's narration starts on its card and runs on over its clips**, in the adapter's
   `narration` voice. When it outlasts them, the last clip's final frame holds until it ends. A
   chapter whose clips speak their captions holds its card until the narration ends instead.
-- **A walkthrough clip speaks its captions**, each from its `captions.vtt` cue, in the same voice.
+- **A walkthrough or terminal clip speaks its captions**, each from its `captions.vtt` cue, in the
+  same voice; a terminal clip's come from its typed session's `say` steps.
   When a caption's speech would outlast the caption itself, the gap before the next cue, or the
   clip's end, the frame holds while the caption is still shown until the speech ends, so no line
   is cut, plays over an empty screen, or overlaps the next.
-  The video gets longer; nothing is sped up. A terminal clip has no captions and plays as recorded.
+  The video gets longer; nothing is sped up. A terminal clip with no `say` steps has no captions
+  and plays as recorded. The report lists each spoken caption's start and any hold.
 - **Every spoken clip is named by a hash of its words and voice** and kept in the demo's
   `narration/` folder, so a rerun voices only words that changed. With `--local`, narration Polly
   cannot voice stays muted.

@@ -310,7 +310,8 @@ real project, without GitHub or AWS:
 export PTAH_PROJECT_ROOT="$PWD/fixture"
 bin/ptah plan check fixture/showcase/plan.json
 bin/ptah plan render fixture/showcase/plan.json
-bin/ptah terminal --local notes-listed -- node app/list-notes.mjs
+PATH="$PWD/bin:$PATH" bin/ptah terminal --local notes-listed -- ptah typed-session typed-sessions/notes-listed.steps
+bin/ptah terminal --local --replace-steps notes-listed fixture/typed-sessions/notes-listed.steps
 PATH="$PWD/bin:$PATH" bin/ptah terminal --local menu-answered -- ptah typed-session typed-sessions/menu-answered.steps
 bin/ptah walkthrough --local --plan fixture/showcase/plan.json
 (cd fixture && node app/serve.mjs &)   # the fixture's dev box, on localhost:8610
@@ -321,7 +322,9 @@ bin/ptah present offline fixture/showcase/stub-pull-request.json
 
 The last builds `fixture/dist/showcase/101/deck/index.html` from the stub manifest in
 [fixture/showcase](fixture/showcase). The step scripts in
-[fixture/typed-sessions](fixture/typed-sessions) type into a local shell and answer a menu, sign in
+[fixture/typed-sessions](fixture/typed-sessions) type into a local shell, list the notes with `say`
+captions and a `timelapse` over a slow check, which `--replace-steps` places again on the recording
+without running it, answer a menu, sign in
 with a masked password, and open on `bench-box`, the fixture's dev box, or `production-box`, its
 refused host, which are refused as the showcase reference describes.
 
@@ -338,7 +341,8 @@ bin/ptah walkthrough --local --plan fixture/two-apps/showcase/plan.json
 ```
 
 The fixture's demo files are in [fixture/demos](fixture/demos). `record-clips.sh` records the
-terminal session they name and generates stand-ins for their walkthroughs; `missing-clip` names a
+typed session they name, whose captions the demo speaks, and generates stand-ins for their
+walkthroughs; `missing-clip` names a
 clip that is never recorded, so it is refused:
 
 ```bash
