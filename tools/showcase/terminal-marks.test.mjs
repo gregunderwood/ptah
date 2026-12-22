@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   describeMarks,
   hasMarkSteps,
@@ -18,8 +19,8 @@ const RECORDED_EVENTS = [
   printed(0.8, 'ls -l'),
   printed(1.1, '\r\n'),
   printed(1.2, 'a.txt\r\n$ '),
-  printed(2.6, 'sleep 9; ec'),
-  printed(2.7, 'h \ro done'),
+  printed(2.7, 'sleep 9; ec'),
+  printed(2.8, 'h \ro done'),
   printed(3, '\r\n'),
   printed(11, 'done\r\n'),
   printed(11.1, 'Pick one: <Ok>'),
@@ -125,9 +126,9 @@ describe('placing a step script on a recording', () => {
   it('plays a timelapse too short to squeeze as recorded, and says so', () => {
     const steps = 'type sleep 9; echo done\ntimelapse done\n';
     const events = [
-      printed(0, 'sleep 9; echo done'),
-      printed(0.3, '\r\n'),
-      printed(2.3, 'done\r\n'),
+      printed(0.5, 'sleep 9; echo done'),
+      printed(0.8, '\r\n'),
+      printed(2.8, 'done\r\n'),
     ];
     const marks = place(steps, events);
     assert.deepEqual(marks.timelapses, []);
@@ -144,6 +145,80 @@ describe('placing a step script on a recording', () => {
       '  line 8: timelapse from 3.0 s to 11.0 s, squeezed with "⏩ 8 s later"',
       '  line 12: say at 13.1 s  “Picked.”',
     ]);
+  });
+});
+
+// Recorded in a 100-column bash pty: echo and x's typed a key at a time or pasted, so that $ and the line end just before, at or after the right margin.
+function readMarginRecording(lineLength, howEntered) {
+  return JSON.parse(
+    readFileSync(
+      new URL(
+        `./terminal-marks-recordings/margin-${lineLength}-${howEntered}.json`,
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  );
+}
+
+describe('a typed line in a real recording', () => {
+  const marginCases = [97, 98, 99].flatMap((lineLength) =>
+    ['typed', 'pasted'].map((howEntered) => ({ lineLength, howEntered })),
+  );
+  for (const { lineLength, howEntered } of marginCases) {
+    it(`finds a ${howEntered} line of ${lineLength} characters after the prompt, which readline redraws when it ends at the margin`, () => {
+      const typedLine = `echo ${'x'.repeat(lineLength - 'echo '.length)}`;
+      const session = readMarginRecording(lineLength, howEntered);
+      const marks = placeSteps(
+        session,
+        parseTypedSteps(`wait $\ntype ${typedLine}\nsay Echoed.\n`).steps,
+      );
+      const enterEvent = session.events.find((event) =>
+        event.text.includes('\r\n'),
+      );
+      assert.ok(marks.captions[0].fromMilliseconds < enterEvent.seconds * 1000);
+      assert.ok(marks.captions[0].fromMilliseconds > 500);
+    });
+  }
+});
+
+describe('a short typed answer', () => {
+  it('is not found at the end of a word printed before it was typed', () => {
+    const marks = place(
+      'wait Wipe the disk?\nsay Asks first.\ntype y\nsay Answered.\ntimelapse wiped\n',
+      [
+        printed(0.5, 'Wipe the disk?\r\n'),
+        printed(
+          0.6,
+          'This erases everything on the gateway\r\nType y to go on: ',
+        ),
+        printed(4, 'y'),
+        printed(4.3, '\r\n'),
+        printed(9.3, 'wiped\r\n'),
+      ],
+    );
+    assert.deepEqual(
+      marks.captions.map((caption) => caption.fromMilliseconds),
+      [500, 4000],
+    );
+    assert.deepEqual(
+      marks.timelapses.map((timelapse) => [
+        timelapse.fromMilliseconds,
+        timelapse.toMilliseconds,
+      ]),
+      [[4300, 9300]],
+    );
+  });
+
+  it('is not found in output printed before the runner could have typed it', () => {
+    assert.throws(
+      () =>
+        place('wait Ready\ntype go\n', [
+          printed(0.5, 'Ready\r\n'),
+          printed(0.6, 'go\r\n'),
+        ]),
+      /line 2: type "go" is not in the recording after line 1/,
+    );
   });
 });
 

@@ -8,7 +8,10 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { planTimelapse } from './pacing.mjs';
-import { ESCAPE_SEQUENCE } from './typed-session.mjs';
+import {
+  BEAT_BEFORE_TYPING_MILLISECONDS,
+  ESCAPE_SEQUENCE,
+} from './typed-session.mjs';
 import {
   PAUSE_SECONDS_AT_MOST,
   SESSION_FILES,
@@ -18,17 +21,24 @@ import {
 import { parseTypedSteps } from './typed-steps.mjs';
 
 const MILLISECONDS_PER_SECOND = 1000;
-// Event times are kept to the millisecond, so a key's output may land a hair before its pause adds up.
-const KEY_TIMING_SLACK_SECONDS = 0.05;
+// Event times are kept to the millisecond, so output may land a hair before the runner's pauses add up.
+const TIMING_SLACK_SECONDS = 0.05;
 // Readline draws a wrapped line as a space and a carriage return, which the typed text never holds.
 const READLINE_WRAP = / \r(?![\r\n])/;
+// When a typed line ends at the right margin, readline's Enter goes back up and draws its last character again.
+const READLINE_REDRAW_AT_MARGIN =
+  /\u001b\[A(?:\u001b\[\d*C)*\u001b\[K[^\r\n\u001b]/;
 const CARRIAGE_RETURN = /\r/;
 const NOT_PRINTED = new RegExp(
-  [ESCAPE_SEQUENCE.source, READLINE_WRAP.source, CARRIAGE_RETURN.source].join(
-    '|',
-  ),
+  [
+    READLINE_REDRAW_AT_MARGIN.source,
+    ESCAPE_SEQUENCE.source,
+    READLINE_WRAP.source,
+    CARRIAGE_RETURN.source,
+  ].join('|'),
   'g',
 );
+const WORD_CHARACTER = /\w/;
 const SHOWN_TEXT_CHARACTERS = 60;
 
 // Enter's new line, as it is left once the carriage returns are dropped.
@@ -95,14 +105,43 @@ function placeFoundText(step, placing) {
   moveCursorPast(placing, foundAt + step.text.length, step.line);
 }
 
-// A typed line is its echo followed by the Enter's new line, so a short answer such as 1 is not found in a menu printed before it.
+// A typed line is its echo, printed once the runner started typing, starting a word and followed by the Enter's new line, so a short answer such as y is not found in the output before it.
 function placeTypedText(step, placing) {
+  const typingStartedSeconds = findDueSeconds(
+    placing,
+    BEAT_BEFORE_TYPING_MILLISECONDS / MILLISECONDS_PER_SECOND,
+  );
   const foundAt = findTextAfterCursor(
     step,
     `${step.text}${ENTER_ECHO}`,
     placing,
+    (candidate) =>
+      isPrintedFrom(placing.printed, candidate, typingStartedSeconds) &&
+      startsWord(placing.printed.text, candidate, step.text),
   );
   moveCursorPast(placing, foundAt + step.text.length, step.line);
+}
+
+function isPrintedFrom(printed, textIndex, seconds) {
+  return (
+    printed.outputEvents[printed.eventIndexes[textIndex]].seconds >= seconds
+  );
+}
+
+function startsWord(text, textIndex, word) {
+  return !(
+    WORD_CHARACTER.test(word[0]) &&
+    WORD_CHARACTER.test(text[textIndex - 1] ?? '')
+  );
+}
+
+// When the runner could have acted: the step before it plus the pauses and beat since, as the recording cut them to PAUSE_SECONDS_AT_MOST.
+function findDueSeconds(placing, beatSeconds = 0) {
+  return (
+    placing.cursor.seconds +
+    Math.min(placing.pausedSeconds + beatSeconds, PAUSE_SECONDS_AT_MOST) -
+    TIMING_SLACK_SECONDS
+  );
 }
 
 function moveCursorPast(placing, textIndex, line) {
@@ -135,10 +174,7 @@ function placeTimelapse(step, placing) {
 // A key, or a secret that is not echoed, prints nothing to find, so it is placed at the first output once its pauses have passed; the recording cut each pause to PAUSE_SECONDS_AT_MOST.
 function placeKey(step, placing) {
   const { printed, cursor } = placing;
-  const dueSeconds =
-    cursor.seconds +
-    Math.min(placing.pausedSeconds, PAUSE_SECONDS_AT_MOST) -
-    KEY_TIMING_SLACK_SECONDS;
+  const dueSeconds = findDueSeconds(placing);
   const eventIndex = printed.outputEvents.findIndex(
     (event, index) => index > cursor.eventIndex && event.seconds >= dueSeconds,
   );
@@ -173,9 +209,12 @@ function placeCaption(step, placing) {
   });
 }
 
-function findTextAfterCursor(step, text, placing) {
+function findTextAfterCursor(step, text, placing, isAcceptable = () => true) {
   const { printed, cursor } = placing;
-  const foundAt = printed.text.indexOf(text, cursor.textIndex);
+  let foundAt = printed.text.indexOf(text, cursor.textIndex);
+  while (foundAt !== -1 && !isAcceptable(foundAt)) {
+    foundAt = printed.text.indexOf(text, foundAt + 1);
+  }
   if (foundAt === -1) {
     throw new Error(
       `line ${step.line}: ${step.kind} "${step.text}" is not in the recording ${describeCursor(cursor)}, so the steps do not match it`,

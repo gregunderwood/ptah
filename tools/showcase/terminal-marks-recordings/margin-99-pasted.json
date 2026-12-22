@@ -1,0 +1,23 @@
+{
+  "columns": 100,
+  "rows": 28,
+  "events": [
+    { "type": "o", "seconds": 0.015, "text": "\u001b[?2004h$ " },
+    {
+      "type": "o",
+      "seconds": 0.82,
+      "text": "echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    { "type": "o", "seconds": 1.123, "text": "\r\n" },
+    { "type": "o", "seconds": 1.123, "text": "\u001b[?2004l\r" },
+    {
+      "type": "o",
+      "seconds": 1.123,
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\n"
+    },
+    { "type": "o", "seconds": 1.123, "text": "\u001b[?2004h" },
+    { "type": "o", "seconds": 1.123, "text": "$ " },
+    { "type": "o", "seconds": 2.128, "text": "exit\r\n\u001b[?2004l\r" },
+    { "type": "o", "seconds": 2.128, "text": "exit\r\n" }
+  ]
+}
