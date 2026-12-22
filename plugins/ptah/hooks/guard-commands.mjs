@@ -16,8 +16,8 @@ const ATTRIBUTION_PATTERNS = [
   new RegExp(`${LINE_START}(?:🤖\\s*)?generated with \\[?claude`, 'im'),
 ];
 
-const OPTION_JOINED_TO_ITS_VALUE = /^(?:-[A-Za-z]|--[a-z-]+=)/;
-const COMMAND_SUBSTITUTION = /\$\((?<inner>.*)\)/s;
+const LONG_OPTION_JOINED_TO_ITS_VALUE = /^--[a-z-]+=/;
+const SHORT_OPTIONS_JOINED_TO_A_VALUE = /^-[A-Za-z]+/;
 const VARIABLE_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const REDIRECTION = /^\d*(?:>>?|<|&>)&?(?<target>.*)$/;
 const SHELL_COMMAND_OPTION = /^-[a-z]*c$/;
@@ -42,18 +42,13 @@ const COMMAND_PREFIXES = new Set([
   'xargs',
 ]);
 const PREFIXES_TAKING_AN_ARGUMENT = new Set(['timeout']);
-const PREFIX_OPTIONS_WITH_A_VALUE = new Set([
-  '-u',
-  '-g',
-  '-C',
-  '-n',
-  '-s',
-  '-k',
-  '--user',
-  '--group',
-  '--signal',
-  '--kill-after',
-]);
+const PREFIX_OPTIONS_WITH_A_VALUE = {
+  sudo: new Set(['-u', '-g', '-h', '-p', '-C', '-U', '--user', '--group']),
+  timeout: new Set(['-s', '-k', '--signal', '--kill-after']),
+  nice: new Set(['-n', '--adjustment']),
+  xargs: new Set(['-n', '-I', '-L', '-P', '-s', '-d', '-E']),
+  env: new Set(['-u', '-C', '-S', '--unset', '--chdir']),
+};
 const FOLDER_CHANGERS = new Set(['cd', 'pushd']);
 const HEAD_NAMES = new Set(['HEAD', '@']);
 const SUBSHELL_OPEN = '(';
@@ -110,9 +105,11 @@ const CHECKS_BY_PROGRAM = {
 export function findRefusal(command, workingFolder) {
   let folder = workingFolder;
   const foldersOutsideSubshells = [];
-  for (const { words: rawWords, operatorsBefore } of splitIntoSimpleCommands(
-    command,
-  )) {
+  for (const {
+    words: rawWords,
+    operatorsBefore,
+    substitutions,
+  } of splitIntoSimpleCommands(command)) {
     for (const operator of operatorsBefore) {
       if (operator === SUBSHELL_OPEN) foldersOutsideSubshells.push(folder);
       if (operator === SUBSHELL_CLOSE) {
@@ -125,19 +122,16 @@ export function findRefusal(command, workingFolder) {
       continue;
     }
     const refusal =
-      findRefusalInSubstitutions(rawWords, folder) ??
+      findRefusalInSubstitutions(substitutions, folder) ??
       findRefusalForWords(words, command, folder);
     if (refusal) return refusal;
   }
   return null;
 }
 
-function findRefusalInSubstitutions(words, folder) {
-  for (const word of words) {
-    const substitution = word.match(COMMAND_SUBSTITUTION);
-    const refusal = substitution
-      ? findRefusal(substitution.groups.inner, folder)
-      : null;
+function findRefusalInSubstitutions(substitutions, folder) {
+  for (const substitution of substitutions) {
+    const refusal = findRefusal(substitution, folder);
     if (refusal) return refusal;
   }
   return null;
@@ -234,12 +228,21 @@ function textCarriesAttribution(args, wholeCommand, folder) {
   const texts = [
     wholeCommand,
     ...args,
-    ...args.map((arg) => arg.replace(OPTION_JOINED_TO_ITS_VALUE, '')),
+    ...args.flatMap(readValuesJoinedToOptions),
     ...readMessageFiles(args, folder),
   ];
   return texts.some((text) =>
     ATTRIBUTION_PATTERNS.some((pattern) => pattern.test(text)),
   );
+}
+
+function readValuesJoinedToOptions(arg) {
+  const longOption = arg.match(LONG_OPTION_JOINED_TO_ITS_VALUE);
+  if (longOption) return [arg.slice(longOption[0].length)];
+  const shortOptions = arg.match(SHORT_OPTIONS_JOINED_TO_A_VALUE);
+  if (!shortOptions) return [];
+  const optionLetters = [...shortOptions[0].slice(1)];
+  return optionLetters.map((letter, letterIndex) => arg.slice(letterIndex + 2));
 }
 
 function readMessageFiles(args, folder) {
@@ -343,9 +346,9 @@ function dropCommandPrefixes(words) {
   while (index < words.length) {
     const word = words[index];
     if (PREFIXES_TAKING_AN_ARGUMENT.has(word)) {
-      index = skipPrefixOptions(words, index + 1) + 1;
+      index = skipPrefixOptions(words, index + 1, word) + 1;
     } else if (COMMAND_PREFIXES.has(word)) {
-      index = skipPrefixOptions(words, index + 1);
+      index = skipPrefixOptions(words, index + 1, word);
     } else if (VARIABLE_ASSIGNMENT.test(word)) {
       index += 1;
     } else {
@@ -355,10 +358,11 @@ function dropCommandPrefixes(words) {
   return words.slice(index);
 }
 
-function skipPrefixOptions(words, index) {
+function skipPrefixOptions(words, index, prefix) {
+  const optionsWithAValue = PREFIX_OPTIONS_WITH_A_VALUE[prefix] ?? new Set();
   let next = index;
   while (next < words.length && words[next].startsWith('-')) {
-    next += PREFIX_OPTIONS_WITH_A_VALUE.has(words[next]) ? 2 : 1;
+    next += optionsWithAValue.has(words[next]) ? 2 : 1;
   }
   return next;
 }

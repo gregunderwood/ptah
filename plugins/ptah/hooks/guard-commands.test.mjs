@@ -89,6 +89,11 @@ describe('refuses AI attribution', () => {
       /attribution/,
     );
     assertRefused(
+      'git commit -am"Co-Authored-By: Claude"',
+      issueCheckout,
+      /attribution/,
+    );
+    assertRefused(
       'gh pr create --title t --body="Co-Authored-By: Claude"',
       issueCheckout,
       /attribution/,
@@ -215,6 +220,12 @@ describe('refuses a push to main', () => {
       issueCheckout,
       /main/,
     );
+  });
+
+  it("behind sudo's flags that take no value", () => {
+    for (const flag of ['-n', '-k', '-s']) {
+      assertRefused(`sudo ${flag} git push origin main`, issueCheckout, /main/);
+    }
   });
 
   it('behind sudo, timeout or backticks', () => {
@@ -349,6 +360,22 @@ describe('lets ordinary work run', () => {
       `(cd ${mainCheckout} && git status) && git push`,
       issueCheckout,
     );
+  });
+
+  it('a substitution written as text, in single quotes or escaped', () => {
+    assertAllowed(
+      "git commit -m 'fix(hooks): search $(gh pr merge) inside quotes'",
+      issueCheckout,
+    );
+    assertAllowed(
+      'git commit -m "docs: \\$(npx ptah) is refused"',
+      issueCheckout,
+    );
+    assertAllowed("echo '$(git push origin main)'", issueCheckout);
+  });
+
+  it('the text between two substitutions', () => {
+    assertAllowed('echo "$(date) git push origin main $(pwd)"', issueCheckout);
   });
 
   it('a push with a shell comment that names main', () => {

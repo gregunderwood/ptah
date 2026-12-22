@@ -20,10 +20,15 @@ const DELIMITER_END = /[\s;&|()<>]/;
 const LEADING_TABS = /^\t+/;
 const REDIRECTION_CHARACTER = /[<>]/;
 const COMMENT_MARK = '#';
+const SUBSTITUTION_START = '$(';
 
 export function splitIntoSimpleCommands(command) {
   const commands = [startSimpleCommand()];
   for (const token of new ShellReader(command).readTokens()) {
+    if (token.substitution !== undefined) {
+      commands.at(-1).substitutions.push(token.substitution);
+      continue;
+    }
     if (!token.isOperator) {
       commands.at(-1).words.push(token.word);
       continue;
@@ -35,7 +40,7 @@ export function splitIntoSimpleCommands(command) {
 }
 
 function startSimpleCommand() {
-  return { words: [], operatorsBefore: [] };
+  return { words: [], operatorsBefore: [], substitutions: [] };
 }
 
 class ShellReader {
@@ -82,11 +87,50 @@ class ShellReader {
     this.#hasWord = true;
     this.#index += 1;
     while (!this.#isAtEnd() && this.#current() !== quote) {
+      if (quote === '"' && this.#startsSubstitution()) {
+        this.#readSubstitution();
+        continue;
+      }
       if (this.#isEscapeInDoubleQuotes(quote)) this.#index += 1;
       this.#append(this.#current() ?? '');
       this.#index += 1;
     }
     this.#index += 1;
+  }
+
+  #startsSubstitution() {
+    return this.#command.startsWith(SUBSTITUTION_START, this.#index);
+  }
+
+  #readSubstitution() {
+    const innerStart = this.#index + SUBSTITUTION_START.length;
+    const innerEnd = this.#findClosingParenthesis(innerStart);
+    this.#tokens.push({
+      substitution: this.#command.slice(innerStart, innerEnd),
+    });
+    this.#append(this.#command.slice(this.#index, innerEnd + 1));
+    this.#index = innerEnd + 1;
+  }
+
+  #findClosingParenthesis(from) {
+    let depth = 1;
+    for (let index = from; index < this.#command.length; index += 1) {
+      const character = this.#command[index];
+      if (character === '\\') index += 1;
+      else if (QUOTES.has(character)) index = this.#findQuoteEnd(index);
+      else if (character === '(') depth += 1;
+      else if (character === ')' && --depth === 0) return index;
+    }
+    return this.#command.length;
+  }
+
+  #findQuoteEnd(quoteIndex) {
+    const quote = this.#command[quoteIndex];
+    for (let index = quoteIndex + 1; index < this.#command.length; index += 1) {
+      if (this.#command[index] === '\\' && quote === '"') index += 1;
+      else if (this.#command[index] === quote) return index;
+    }
+    return this.#command.length;
   }
 
   #isEscapeInDoubleQuotes(quote) {
