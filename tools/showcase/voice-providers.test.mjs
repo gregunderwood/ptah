@@ -337,6 +337,12 @@ describe('the text Chatterbox is sent', () => {
     );
   });
 
+  it('spells out other compatibility characters too, such as an ellipsis and a trademark sign', () => {
+    assert.deepEqual(splitForChatterbox('Wait… it is a Widget™.'), [
+      'Wait... it is a WidgetTM.',
+    ]);
+  });
+
   it('names its clips by that form, so a clip voiced before it is voiced again', () => {
     const voice = buildVoice(
       'chatterbox',

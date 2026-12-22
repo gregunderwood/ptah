@@ -20,7 +20,7 @@ const ENVIRONMENT_FOLDER = 'chatterbox';
 const READY_FILE = 'ready.json';
 const MODEL = 'turbo';
 const STOCK_VOICE = 'stock';
-// Chatterbox garbles subscripts such as H₂O, so it is sent the compatibility form, H2O; the form is part of the clip key.
+// Chatterbox garbles subscripts such as H₂O, so it is sent the Unicode compatibility form of every character, H2O; the form is part of the clip key.
 const TEXT_FORM = 'NFKC';
 // Measured on a laptop CPU: 5.8 GB at its peak, and up to 5 seconds of compute for each second of speech.
 const MEMORY_NEEDED_BYTES = 6 * 1024 ** 3;
