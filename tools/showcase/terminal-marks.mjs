@@ -249,12 +249,11 @@ function placeStepsFile(options) {
 function placeRecordedSteps(options, commandWords) {
   const typedSession = findTypedSession(commandWords);
   if (!typedSession) return;
-  const { steps } = parseTypedSteps(
-    readFileSync(typedSession.stepsFile, 'utf8'),
-  );
-  if (!hasMarkSteps(steps)) return;
   try {
-    markSession(options['session-dir'], steps);
+    const { steps } = parseTypedSteps(
+      readFileSync(typedSession.stepsFile, 'utf8'),
+    );
+    if (hasMarkSteps(steps)) markSession(options['session-dir'], steps);
   } catch (error) {
     console.error(
       `terminal: the captions and timelapses were not placed: ${error.message}. The recording is kept without them; fix the steps and run ptah terminal --local --replace-steps.`,
