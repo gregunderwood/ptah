@@ -75,6 +75,23 @@ export function splitSentences(text) {
     .filter((sentence) => sentence !== '');
 }
 
+// A voice service takes a bounded request, so long text is grouped a few whole sentences at a time.
+export function groupSentences(text, charactersAtMost) {
+  const groups = [];
+  let current = '';
+  for (const sentence of splitSentences(text)) {
+    const longer = current ? `${current} ${sentence}` : sentence;
+    if ([...longer].length <= charactersAtMost) {
+      current = longer;
+      continue;
+    }
+    if (current) groups.push(current);
+    current = sentence.slice(0, charactersAtMost);
+  }
+  if (current) groups.push(current);
+  return groups;
+}
+
 export function countWords(text) {
   return (text ?? '').split(WHITESPACE_RUN).filter((word) => word !== '')
     .length;

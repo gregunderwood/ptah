@@ -1,43 +1,36 @@
-// Voices each slide's narration with Amazon Polly, one clip per slide named by its words and voice, so a republish voices only words that changed.
+// Voices each slide's narration in the configured voice, one clip per slide named by its words and voice, so a republish voices only words that changed.
 // Usage, from ptah present and ptah reel:
-//   narration-audio.mjs <pr> --local             voice into dist/showcase/<pr>/deck/narration/, rendering muted where Polly cannot be reached
-//   narration-audio.mjs <pr> <deck url base>     the same, reusing a clip the published deck already has, and failing if Polly cannot be reached
+//   narration-audio.mjs <pr> --local             voice into dist/showcase/<pr>/deck/narration/, rendering muted where the voice cannot run
+//   narration-audio.mjs <pr> <deck url base>     the same, reusing a clip the published deck already has, and failing if the voice cannot run
 
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
-  readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { splitSentences, toPlainText } from './markdown-text.mjs';
+import { countWords, toPlainText } from './markdown-text.mjs';
 import {
   NARRATION_FILE,
   readNarratedStoryboard,
   warnOfOrphanedEdits,
 } from './narration.mjs';
 import { manifestPath } from './showcase-manifest.mjs';
-import {
-  DEFAULT_NARRATION_VOICE,
-  loadProjectConfig,
-} from '../config/project-config.mjs';
+import { WORDS_SPOKEN_PER_SECOND } from './storyboard.mjs';
+import { readMachine } from './voices/machine.mjs';
+import { POLLY_VOICE } from './voices/polly-provider.mjs';
+import { chooseVoice, findVoiceProvider } from './voices/voice-providers.mjs';
+import { loadProjectConfig } from '../config/project-config.mjs';
 
-// Ruth is a warm, conversational US neural voice, so a briefing sounds like a person walking someone through it.
-export const POLLY_VOICE = DEFAULT_NARRATION_VOICE;
-export const POLLY_DOLLARS_PER_MILLION_CHARACTERS = 16;
 export const NARRATION_FOLDER = 'narration';
 
 const CLIP_EXTENSION = '.mp3';
 const CLIP_KEY_LENGTH = 16;
-const POLLY_OUTPUT_FORMAT = 'mp3';
-// Polly bills and accepts at most 3000 characters of plain text a request.
-const POLLY_CHARACTERS_PER_REQUEST_AT_MOST = 3000;
-const CHARACTERS_PER_MILLION = 1_000_000;
+const MILLISECONDS_PER_SECOND = 1000;
 const LOCAL_OPTION = '--local';
 const DECK_FOLDER = 'deck';
 
@@ -51,7 +44,12 @@ export function readSpokenText(scene) {
 
 export function computeClipKey(spokenText, voice = POLLY_VOICE) {
   return createHash('sha256')
-    .update(JSON.stringify([voice.engine, voice.voiceId, spokenText]))
+    .update(
+      JSON.stringify([
+        ...findVoiceProvider(voice.provider).identifyVoice(voice),
+        spokenText,
+      ]),
+    )
     .digest('hex')
     .slice(0, CLIP_KEY_LENGTH);
 }
@@ -70,51 +68,119 @@ export function listNarratedScenes(storyboard, voice = POLLY_VOICE) {
     }));
 }
 
-// Only a clip voiced from the scene's words as they are now is linked, so an edited slide never plays its old words.
-export function findVoicedClips(storyboard, deckDir, voice = POLLY_VOICE) {
+// Only a clip voiced from the scene's words as they are now, in one of the voices given, is linked, so an edited slide never plays its old words.
+export function findVoicedClips(storyboard, deckDir, voices = [POLLY_VOICE]) {
   return Object.fromEntries(
-    listNarratedScenes(storyboard, voice)
-      .filter(({ clip }) => existsSync(join(deckDir, clip)))
-      .map(({ sceneId, clip }) => [sceneId, clip]),
+    storyboard.scenes.flatMap((scene) => {
+      const clip = findSceneClip(scene, deckDir, voices);
+      return clip ? [[scene.id, clip]] : [];
+    }),
   );
 }
 
-export function countPollyCharacters(spokenText) {
-  return [...spokenText].length;
-}
-
-export function priceVoicing(characters) {
+export function findNarratingVoice(
+  storyboard,
+  deckDir,
+  voices = [POLLY_VOICE],
+) {
   return (
-    (characters * POLLY_DOLLARS_PER_MILLION_CHARACTERS) / CHARACTERS_PER_MILLION
+    voices.find(
+      (voice) =>
+        Object.keys(findVoicedClips(storyboard, deckDir, [voice])).length > 0,
+    ) ?? voices[0]
   );
 }
 
-// Polly refuses a request over its limit, so long narration is voiced a few sentences at a time and the clips joined.
-export function splitForPolly(spokenText) {
-  const requests = [];
-  let current = '';
-  for (const sentence of splitSentences(spokenText)) {
-    const longer = current ? `${current} ${sentence}` : sentence;
-    if (countPollyCharacters(longer) <= POLLY_CHARACTERS_PER_REQUEST_AT_MOST) {
-      current = longer;
-      continue;
-    }
-    if (current) requests.push(current);
-    current = sentence.slice(0, POLLY_CHARACTERS_PER_REQUEST_AT_MOST);
-  }
-  if (current) requests.push(current);
-  return requests;
+function findSceneClip(scene, deckDir, voices) {
+  const spokenText = readSpokenText(scene);
+  if (spokenText === '') return null;
+  return (
+    voices
+      .map((voice) => describeClipPath(spokenText, voice))
+      .find((clip) => existsSync(join(deckDir, clip))) ?? null
+  );
 }
 
-// synthesize and fetchPublishedClip are passed in, so a spec can stand in for Polly and the bucket.
+export function estimateSecondsToVoice(storyboard, deckDir, voice) {
+  const wordsToVoice = listNarratedScenes(storyboard, voice)
+    .filter(({ clip }) => !existsSync(join(deckDir, clip)))
+    .reduce((sum, { spokenText }) => sum + countWords(spokenText), 0);
+  return wordsToVoice / WORDS_SPOKEN_PER_SECOND;
+}
+
+// Voices in the voice ptah.config names, or the one auto picks, and says which and why.
+export async function voiceNarrationAsConfigured({
+  storyboard,
+  deckDir,
+  deckUrlBase = null,
+  narration,
+  isSilenceAllowed,
+  machine = readMachine(),
+}) {
+  const choice = chooseVoice({
+    narration,
+    machine,
+    countSecondsToVoice: (voice) =>
+      estimateSecondsToVoice(storyboard, deckDir, voice),
+  });
+  const outcome = await voiceNarration({
+    storyboard,
+    deckDir,
+    deckUrlBase,
+    voice: choice.voice,
+    machine,
+    isSilenceAllowed,
+    synthesize: choice.canVoice ? null : refuseVoicing(choice.reason),
+  });
+  return { ...outcome, choiceReason: choice.reason };
+}
+
+function refuseVoicing(reason) {
+  return async () => {
+    throw new Error(reason);
+  };
+}
+
+// synthesize and fetchPublishedClip may be passed in, so a spec can stand in for the voice and the bucket.
 export async function voiceNarration({
   storyboard,
   deckDir,
   deckUrlBase = null,
-  synthesize = synthesizeWithPolly,
+  synthesize = null,
   fetchPublishedClip = fetchClip,
   voice = POLLY_VOICE,
+  machine = readMachine(),
   isSilenceAllowed = false,
+}) {
+  const provider = findVoiceProvider(voice.provider);
+  const voicer = synthesize
+    ? { synthesize, close() {} }
+    : provider.openVoicer(voice, machine);
+  try {
+    return await voiceEachScene({
+      storyboard,
+      deckDir,
+      deckUrlBase,
+      voicer,
+      provider,
+      fetchPublishedClip,
+      voice,
+      isSilenceAllowed,
+    });
+  } finally {
+    voicer.close();
+  }
+}
+
+async function voiceEachScene({
+  storyboard,
+  deckDir,
+  deckUrlBase,
+  voicer,
+  provider,
+  fetchPublishedClip,
+  voice,
+  isSilenceAllowed,
 }) {
   const narratedScenes = listNarratedScenes(storyboard, voice);
   mkdirSync(join(deckDir, NARRATION_FOLDER), { recursive: true });
@@ -125,6 +191,8 @@ export async function voiceNarration({
     reusedFromBucket: [],
     unvoiced: [],
     characters: 0,
+    spokenSeconds: 0,
+    computeSeconds: 0,
   };
   for (const narratedScene of narratedScenes) {
     const clipFile = join(deckDir, narratedScene.clip);
@@ -144,8 +212,10 @@ export async function voiceNarration({
       outcome.unvoiced.push(narratedScene.sceneId);
       continue;
     }
+    const startedAt = Date.now();
+    let voicing;
     try {
-      await synthesize({
+      voicing = await voicer.synthesize({
         spokenText: narratedScene.spokenText,
         voice,
         outputFile: clipFile,
@@ -153,25 +223,32 @@ export async function voiceNarration({
     } catch (error) {
       if (!isSilenceAllowed) throw error;
       console.warn(
-        `warning: Polly could not voice ${narratedScene.sceneId}, so it and the slides after it stay muted: ${error.message}`,
+        `warning: ${provider.title} could not voice ${narratedScene.sceneId}, so it and the slides after it stay muted: ${error.message}`,
       );
       outcome.unvoiced.push(narratedScene.sceneId);
       continue;
     }
     outcome.voiced.push(narratedScene.sceneId);
-    outcome.characters += countPollyCharacters(narratedScene.spokenText);
+    outcome.characters += [...narratedScene.spokenText].length;
+    outcome.spokenSeconds += voicing?.spokenSeconds ?? 0;
+    outcome.computeSeconds +=
+      (Date.now() - startedAt) / MILLISECONDS_PER_SECOND;
   }
   removeUnusedClips(deckDir, narratedScenes);
   return outcome;
 }
 
 export function describeVoicing(outcome) {
+  const provider = findVoiceProvider(outcome.voice.provider);
   const reusedCount =
     outcome.reusedHere.length + outcome.reusedFromBucket.length;
   const lines = [
-    `Voice: ${outcome.voice.voiceId} (${outcome.voice.engine}), from Amazon Polly${outcome.voice.region ? ` in ${outcome.voice.region}` : ''}.`,
+    `Voice: ${provider.describeVoice(outcome.voice)}.`,
+    ...(outcome.choiceReason
+      ? [`Chosen by auto: ${outcome.choiceReason}.`]
+      : []),
     `Clips: ${outcome.voiced.length} voiced, ${reusedCount} reused (${outcome.reusedHere.length} already here, ${outcome.reusedFromBucket.length} from the published deck).`,
-    `Sent to Polly: ${outcome.characters} characters, costing $${priceVoicing(outcome.characters).toFixed(4)} at $${POLLY_DOLLARS_PER_MILLION_CHARACTERS} a million.`,
+    provider.describeCost(outcome),
   ];
   if (outcome.voiced.length > 0) {
     lines.push(`Voiced: ${outcome.voiced.join(', ')}.`);
@@ -190,37 +267,6 @@ function removeUnusedClips(deckDir, narratedScenes) {
   for (const file of readdirSync(narrationDir)) {
     if (!clipsInUse.has(file)) rmSync(join(narrationDir, file));
   }
-}
-
-export function synthesizeWithPolly({ spokenText, voice, outputFile }) {
-  const requestClips = splitForPolly(spokenText).map((requestText, index) => {
-    const requestFile = `${outputFile}.part-${index}`;
-    execFileSync(
-      'aws',
-      [
-        'polly',
-        'synthesize-speech',
-        '--region',
-        voice.region,
-        '--engine',
-        voice.engine,
-        '--voice-id',
-        voice.voiceId,
-        '--output-format',
-        POLLY_OUTPUT_FORMAT,
-        '--text',
-        requestText,
-        requestFile,
-      ],
-      { stdio: ['ignore', 'ignore', 'pipe'] },
-    );
-    return requestFile;
-  });
-  writeFileSync(
-    outputFile,
-    Buffer.concat(requestClips.map((file) => readFileSync(file))),
-  );
-  requestClips.forEach((file) => rmSync(file));
 }
 
 async function fetchClip(url) {
@@ -268,11 +314,11 @@ async function main() {
   }
   console.log(`Voicing the narration of PR #${pullRequest}`);
   const { narration } = await loadProjectConfig();
-  const outcome = await voiceNarration({
+  const outcome = await voiceNarrationAsConfigured({
     storyboard: warnOfOrphanedEdits(readNarratedStoryboard(paths)),
     deckDir: paths.deckDir,
     deckUrlBase,
-    voice: narration,
+    narration,
     isSilenceAllowed: isLocal,
   });
   console.log(describeVoicing(outcome));

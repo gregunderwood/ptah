@@ -1,0 +1,136 @@
+// Every voice the narration can be spoken in, and the choice among them: the one ptah.config names, or under auto a free one this machine can run.
+
+import { chatterboxProvider } from './chatterbox-provider.mjs';
+import {
+  PROVIDER_OVERRIDE_VARIABLE,
+  formatGigabytes,
+  formatSeconds,
+  readMachine,
+} from './machine.mjs';
+import { pollyProvider } from './polly-provider.mjs';
+
+export const AUTO_PROVIDER = 'auto';
+export const DEFAULT_PROVIDER = pollyProvider.name;
+// A new provider is one module and one entry here; nothing that voices or links clips names a provider.
+export const VOICE_PROVIDERS = {
+  [pollyProvider.name]: pollyProvider,
+  [chatterboxProvider.name]: chatterboxProvider,
+};
+// Past this, voicing on the machine keeps the presenter waiting too long, so auto leaves the narration silent instead.
+export const AUTO_COMPUTE_SECONDS_AT_MOST = 20 * 60;
+
+export function listProviderChoices() {
+  return [...Object.keys(VOICE_PROVIDERS), AUTO_PROVIDER];
+}
+
+export function findVoiceProvider(name) {
+  const provider = VOICE_PROVIDERS[name];
+  if (!provider) {
+    throw new Error(
+      `there is no voice provider named ${name}; choose one of ${listProviderChoices().join(', ')}`,
+    );
+  }
+  return provider;
+}
+
+export function readProviderChoice(narration, machine) {
+  const override = machine.env[PROVIDER_OVERRIDE_VARIABLE];
+  if (!override) return { name: narration.provider, source: 'ptah.config' };
+  if (!listProviderChoices().includes(override)) {
+    throw new Error(
+      `${PROVIDER_OVERRIDE_VARIABLE} is ${override}; choose one of ${listProviderChoices().join(', ')}`,
+    );
+  }
+  return { name: override, source: PROVIDER_OVERRIDE_VARIABLE };
+}
+
+export function buildVoice(providerName, narration, machine) {
+  return findVoiceProvider(providerName).buildVoice({
+    settings: narration[providerName] ?? {},
+    machine,
+  });
+}
+
+export function listFreeProviders() {
+  return Object.values(VOICE_PROVIDERS).filter((provider) => provider.isFree);
+}
+
+// The voices whose clips a deck may link: the one named, or under auto every free one, in the order auto tries them.
+export function listNarrationVoices(narration, machine = readMachine()) {
+  const { name } = readProviderChoice(narration, machine);
+  if (name !== AUTO_PROVIDER) return [buildVoice(name, narration, machine)];
+  return listFreeProviders().map((provider) =>
+    buildVoice(provider.name, narration, machine),
+  );
+}
+
+// countSecondsToVoice(voice) is the speech still to voice in that voice, leaving out the clips already voiced.
+export function chooseVoice({
+  narration,
+  machine = readMachine(),
+  countSecondsToVoice,
+}) {
+  const { name } = readProviderChoice(narration, machine);
+  if (name !== AUTO_PROVIDER) {
+    return {
+      voice: buildVoice(name, narration, machine),
+      canVoice: true,
+      reason: null,
+    };
+  }
+  return chooseFreeVoice(narration, machine, countSecondsToVoice);
+}
+
+function chooseFreeVoice(narration, machine, countSecondsToVoice) {
+  const refusals = [];
+  for (const provider of listFreeProviders()) {
+    const voice = buildVoice(provider.name, narration, machine);
+    const judgement = judgeFreeProvider(
+      provider,
+      machine,
+      countSecondsToVoice(voice),
+    );
+    if (judgement.canVoice) {
+      return {
+        voice,
+        canVoice: true,
+        reason: `${provider.title}, because ${judgement.reason}`,
+      };
+    }
+    refusals.push({ voice, reason: `${provider.title} ${judgement.reason}` });
+  }
+  return {
+    voice: refusals[0].voice,
+    canVoice: false,
+    reason: `no free voice can run here, and auto never picks a paid one: ${refusals.map((refusal) => refusal.reason).join('; ')}`,
+  };
+}
+
+export function judgeFreeProvider(provider, machine, secondsToVoice) {
+  if (secondsToVoice === 0) {
+    return { canVoice: true, reason: 'its clips are all voiced already' };
+  }
+  const readiness = provider.checkReadiness(machine);
+  if (!readiness.isReady) {
+    return { canVoice: false, reason: `is ${readiness.reason}` };
+  }
+  if (machine.freeMemoryBytes < provider.memoryNeededBytes) {
+    return {
+      canVoice: false,
+      reason: `needs ${formatGigabytes(provider.memoryNeededBytes)} of free memory and this machine has ${formatGigabytes(machine.freeMemoryBytes)}`,
+    };
+  }
+  const computeSeconds =
+    secondsToVoice * provider.computeSecondsPerSpokenSecond;
+  const estimate = `${formatSeconds(secondsToVoice)} of speech should take about ${formatSeconds(computeSeconds)} to voice`;
+  if (computeSeconds > AUTO_COMPUTE_SECONDS_AT_MOST) {
+    return {
+      canVoice: false,
+      reason: `is too slow for this narration: ${estimate}, over the ${formatSeconds(AUTO_COMPUTE_SECONDS_AT_MOST)} auto allows`,
+    };
+  }
+  return {
+    canVoice: true,
+    reason: `it is installed, ${formatGigabytes(machine.freeMemoryBytes)} of memory is free of the ${formatGigabytes(provider.memoryNeededBytes)} it needs, and ${estimate}`,
+  };
+}

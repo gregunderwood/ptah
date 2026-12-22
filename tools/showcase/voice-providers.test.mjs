@@ -1,0 +1,325 @@
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  computeClipKey,
+  describeVoicing,
+  findVoicedClips,
+  voiceNarration,
+  voiceNarrationAsConfigured,
+} from './narration-audio.mjs';
+import { describeChatterboxPaths } from './voices/chatterbox-provider.mjs';
+import {
+  PROVIDER_OVERRIDE_VARIABLE,
+  VOICE_SAMPLE_VARIABLE,
+} from './voices/machine.mjs';
+import { POLLY_VOICE } from './voices/polly-provider.mjs';
+import {
+  VOICE_PROVIDERS,
+  buildVoice,
+  chooseVoice,
+  listNarrationVoices,
+} from './voices/voice-providers.mjs';
+
+const GIGABYTE = 1024 ** 3;
+const PLENTY_OF_MEMORY = 12 * GIGABYTE;
+const TOO_LITTLE_MEMORY = 2 * GIGABYTE;
+const SHORT_NARRATION_SECONDS = 30;
+const LONG_NARRATION_SECONDS = 20 * 60;
+const STAND_IN_NAME = 'stand-in';
+
+const STORYBOARD = {
+  scenes: [
+    { id: 'problem', narration: 'The report cards jumped about.' },
+    { id: 'change', narration: 'They now pack into columns.' },
+  ],
+};
+
+function buildNarration(provider) {
+  return {
+    provider,
+    polly: { ...POLLY_VOICE, region: 'us-east-2' },
+  };
+}
+
+let workDir;
+
+beforeEach(() => {
+  workDir = mkdtempSync(join(tmpdir(), 'voice-providers-'));
+});
+
+afterEach(() => {
+  rmSync(workDir, { recursive: true, force: true });
+});
+
+function buildMachine({
+  freeMemoryBytes = PLENTY_OF_MEMORY,
+  isChatterboxInstalled = true,
+  env = {},
+} = {}) {
+  const machine = { env, freeMemoryBytes, dataDir: join(workDir, 'data') };
+  if (isChatterboxInstalled) {
+    const { readyFile } = describeChatterboxPaths(machine);
+    mkdirSync(join(readyFile, '..'), { recursive: true });
+    writeFileSync(readyFile, '{}');
+  }
+  return machine;
+}
+
+function writeSample(name, content) {
+  const file = join(workDir, name);
+  writeFileSync(file, content);
+  return file;
+}
+
+function chooseFor(provider, machine, secondsToVoice) {
+  return chooseVoice({
+    narration: buildNarration(provider),
+    machine,
+    countSecondsToVoice: () => secondsToVoice,
+  });
+}
+
+describe('Polly behind the provider interface', () => {
+  it('is the voice when ptah.config names no provider, with the settings it gives', () => {
+    const choice = chooseFor('polly', buildMachine(), SHORT_NARRATION_SECONDS);
+    assert.deepEqual(choice.voice, {
+      provider: 'polly',
+      voiceId: 'Ruth',
+      engine: 'neural',
+      region: 'us-east-2',
+    });
+    assert.equal(choice.reason, null);
+  });
+
+  it('keeps the clip names Polly clips were published under', () => {
+    const voice = buildVoice('polly', buildNarration('polly'), buildMachine());
+    assert.equal(computeClipKey('Hello.', voice), '1331d865623ef969');
+  });
+});
+
+describe('a new provider as one module', () => {
+  const standIn = {
+    name: STAND_IN_NAME,
+    title: 'Stand-in Voice',
+    isFree: false,
+    buildVoice: () => ({ provider: STAND_IN_NAME, timbre: 'bright' }),
+    identifyVoice: (voice) => [STAND_IN_NAME, voice.timbre],
+    describeVoice: (voice) => `a ${voice.timbre} stand-in`,
+    nameVoice: () => 'the stand-in voice',
+    checkReadiness: () => ({ isReady: true, reason: 'always' }),
+    openVoicer: () => ({
+      synthesize: async ({ spokenText, outputFile }) => {
+        writeFileSync(outputFile, spokenText);
+        return { spokenSeconds: 1 };
+      },
+      close() {},
+    }),
+    describeCost: ({ spokenSeconds }) =>
+      `Stand-in: ${spokenSeconds} s, costing nothing.`,
+  };
+
+  beforeEach(() => {
+    VOICE_PROVIDERS[STAND_IN_NAME] = standIn;
+  });
+
+  afterEach(() => {
+    delete VOICE_PROVIDERS[STAND_IN_NAME];
+  });
+
+  it('voices, names its clips, links them and reports, with no caller naming it', async () => {
+    const deckDir = join(workDir, 'deck');
+    const machine = buildMachine();
+    const narration = buildNarration(STAND_IN_NAME);
+    const outcome = await voiceNarrationAsConfigured({
+      storyboard: STORYBOARD,
+      deckDir,
+      narration,
+      isSilenceAllowed: false,
+      machine,
+    });
+    assert.deepEqual(outcome.voiced, ['problem', 'change']);
+    const linked = findVoicedClips(
+      STORYBOARD,
+      deckDir,
+      listNarrationVoices(narration, machine),
+    );
+    assert.deepEqual(Object.keys(linked), ['problem', 'change']);
+    assert.notEqual(
+      computeClipKey('Hello.', outcome.voice),
+      computeClipKey('Hello.', POLLY_VOICE),
+    );
+    const report = describeVoicing(outcome);
+    assert.match(report, /Voice: a bright stand-in\./);
+    assert.match(report, /Stand-in: 2 s, costing nothing\./);
+  });
+});
+
+describe('auto', () => {
+  it('picks Chatterbox for a short narration on a machine with the memory for it, and says why', () => {
+    const choice = chooseFor('auto', buildMachine(), SHORT_NARRATION_SECONDS);
+    assert.equal(choice.voice.provider, 'chatterbox');
+    assert.equal(choice.canVoice, true);
+    assert.match(
+      choice.reason,
+      /^Chatterbox Turbo, because it is installed, 12\.0 GB of memory is free of the 6\.0 GB it needs, and 30 s of speech should take about 2 min 30 s to voice$/,
+    );
+  });
+
+  it('voices nothing for a long narration, never picking Polly, and says why', () => {
+    const choice = chooseFor('auto', buildMachine(), LONG_NARRATION_SECONDS);
+    assert.equal(choice.canVoice, false);
+    assert.notEqual(choice.voice.provider, 'polly');
+    assert.match(
+      choice.reason,
+      /auto never picks a paid one: Chatterbox Turbo is too slow for this narration: 20 min 0 s of speech should take about 100 min 0 s to voice, over the 20 min 0 s auto allows/,
+    );
+  });
+
+  it('voices nothing on a machine short of memory, and says why', () => {
+    const choice = chooseFor(
+      'auto',
+      buildMachine({ freeMemoryBytes: TOO_LITTLE_MEMORY }),
+      SHORT_NARRATION_SECONDS,
+    );
+    assert.equal(choice.canVoice, false);
+    assert.match(
+      choice.reason,
+      /Chatterbox Turbo needs 6\.0 GB of free memory and this machine has 2\.0 GB/,
+    );
+  });
+
+  it('voices nothing where Chatterbox is not installed, and says how to install it', () => {
+    const choice = chooseFor(
+      'auto',
+      buildMachine({ isChatterboxInstalled: false }),
+      SHORT_NARRATION_SECONDS,
+    );
+    assert.equal(choice.canVoice, false);
+    assert.match(
+      choice.reason,
+      /not installed on this machine: run ptah voice setup/,
+    );
+  });
+
+  it('keeps clips already voiced, whatever the machine can spare', () => {
+    const choice = chooseFor(
+      'auto',
+      buildMachine({ freeMemoryBytes: TOO_LITTLE_MEMORY }),
+      0,
+    );
+    assert.equal(choice.canVoice, true);
+    assert.match(choice.reason, /its clips are all voiced already/);
+  });
+
+  it('renders silent locally when no free voice can run, and fails a published render', async () => {
+    const machine = buildMachine({ isChatterboxInstalled: false });
+    const narration = buildNarration('auto');
+    const local = await voiceNarrationAsConfigured({
+      storyboard: STORYBOARD,
+      deckDir: join(workDir, 'local'),
+      narration,
+      isSilenceAllowed: true,
+      machine,
+    });
+    assert.deepEqual(local.unvoiced, ['problem', 'change']);
+    assert.match(
+      describeVoicing(local),
+      /Chosen by auto: no free voice can run here/,
+    );
+    await assert.rejects(
+      voiceNarrationAsConfigured({
+        storyboard: STORYBOARD,
+        deckDir: join(workDir, 'published'),
+        narration,
+        isSilenceAllowed: false,
+        machine,
+      }),
+      /no free voice can run here, and auto never picks a paid one/,
+    );
+  });
+
+  it('gives way to a provider this machine names for one run', () => {
+    const machine = buildMachine({
+      env: { [PROVIDER_OVERRIDE_VARIABLE]: 'polly' },
+    });
+    assert.equal(
+      chooseFor('auto', machine, SHORT_NARRATION_SECONDS).voice.provider,
+      'polly',
+    );
+  });
+
+  it('refuses a provider this machine names that does not exist', () => {
+    const machine = buildMachine({
+      env: { [PROVIDER_OVERRIDE_VARIABLE]: 'elevenlabs' },
+    });
+    assert.throws(
+      () => chooseFor('auto', machine, SHORT_NARRATION_SECONDS),
+      /PTAH_NARRATION_PROVIDER is elevenlabs; choose one of polly, chatterbox, auto/,
+    );
+  });
+});
+
+describe('the clip key', () => {
+  it('changes with the provider, and with the voice sample Chatterbox clones', () => {
+    const words = 'The cards now pack into columns.';
+    const narration = buildNarration('chatterbox');
+    const stock = buildVoice('chatterbox', narration, buildMachine());
+    const cloned = buildVoice(
+      'chatterbox',
+      narration,
+      buildMachine({
+        env: { [VOICE_SAMPLE_VARIABLE]: writeSample('ada.wav', 'ada') },
+      }),
+    );
+    const otherClone = buildVoice(
+      'chatterbox',
+      narration,
+      buildMachine({
+        env: { [VOICE_SAMPLE_VARIABLE]: writeSample('grace.wav', 'grace') },
+      }),
+    );
+    const keys = [POLLY_VOICE, stock, cloned, otherClone].map((voice) =>
+      computeClipKey(words, voice),
+    );
+    assert.equal(new Set(keys).size, keys.length);
+  });
+
+  it('refuses a voice sample this machine names that does not exist', () => {
+    const machine = buildMachine({
+      env: { [VOICE_SAMPLE_VARIABLE]: join(workDir, 'missing.wav') },
+    });
+    assert.throws(
+      () => buildVoice('chatterbox', buildNarration('chatterbox'), machine),
+      /PTAH_VOICE_SAMPLE names .*missing\.wav, which does not exist/,
+    );
+  });
+});
+
+describe('linking clips under auto', () => {
+  it('links a clip in any free voice, so a deck voiced by auto plays its clips', async () => {
+    const deckDir = join(workDir, 'deck');
+    const machine = buildMachine();
+    const narration = buildNarration('auto');
+    const [chatterboxVoice] = listNarrationVoices(narration, machine);
+    await voiceNarration({
+      storyboard: STORYBOARD,
+      deckDir,
+      voice: chatterboxVoice,
+      machine,
+      synthesize: async ({ outputFile }) => writeFileSync(outputFile, 'clip'),
+    });
+    assert.deepEqual(
+      Object.keys(
+        findVoicedClips(
+          STORYBOARD,
+          deckDir,
+          listNarrationVoices(narration, machine),
+        ),
+      ),
+      ['problem', 'change'],
+    );
+  });
+});

@@ -109,9 +109,10 @@ crop beside the phone shot, and `publish` uploads the crop with the page.
 ptah present publish --local <pr>
 ```
 
-It voices each slide's narration with Amazon Polly into `dist/showcase/<pr>/deck/narration/`, then
+It voices each slide's narration in the adapter's voice into `dist/showcase/<pr>/deck/narration/`, then
 renders the storyboard with `narration.json` applied into `dist/showcase/<pr>/deck/index.html`, and
-uploads and posts nothing. Without an AWS sign-in it warns and renders the deck muted. Open the
+uploads and posts nothing. Where the voice cannot run, such as Polly without an AWS sign-in, it
+warns and renders the deck muted. Open the
 page in a browser, or shoot it with Playwright, and step through every slide: the arrow keys or a
 swipe move between slides, and N shows the speaker notes. Fix what reads badly in
 `narration.json`, then render again.
@@ -134,11 +135,13 @@ slide plays its video, and Play all reads the deck through. Anyone who can read 
 
 ### The narration's voice and cost
 
-Each run prints the voice, the clips voiced and reused, and the characters sent to Polly with
-their cost. The voice is the adapter's `narration` (Ruth, a neural en-US voice, unless it says
-otherwise), at $16 a million characters for a neural voice: a first publish of a ten-slide deck
-costs a few cents, and a republish with no narration edits costs nothing. Changing the voice
-voices every slide again.
+Each run prints the voice, why `auto` chose it, the clips voiced and reused, and what voicing
+cost. The voice is the adapter's `narration.provider`, as the showcase reference's Voices
+describes: Polly's Ruth unless it says otherwise, at $16 a million characters, so a first publish
+of a ten-slide deck costs a few cents; or Chatterbox on this machine, free, in a voice cloned from
+the machine's sample, at about 5 seconds of compute a second of speech. A republish with no
+narration edits voices nothing. Changing the voice or the sample voices every slide again;
+`ptah voice check` shows what this machine can run.
 
 ## 6. Make the reel, if asked
 

@@ -41,7 +41,7 @@ export const ACTS = {
   next: 'What’s next',
 };
 
-const WORDS_SPOKEN_PER_SECOND = 2.5;
+export const WORDS_SPOKEN_PER_SECOND = 2.5;
 const SHORTEST_SCENE_SECONDS = 8;
 const REQUESTS_PER_SCENE = 6;
 const CHECKS_PER_SCENE = 6;

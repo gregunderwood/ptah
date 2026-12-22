@@ -26,6 +26,7 @@ import {
   warnOfOrphanedEdits,
 } from './narration.mjs';
 import { findVoicedClips } from './narration-audio.mjs';
+import { listNarrationVoices } from './voices/voice-providers.mjs';
 import { manifestPath } from './showcase-manifest.mjs';
 import { readChangedFilesSinceCapture } from './capture-changes.mjs';
 import { buildStoryboard, shortenCommit } from './storyboard.mjs';
@@ -567,9 +568,13 @@ function readLocalEvidenceData(evidence, deckDir) {
   );
 }
 
-function writeDeckFiles(storyboard, paths, voice) {
+function writeDeckFiles(storyboard, paths, narration) {
   const deckFiles = renderDeck(storyboard, {
-    narrationClips: findVoicedClips(storyboard, paths.deckDir, voice),
+    narrationClips: findVoicedClips(
+      storyboard,
+      paths.deckDir,
+      listNarrationVoices(narration),
+    ),
   });
   for (const [deckPath, content] of Object.entries(deckFiles)) {
     const file = join(paths.deckDir, deckPath);

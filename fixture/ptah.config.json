@@ -51,6 +51,8 @@
     "profile": "fixture"
   },
   "narration": {
-    "region": "us-east-1"
+    "polly": {
+      "region": "us-east-1"
+    }
   }
 }

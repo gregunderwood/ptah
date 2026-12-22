@@ -11,18 +11,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   NARRATION_FOLDER,
-  POLLY_DOLLARS_PER_MILLION_CHARACTERS,
-  POLLY_VOICE,
   computeClipKey,
   describeClipPath,
   describeVoicing,
   findVoicedClips,
   listNarratedScenes,
   parseArguments,
-  priceVoicing,
-  splitForPolly,
   voiceNarration,
 } from './narration-audio.mjs';
+import {
+  POLLY_DOLLARS_PER_MILLION_CHARACTERS,
+  POLLY_VOICE,
+  priceVoicing,
+  splitForPolly,
+} from './voices/polly-provider.mjs';
 
 const DECK_URL_BASE = 'https://media.example/pr/301/deck';
 
@@ -97,7 +99,11 @@ describe('a clip’s key', () => {
   });
 
   it('is named by a voice that is a neural one', () => {
-    assert.deepEqual(POLLY_VOICE, { voiceId: 'Ruth', engine: 'neural' });
+    assert.deepEqual(POLLY_VOICE, {
+      provider: 'polly',
+      voiceId: 'Ruth',
+      engine: 'neural',
+    });
   });
 });
 
