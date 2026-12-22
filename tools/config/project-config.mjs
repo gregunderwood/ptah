@@ -4,6 +4,15 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findProjectRoot, findRepositoryName } from './project-root.mjs';
 import { KINDS_TAKING_AN_APP } from '../showcase/showcase-plan.mjs';
+import {
+  POLLY_VOICE,
+  pollyProvider,
+} from '../showcase/voices/polly-provider.mjs';
+import {
+  DEFAULT_PROVIDER,
+  listProviderChoices,
+  listProviderSettingKeys,
+} from '../showcase/voices/voice-providers.mjs';
 
 export const CONFIG_FILE_NAMES = ['ptah.config.json', 'ptah.config.mjs'];
 export const EVIDENCE_KINDS = [
@@ -22,7 +31,6 @@ export const DEFAULT_APP_NAME = 'default';
 export const REPOSITORY_PLACEHOLDER = '{repository}';
 export const DEFAULT_MEDIA_PREFIX = `pr/${REPOSITORY_PLACEHOLDER}`;
 export const DEFAULT_GATE_CHECK_NAME = 'gate';
-export const DEFAULT_NARRATION_VOICE = { voiceId: 'Ruth', engine: 'neural' };
 export const DEFAULT_MEDIA_RETENTION_DAYS = 180;
 export const DEFAULT_DEMO_FILES_FOLDER = 'demos';
 export const WHOLE_CHECKOUT = '';
@@ -114,7 +122,6 @@ const KEYS_BY_SECTION = {
   doctor: ['allowedCopies'],
   evidenceDependencies: EVIDENCE_KINDS,
   media: ['stackName', 'region', 'profile', 'prefix', 'retentionDays'],
-  narration: ['voiceId', 'engine', 'region'],
 };
 const LIST_MARK = '[]';
 const DEMO_COMMAND_KEYS = ['folder', 'suffix', 'record', 'recordingsFolder'];
@@ -187,6 +194,8 @@ export function validateProjectConfig(config) {
       ['folder', 'suffix', 'capture'],
     ),
     ...checkDemos(config.demos, config.terminal?.refusedHosts),
+    ...checkNarrationProvider(config.narration?.provider),
+    ...pointToPollySection(config.narration),
     ...checkStringList(config.terminal?.refusedHosts, 'terminal.refusedHosts'),
     ...checkStringList(config.doctor?.allowedCopies, 'doctor.allowedCopies', {
       allowEmpty: false,
@@ -367,6 +376,23 @@ function checkRequiredKeys(section, label, requiredKeys) {
     .map((requiredKey) => `${label}.${requiredKey} is missing`);
 }
 
+function checkNarrationProvider(provider) {
+  if (provider === undefined || listProviderChoices().includes(provider)) {
+    return [];
+  }
+  return [
+    `narration.provider: "${provider}" is not one of ${listProviderChoices().join(', ')}`,
+  ];
+}
+
+// Polly's settings sat directly under narration before there were other providers.
+function pointToPollySection(narration) {
+  if (!isPlainObject(narration)) return [];
+  return pollyProvider.settingKeys
+    .filter((key) => key in narration)
+    .map((key) => `narration.${key} now goes under narration.polly`);
+}
+
 // A demo or a typed session records on a real box, so the box it may use must never also be one the adapter calls production.
 function checkDemos(demos, refusedHosts) {
   if (demos === undefined) return [];
@@ -469,9 +495,13 @@ export function applyDefaults(config, { projectRoot, repositoryName }) {
       ...config.media,
     },
     narration: {
-      ...DEFAULT_NARRATION_VOICE,
-      region: config.media.region,
-      ...config.narration,
+      provider: config.narration?.provider ?? DEFAULT_PROVIDER,
+      polly: {
+        voiceId: POLLY_VOICE.voiceId,
+        engine: POLLY_VOICE.engine,
+        region: config.media.region,
+        ...config.narration?.polly,
+      },
     },
   };
 }
@@ -601,13 +631,24 @@ function quoteForShell(value) {
   return `'${String(value).replaceAll("'", `'\\''`)}'`;
 }
 
+// The providers are read at each check, so a provider's own settings need no change here.
+function listKeysBySection() {
+  const settingKeysByProvider = listProviderSettingKeys();
+  return {
+    ...KEYS_BY_SECTION,
+    narration: ['provider', ...Object.keys(settingKeysByProvider)],
+    ...placeSectionsUnder('narration', settingKeysByProvider),
+  };
+}
+
 function findUnexpectedSectionKeys(config) {
-  return Object.entries(KEYS_BY_SECTION).flatMap(([sectionPath, allowedKeys]) =>
-    findSections(config, sectionPath.split('.'), '')
-      .filter((section) => isPlainObject(section.value))
-      .flatMap((section) =>
-        findUnexpectedKeys(section.value, allowedKeys, section.label),
-      ),
+  return Object.entries(listKeysBySection()).flatMap(
+    ([sectionPath, allowedKeys]) =>
+      findSections(config, sectionPath.split('.'), '')
+        .filter((section) => isPlainObject(section.value))
+        .flatMap((section) =>
+          findUnexpectedKeys(section.value, allowedKeys, section.label),
+        ),
   );
 }
 

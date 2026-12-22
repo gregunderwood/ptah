@@ -34,7 +34,12 @@ import {
   listNarrationPlacements,
   planReel,
 } from './reel-plan.mjs';
-import { POLLY_VOICE, findVoicedClips } from './narration-audio.mjs';
+import { findNarratingVoice, findVoicedClips } from './narration-audio.mjs';
+import { POLLY_VOICE } from './voices/polly-provider.mjs';
+import {
+  findVoiceProvider,
+  listNarrationVoices,
+} from './voices/voice-providers.mjs';
 import { loadProjectConfig } from '../config/project-config.mjs';
 import {
   NARRATION_FILE,
@@ -222,7 +227,7 @@ export function describeNarration(plan) {
   ).length;
   if (narratedCount === 0) return '';
   const voice = plan.voice ?? POLLY_VOICE;
-  return ` ${narratedCount} of its ${plan.segments.length} parts are narrated by Amazon Polly's ${voice.voiceId} voice, each part held until its narration ends.`;
+  return ` ${narratedCount} of its ${plan.segments.length} parts are narrated by ${findVoiceProvider(voice.provider).nameVoice(voice)}, each part held until its narration ends.`;
 }
 
 function describeCapturedElsewhere(plan) {
@@ -266,14 +271,15 @@ async function renderReel(pullRequestNumber, { isMissingMediaAllowed }) {
   const mediaUrls = listReelMedia(storyboard);
   const mediaFiles = await downloadMedia(mediaUrls, paths);
   if (!isMissingMediaAllowed) requireEveryDownload(mediaUrls, mediaFiles);
-  const { narration: voice } = await loadProjectConfig();
+  const { narration } = await loadProjectConfig();
+  const voices = listNarrationVoices(narration);
   const plan = {
     ...planReel(
       storyboard,
       describeDownloadedMedia(mediaFiles),
-      describeNarrationClips(storyboard, paths, voice),
+      describeNarrationClips(storyboard, paths, voices),
     ),
-    voice,
+    voice: findNarratingVoice(storyboard, paths.deckDir, voices),
   };
   writeJson(paths.plan, plan);
   await renderPictures(plan, paths);
@@ -351,9 +357,9 @@ async function fetchOnce(url) {
   }
 }
 
-function describeNarrationClips(storyboard, paths, voice) {
+function describeNarrationClips(storyboard, paths, voices) {
   return Object.fromEntries(
-    Object.entries(findVoicedClips(storyboard, paths.deckDir, voice)).map(
+    Object.entries(findVoicedClips(storyboard, paths.deckDir, voices)).map(
       ([sceneId, clip]) => {
         const file = join(paths.deckDir, clip);
         return [sceneId, { file, seconds: measureMediaSeconds(file) }];

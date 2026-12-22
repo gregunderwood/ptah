@@ -96,7 +96,10 @@ const EVERY_KEY_CONFIG = {
     prefix: 'pr',
     retentionDays: 90,
   },
-  narration: { voiceId: 'Ruth', engine: 'neural', region: 'us-east-1' },
+  narration: {
+    provider: 'auto',
+    polly: { voiceId: 'Ruth', engine: 'neural', region: 'us-east-1' },
+  },
 };
 
 const PROJECT = { projectRoot: '/work/notes-app', repositoryName: 'notes-app' };
@@ -184,6 +187,32 @@ describe('validating a project config', () => {
 
   it('takes every key the README documents', () => {
     assert.deepEqual(validateProjectConfig(EVERY_KEY_CONFIG), []);
+  });
+
+  it('points a Polly setting left directly under narration to narration.polly', () => {
+    assert.deepEqual(
+      validateProjectConfig({
+        ...MINIMAL_CONFIG,
+        narration: { voiceId: 'Ruth' },
+      }),
+      [
+        'narration has a key it does not take: voiceId',
+        'narration.voiceId now goes under narration.polly',
+      ],
+    );
+  });
+
+  it('refuses a narration provider it does not know, and a Polly setting it does not take', () => {
+    assert.deepEqual(
+      validateProjectConfig({
+        ...MINIMAL_CONFIG,
+        narration: { provider: 'elevenlabs', polly: { voice: 'Ruth' } },
+      }),
+      [
+        'narration.polly has a key it does not take: voice',
+        'narration.provider: "elevenlabs" is not one of polly, chatterbox, auto',
+      ],
+    );
   });
 
   it('needs the app and its ports when screenshots or API examples are captured', () => {
@@ -354,9 +383,8 @@ describe('filling in the defaults', () => {
     const config = applyDefaults(MINIMAL_CONFIG, PROJECT);
     assert.equal(config.gate.checkName, 'gate');
     assert.deepEqual(config.narration, {
-      voiceId: 'Ruth',
-      engine: 'neural',
-      region: 'us-east-2',
+      provider: 'polly',
+      polly: { voiceId: 'Ruth', engine: 'neural', region: 'us-east-2' },
     });
     assert.equal(config.redGreen.projectMarker, 'package.json');
     assert.deepEqual(config.terminal.refusedHosts, []);

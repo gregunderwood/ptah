@@ -535,10 +535,10 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
 
 ### Spoken narration
 
-`publish` and `publish --local` voice each scene's narration with Amazon Polly, in the adapter's
-`narration` voice (Ruth, neural, in the media region, by default). A clip is named by a hash of its
-words, voice and engine, so publishing again voices only slides whose words changed. Neural voices
-cost $16 a million characters. Muted, it is the same deck.
+`publish` and `publish --local` voice each scene's narration in the voice the adapter's
+`narration.provider` names, as [Voices](#voices) describes: Amazon Polly's Ruth, by default. A
+clip is named by a hash of its words and its voice, so publishing again voices only slides whose
+words changed, and changing the voice voices every slide again. Muted, it is the same deck.
 
 ## A reel that plays by itself
 
@@ -552,6 +552,39 @@ A 1920 × 1080, 30 fps mp4 of about one to two minutes, made from the storyboard
 `narration.json` applied and narrated by the deck's clips. It stays under two minutes, keeping the
 title, the story, the first walkthrough and the end card, then the rest by priority. It needs the
 system ffmpeg and ffprobe, and refuses a storyboard not built at the PR's head.
+
+## Voices
+
+The deck, the reel and `ptah demo` voice their narration through one choice, the adapter's
+`narration.provider`:
+
+| `provider`     | The voice                                                                                              | Cost                                                              |
+| -------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `polly`, unset | Amazon Polly, in `narration.polly`'s `voiceId`, `engine` and `region` (Ruth, neural, the media region) | $16 a million characters, and an AWS sign-in                      |
+| `chatterbox`   | Chatterbox Turbo on this machine, cloned from its voice sample, or in its stock voice without one      | Free, and about 5 s of compute a second of speech on a laptop CPU |
+| `auto`         | A free voice this machine can run, never a paid one                                                    | Free                                                              |
+
+- **`auto` weighs the speech still to voice**, leaving out clips already voiced, against what the
+  machine can spare. It picks Chatterbox when it is installed, 6 GB of memory is free, and the
+  speech should take under 20 minutes to voice. Otherwise a local render stays muted and a
+  published one fails. Each run prints the voice, why auto chose it, and what it cost.
+- **A machine keeps its own voice settings**, never in the committed config: Chatterbox in
+  `~/.local/share/ptah/chatterbox/`, the voice sample in `~/.local/share/ptah/voice/sample.wav`
+  (or the file `PTAH_VOICE_SAMPLE` names), and `PTAH_NARRATION_PROVIDER`, which overrides
+  `narration.provider` for one run.
+- **The voice sample is 10 to 30 seconds of one person reading aloud**, such as
+  `timeout 30 pw-record --channels 1 --rate 48000 sample.wav`. A clip's name includes a hash of the
+  sample, so a new sample voices every clip again.
+
+```bash
+ptah voice setup [--sample <wav>]   # installs Chatterbox Turbo for this machine through uv, and keeps a voice sample
+ptah voice check                    # which voices can run here, the voice sample, and what auto picks
+```
+
+A new provider is one module under `tools/showcase/voices/` and one entry in `VOICE_PROVIDERS`:
+it says whether it can run here, voices text into a clip, names its voice for the clip key, and
+describes what a run cost. Its `settingKeys` are what `ptah.config` may set in its own section
+under `narration`, and the config check takes them from there.
 
 ## A narrated demo of a project
 
@@ -597,7 +630,7 @@ same recordings and tools as PR evidence, and looks and sounds like a reel.
   ```
 
 - **A clip never recorded is refused before anything is rendered or voiced**, naming the chapter
-  and the folder, since Polly is paid for by the character.
+  and the folder, since voicing costs money or compute time.
 - **The video opens on the title card and puts a card before each chapter**, then plays the
   chapter's clips at their recorded pace. It is a 1920 × 1080, 30 fps mp4 with the reel's cards
   and encoding, and has no length limit.
@@ -612,8 +645,8 @@ same recordings and tools as PR evidence, and looks and sounds like a reel.
   The video gets longer; nothing is sped up. A terminal clip with no `say` steps has no captions
   and plays as recorded. The report lists each spoken caption's start and any hold.
 - **Every spoken clip is named by a hash of its words and voice** and kept in the demo's
-  `narration/` folder, so a rerun voices only words that changed. With `--local`, narration Polly
-  cannot voice stays muted.
+  `narration/` folder, so a rerun voices only words that changed. With `--local`, narration the
+  voice cannot voice stays muted.
 - **Publishing replaces the demo's folder** in the media bucket, `<prefix>/demo/<name>/` with
   `no-cache`, beside the repository's PR folders, such as `pr/notes-app/demo/getting-started/`.
   The link stays the same across reruns and is printed, and nothing is posted on GitHub.

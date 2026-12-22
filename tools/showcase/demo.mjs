@@ -1,8 +1,8 @@
 // Joins a project's recorded clips into one narrated demo video, as its demo file describes, with the player page the PR videos use.
 // Usage, from ptah demo:
 //   demo.mjs check <name>                     refuse a demo file that is invalid or names a clip never recorded
-//   demo.mjs render <name> --local            voice and render into dist/showcase/demos/<name>/, rendering muted where Polly cannot be reached
-//   demo.mjs render <name> <demo url base>    the same, reusing narration the published demo already has, and failing if Polly cannot be reached
+//   demo.mjs render <name> --local            voice and render into dist/showcase/demos/<name>/, rendering muted where the voice cannot run
+//   demo.mjs render <name> <demo url base>    the same, reusing narration the published demo already has, and failing if the voice cannot run
 
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
@@ -25,11 +25,12 @@ import {
 import {
   describeVoicing,
   findVoicedClips,
-  voiceNarration,
+  voiceNarrationAsConfigured,
 } from './narration-audio.mjs';
 import { renderCardPage, renderOverlayPage } from './reel-cards.mjs';
 import { buildCardArguments, buildClipArguments } from './reel-filters.mjs';
 import { shortenCommit } from './storyboard.mjs';
+import { listNarrationVoices } from './voices/voice-providers.mjs';
 import { formatClock } from './walkthrough-media.mjs';
 import {
   PLAYER_TEMPLATE,
@@ -138,7 +139,7 @@ function readSpokenCaptions(demo, clipVideos) {
   );
 }
 
-// A local render may stay muted where Polly cannot be reached; a published one reuses the clips already published.
+// A local render may stay muted where the voice cannot run; a published one reuses the clips already published.
 async function voiceDemoNarration({
   spokenParts,
   name,
@@ -148,11 +149,11 @@ async function voiceDemoNarration({
 }) {
   const isLocal = target === LOCAL_OPTION;
   console.log(`Voicing the narration and captions of the ${name} demo`);
-  const outcome = await voiceNarration({
+  const outcome = await voiceNarrationAsConfigured({
     storyboard: spokenParts,
     deckDir: paths.demoDir,
     deckUrlBase: isLocal ? null : target,
-    voice: config.narration,
+    narration: config.narration,
     isSilenceAllowed: isLocal,
   });
   console.log(describeVoicing(outcome));
@@ -208,9 +209,10 @@ function prepareFolders(paths) {
   }
 }
 
-function describeNarrationClips(spokenParts, demoDir, voice) {
+function describeNarrationClips(spokenParts, demoDir, narration) {
+  const voices = listNarrationVoices(narration);
   return Object.fromEntries(
-    Object.entries(findVoicedClips(spokenParts, demoDir, voice)).map(
+    Object.entries(findVoicedClips(spokenParts, demoDir, voices)).map(
       ([partId, clip]) => {
         const file = join(demoDir, clip);
         return [partId, { file, seconds: measureMediaSeconds(file) }];
