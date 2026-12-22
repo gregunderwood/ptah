@@ -1,6 +1,6 @@
 {
   "name": "ptah",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "The development cycle's tools: showcase plans, evidence capture, review rounds and the PR deck, configured per project by ptah.config.",
   "private": true,
   "license": "UNLICENSED",
