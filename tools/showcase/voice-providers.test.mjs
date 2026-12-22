@@ -10,7 +10,10 @@ import {
   voiceNarration,
   voiceNarrationAsConfigured,
 } from './narration-audio.mjs';
-import { describeChatterboxPaths } from './voices/chatterbox-provider.mjs';
+import {
+  describeChatterboxPaths,
+  splitForChatterbox,
+} from './voices/chatterbox-provider.mjs';
 import { validateProjectConfig } from '../config/project-config.mjs';
 import {
   PROVIDER_OVERRIDE_VARIABLE,
@@ -323,6 +326,32 @@ describe('auto', () => {
       chooseFor('auto', machine, SHORT_NARRATION_SECONDS),
       /PTAH_NARRATION_PROVIDER is elevenlabs; choose one of polly, chatterbox, auto/,
     );
+  });
+});
+
+describe('the text Chatterbox is sent', () => {
+  it('has plain characters in place of subscripts, which it garbles', () => {
+    assert.deepEqual(
+      splitForChatterbox('Water is H₂O, and the area is 4 m².'),
+      ['Water is H2O, and the area is 4 m2.'],
+    );
+  });
+
+  it('spells out other compatibility characters too, such as an ellipsis and a trademark sign', () => {
+    assert.deepEqual(splitForChatterbox('Wait… it is a Widget™.'), [
+      'Wait... it is a WidgetTM.',
+    ]);
+  });
+
+  it('names its clips by that form, so a clip voiced before it is voiced again', () => {
+    const voice = buildVoice(
+      'chatterbox',
+      buildNarration('chatterbox'),
+      buildMachine(),
+    );
+    const keyBeforePlainCharacters = '92e28e641ad1fbe0';
+    assert.equal(computeClipKey('Hello.', voice), 'f494c3e6b7a3910e');
+    assert.notEqual(computeClipKey('Hello.', voice), keyBeforePlainCharacters);
   });
 });
 
