@@ -17,14 +17,25 @@ const HEREDOC_START = '<<';
 const HERE_STRING_START = '<<<';
 const HEREDOC_STRIPPING_TABS = '-';
 const DELIMITER_END = /[\s;&|()<>]/;
+const LEADING_TABS = /^\t+/;
+const REDIRECTION_CHARACTER = /[<>]/;
+const COMMENT_MARK = '#';
 
 export function splitIntoSimpleCommands(command) {
-  const commands = [[]];
+  const commands = [startSimpleCommand()];
   for (const token of new ShellReader(command).readTokens()) {
-    if (token.isOperator) commands.push([]);
-    else commands.at(-1).push(token.word);
+    if (!token.isOperator) {
+      commands.at(-1).words.push(token.word);
+      continue;
+    }
+    if (commands.at(-1).words.length > 0) commands.push(startSimpleCommand());
+    commands.at(-1).operatorsBefore.push(token.operator);
   }
-  return commands.filter((words) => words.length > 0);
+  return commands.filter((simpleCommand) => simpleCommand.words.length > 0);
+}
+
+function startSimpleCommand() {
+  return { words: [], operatorsBefore: [] };
 }
 
 class ShellReader {
@@ -47,6 +58,7 @@ class ShellReader {
 
   #readNext() {
     const character = this.#current();
+    if (this.#startsComment()) return this.#skipComment();
     if (QUOTES.has(character)) return this.#readQuoted(character);
     if (character === '\\') return this.#readEscaped();
     if (this.#startsHeredoc()) return this.#readHeredocDelimiter();
@@ -55,6 +67,15 @@ class ShellReader {
     if (operator) return this.#readOperatorToken(operator);
     this.#append(character);
     this.#index += 1;
+  }
+
+  #startsComment() {
+    return this.#current() === COMMENT_MARK && !this.#hasWord;
+  }
+
+  #skipComment() {
+    const lineEnd = this.#command.indexOf('\n', this.#index);
+    this.#index = lineEnd === -1 ? this.#command.length : lineEnd;
   }
 
   #readQuoted(quote) {
@@ -118,7 +139,7 @@ class ShellReader {
 
   #readOperatorToken(operator) {
     this.#finishWord();
-    this.#tokens.push({ isOperator: true });
+    this.#tokens.push({ isOperator: true, operator });
     this.#index += operator.length;
     if (operator === '\n') this.#skipHeredocBodies();
   }
@@ -131,7 +152,7 @@ class ShellReader {
   #skipHeredocBody({ delimiter, stripsTabs }) {
     while (!this.#isAtEnd()) {
       const line = this.#readLine();
-      const comparable = stripsTabs ? line.replace(/^\t+/, '') : line;
+      const comparable = stripsTabs ? line.replace(LEADING_TABS, '') : line;
       if (comparable === delimiter) return;
     }
   }
@@ -154,7 +175,10 @@ class ShellReader {
   #isAmpersandInRedirection() {
     if (this.#current() !== '&') return false;
     const previous = this.#command[this.#index - 1] ?? '';
-    return /[<>]/.test(previous) || this.#command[this.#index + 1] === '>';
+    return (
+      REDIRECTION_CHARACTER.test(previous) ||
+      this.#command[this.#index + 1] === '>'
+    );
   }
 
   #append(text) {

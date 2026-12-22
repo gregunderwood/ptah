@@ -77,6 +77,24 @@ describe('refuses AI attribution', () => {
     );
   });
 
+  it('joined to its option in one word', () => {
+    assertRefused(
+      'git commit -m"Co-Authored-By: Claude"',
+      issueCheckout,
+      /attribution/,
+    );
+    assertRefused(
+      'git commit --message="Co-Authored-By: Claude"',
+      issueCheckout,
+      /attribution/,
+    );
+    assertRefused(
+      'gh pr create --title t --body="Co-Authored-By: Claude"',
+      issueCheckout,
+      /attribution/,
+    );
+  });
+
   it('as a --trailer, in either form', () => {
     assertRefused(
       'git commit -m x --trailer "Co-authored-by: Claude <noreply@anthropic.com>"',
@@ -175,6 +193,25 @@ describe('refuses a push to main', () => {
   it('after a heredoc whose body has an apostrophe', () => {
     assertRefused(
       "cat > notes <<'EOF'\nit's fine\nEOF\ngit push origin main",
+      issueCheckout,
+      /main/,
+    );
+  });
+
+  it('inside a command substitution, quoted or not', () => {
+    assertRefused('out="$(git push origin main 2>&1)"', issueCheckout, /main/);
+    assertRefused('echo "$(gh pr merge 45)"', issueCheckout, /Merging/);
+  });
+
+  it('as @ while main is checked out, or after pushd', () => {
+    assertRefused('git push origin @', mainCheckout, /main/);
+    assertRefused(`pushd ${mainCheckout} && git push`, issueCheckout, /main/);
+  });
+
+  it('behind a prefix with options that take a value', () => {
+    assertRefused('sudo -u greg git push origin main', issueCheckout, /main/);
+    assertRefused(
+      'timeout -s KILL 60 git push origin main',
       issueCheckout,
       /main/,
     );
@@ -305,6 +342,18 @@ describe('lets ordinary work run', () => {
 
   it('a cd into an issue checkout before pushing', () => {
     assertAllowed(`cd ${issueCheckout} && git push`, mainCheckout);
+  });
+
+  it('a cd inside a subshell, which ends with it', () => {
+    assertAllowed(
+      `(cd ${mainCheckout} && git status) && git push`,
+      issueCheckout,
+    );
+  });
+
+  it('a push with a shell comment that names main', () => {
+    assertAllowed('git push origin feature # then a PR to main', issueCheckout);
+    assertAllowed('git push -u origin HEAD # never main', issueCheckout);
   });
 
   it('the ptah tools from the PATH', () => {

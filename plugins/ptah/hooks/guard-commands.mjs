@@ -16,6 +16,8 @@ const ATTRIBUTION_PATTERNS = [
   new RegExp(`${LINE_START}(?:🤖\\s*)?generated with \\[?claude`, 'im'),
 ];
 
+const OPTION_JOINED_TO_ITS_VALUE = /^(?:-[A-Za-z]|--[a-z-]+=)/;
+const COMMAND_SUBSTITUTION = /\$\((?<inner>.*)\)/s;
 const VARIABLE_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const REDIRECTION = /^\d*(?:>>?|<|&>)&?(?<target>.*)$/;
 const SHELL_COMMAND_OPTION = /^-[a-z]*c$/;
@@ -40,6 +42,22 @@ const COMMAND_PREFIXES = new Set([
   'xargs',
 ]);
 const PREFIXES_TAKING_AN_ARGUMENT = new Set(['timeout']);
+const PREFIX_OPTIONS_WITH_A_VALUE = new Set([
+  '-u',
+  '-g',
+  '-C',
+  '-n',
+  '-s',
+  '-k',
+  '--user',
+  '--group',
+  '--signal',
+  '--kill-after',
+]);
+const FOLDER_CHANGERS = new Set(['cd', 'pushd']);
+const HEAD_NAMES = new Set(['HEAD', '@']);
+const SUBSHELL_OPEN = '(';
+const SUBSHELL_CLOSE = ')';
 const PACKAGE_RUNNERS = [
   ['npx'],
   ['bunx'],
@@ -91,13 +109,35 @@ const CHECKS_BY_PROGRAM = {
 
 export function findRefusal(command, workingFolder) {
   let folder = workingFolder;
-  for (const rawWords of splitIntoSimpleCommands(command)) {
+  const foldersOutsideSubshells = [];
+  for (const { words: rawWords, operatorsBefore } of splitIntoSimpleCommands(
+    command,
+  )) {
+    for (const operator of operatorsBefore) {
+      if (operator === SUBSHELL_OPEN) foldersOutsideSubshells.push(folder);
+      if (operator === SUBSHELL_CLOSE) {
+        folder = foldersOutsideSubshells.pop() ?? folder;
+      }
+    }
     const words = dropCommandPrefixes(dropRedirections(rawWords));
-    if (words[0] === 'cd') {
+    if (FOLDER_CHANGERS.has(words[0])) {
       folder = changeFolder(folder, words[1]);
       continue;
     }
-    const refusal = findRefusalForWords(words, command, folder);
+    const refusal =
+      findRefusalInSubstitutions(rawWords, folder) ??
+      findRefusalForWords(words, command, folder);
+    if (refusal) return refusal;
+  }
+  return null;
+}
+
+function findRefusalInSubstitutions(words, folder) {
+  for (const word of words) {
+    const substitution = word.match(COMMAND_SUBSTITUTION);
+    const refusal = substitution
+      ? findRefusal(substitution.groups.inner, folder)
+      : null;
     if (refusal) return refusal;
   }
   return null;
@@ -191,7 +231,12 @@ function readGitInvocation(args, folder) {
 }
 
 function textCarriesAttribution(args, wholeCommand, folder) {
-  const texts = [wholeCommand, ...args, ...readMessageFiles(args, folder)];
+  const texts = [
+    wholeCommand,
+    ...args,
+    ...args.map((arg) => arg.replace(OPTION_JOINED_TO_ITS_VALUE, '')),
+    ...readMessageFiles(args, folder),
+  ];
   return texts.some((text) =>
     ATTRIBUTION_PATTERNS.some((pattern) => pattern.test(text)),
   );
@@ -238,7 +283,9 @@ function refspecTargetsProtectedBranch(refspec, gitFolder) {
     : withoutForce;
   const branch = target.replace(BRANCH_REF_PREFIX, '');
   if (branch === PROTECTED_BRANCH) return true;
-  return branch === 'HEAD' && currentBranch(gitFolder) === PROTECTED_BRANCH;
+  return (
+    HEAD_NAMES.has(branch) && currentBranch(gitFolder) === PROTECTED_BRANCH
+  );
 }
 
 function readPositionalArgs(args, optionsWithAValue) {
@@ -296,9 +343,9 @@ function dropCommandPrefixes(words) {
   while (index < words.length) {
     const word = words[index];
     if (PREFIXES_TAKING_AN_ARGUMENT.has(word)) {
-      index = skipOptions(words, index + 1) + 1;
+      index = skipPrefixOptions(words, index + 1) + 1;
     } else if (COMMAND_PREFIXES.has(word)) {
-      index = skipOptions(words, index + 1);
+      index = skipPrefixOptions(words, index + 1);
     } else if (VARIABLE_ASSIGNMENT.test(word)) {
       index += 1;
     } else {
@@ -308,9 +355,11 @@ function dropCommandPrefixes(words) {
   return words.slice(index);
 }
 
-function skipOptions(words, index) {
+function skipPrefixOptions(words, index) {
   let next = index;
-  while (next < words.length && words[next].startsWith('-')) next += 1;
+  while (next < words.length && words[next].startsWith('-')) {
+    next += PREFIX_OPTIONS_WITH_A_VALUE.has(words[next]) ? 2 : 1;
+  }
   return next;
 }
 
