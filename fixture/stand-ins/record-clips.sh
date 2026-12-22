@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # fixture/stand-ins/record-clips.sh [project root]
-# Fills a project's dist/showcase/local with the clips the fixture's demo files name, the fixture's own by default: a real terminal recording, and generated stand-ins for the walkthroughs, which would need Chrome and the app.
+# Fills a project's dist/showcase/local with the clips the fixture's demo files name, the fixture's own by default: a real terminal recording, and generated stand-ins for the walkthroughs and their captions, which would need Chrome and the app.
 set -euo pipefail
 
 readonly FIXTURE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,8 +27,37 @@ generate_walkthrough_stand_ins() {
   for name in "${STAND_IN_WALKTHROUGHS[@]}"; do
     ffmpeg -v error -y -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=$STAND_IN_SECONDS" \
       -c:v libx264 -preset ultrafast -pix_fmt yuv420p "$WALKTHROUGHS_DIR/$name.mp4"
-    echo "  $WALKTHROUGHS_DIR/$name.mp4, a ${STAND_IN_SECONDS} s stand-in"
+    write_stand_in_captions "$name" > "$WALKTHROUGHS_DIR/$name.captions.vtt"
+    echo "  $WALKTHROUGHS_DIR/$name.mp4, a ${STAND_IN_SECONDS} s stand-in, with captions"
   done
+}
+
+# The tour's first caption is longer than its gap, so a demo holds the frame while it is spoken.
+write_stand_in_captions() {
+  case "$1" in
+    notes-tour)
+      cat <<'VTT'
+WEBVTT
+
+1
+00:00:00.500 --> 00:00:02.000
+From the home page, the notes are one click away.
+
+2
+00:00:02.100 --> 00:00:03.900
+Each note says whether it is done.
+VTT
+      ;;
+    choosing-options)
+      cat <<'VTT'
+WEBVTT
+
+1
+00:00:00.500 --> 00:00:03.500
+The settings page chooses how the notes are shown.
+VTT
+      ;;
+  esac
 }
 
 main "$@"
