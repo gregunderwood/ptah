@@ -59,6 +59,9 @@ propose adding it to ptah's `plugins/ptah/rules.md`.
 - Run the project's gate before opening the PR.
 - Merging is the user's call. Never push to `main`.
 
+The plugin's hook refuses a command that adds AI attribution, pushes to `main`, merges a PR or runs
+ptah through npx, before it runs, and says why. Fix the command; never work around the hook.
+
 ## The development cycle
 
 Every issue goes through the same steps, each run by a ptah skill. The project's `ptah.config`

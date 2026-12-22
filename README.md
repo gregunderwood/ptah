@@ -77,6 +77,14 @@ the plugin's version. When `ptah` is missing, or is another version, it tells th
 `npm install -g` command for the plugin's tag, so Claude asks for that instead of reaching for
 npx.
 
+**How the hard rules are enforced.** A `PreToolUse` hook,
+[plugins/ptah/hooks/guard-commands.mjs](plugins/ptah/hooks/guard-commands.mjs), reads each shell
+command before it runs and refuses one that adds a `Co-Authored-By` trailer or other AI attribution
+to a commit or PR, pushes to `main`, merges a PR, or runs ptah through npx, telling the session why.
+It holds for subagents and after compaction, when the rules as text may be forgotten. Ordinary
+commits, pushes to an issue branch and `ptah` commands run as before, and a command it cannot read
+runs too, so a fault in the hook never stops a session.
+
 ### Moving to a new release
 
 Move the tag on purpose, in every place at once: run both install steps again with the new tag,
