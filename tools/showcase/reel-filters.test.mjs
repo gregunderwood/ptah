@@ -156,6 +156,50 @@ describe('segment command lines', () => {
     assert.doesNotMatch(filter, /setpts|trim/);
     assert.match(filter, /\[clip\]\[1:v\]overlay=0:0,fade=t=in/);
   });
+
+  it('cuts a clip at each hold, holds each piece’s last frame, and joins the pieces again', () => {
+    const filter = readFilter(
+      buildClipArguments({
+        clip: 'add-note.mp4',
+        overlay: 'note.png',
+        seconds: 15.5,
+        recordedSeconds: 10,
+        holds: [
+          { atSeconds: 3.3, seconds: 1.9 },
+          { atSeconds: 7.25, seconds: 2.6 },
+        ],
+        output: 'add-note-segment.mp4',
+      }),
+    );
+    assert.equal(
+      filter,
+      [
+        '[0:v]fps=30,scale=1920:1080,setsar=1,split=3[whole0][whole1][whole2]',
+        '[whole0]trim=start=0:end=3.3,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=1.9[piece0]',
+        '[whole1]trim=start=3.3:end=7.25,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=2.6[piece1]',
+        '[whole2]trim=start=7.25,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=1[piece2]',
+        '[piece0][piece1][piece2]concat=n=3:v=1:a=0[clip]',
+        '[clip][1:v]overlay=0:0,fade=t=in:st=0:d=0.4,fade=t=out:st=15.1:d=0.4,format=yuv420p[segment]',
+      ].join(';'),
+    );
+  });
+});
+
+describe('holding a clip at its end', () => {
+  it('holds the last frame for a hold at the clip’s end, rather than cutting an empty piece', () => {
+    const filter = readFilter(
+      buildClipArguments({
+        clip: 'add-note.mp4',
+        overlay: 'note.png',
+        seconds: 10,
+        recordedSeconds: 4,
+        holds: [{ atSeconds: 4, seconds: 6 }],
+        output: 'add-note-segment.mp4',
+      }),
+    );
+    assert.doesNotMatch(filter, /split|trim/);
+    assert.match(filter, /tpad=stop_mode=clone:stop_duration=6\[clip\]/);
+  });
 });
 
 describe('joining', () => {

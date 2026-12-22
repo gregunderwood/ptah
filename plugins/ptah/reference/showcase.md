@@ -547,7 +547,9 @@ same recordings and tools as PR evidence, and looks and sounds like a reel.
   `ptah terminal --local notes-listed`. A folder holding several, such as `walkthrough-player`
   from `ptah walkthrough --local`, needs the file named: `walkthrough-player/notes-tour.mp4`. A
   demo script recorded on a box lands in its own folder under `demos.recordingsFolder`, such as
-  `demos/add-note` when that is `dist/showcase/local/demos`.
+  `demos/add-note` when that is `dist/showcase/local/demos`. A clip whose captions are not meant to
+  be read aloud is an object instead: `{ "recording": "walkthrough-player/notes-tour.mp4",
+"areCaptionsSpoken": false }`.
 
   ```json
   {
@@ -574,8 +576,15 @@ same recordings and tools as PR evidence, and looks and sounds like a reel.
   and encoding, and has no length limit.
 - **A chapter's narration starts on its card and runs on over its clips**, in the adapter's
   `narration` voice. When it outlasts them, the last clip's final frame holds until it ends. A
-  clip is named by a hash of its words and voice and kept in the demo's `narration/` folder, so a
-  rerun voices only words that changed. With `--local`, narration Polly cannot voice stays muted.
+  chapter whose clips speak their captions holds its card until the narration ends instead.
+- **A walkthrough clip speaks its captions**, each from its `captions.vtt` cue, in the same voice.
+  When a caption's speech would outlast the caption itself, the gap before the next cue, or the
+  clip's end, the frame holds while the caption is still shown until the speech ends, so no line
+  is cut, plays over an empty screen, or overlaps the next.
+  The video gets longer; nothing is sped up. A terminal clip has no captions and plays as recorded.
+- **Every spoken clip is named by a hash of its words and voice** and kept in the demo's
+  `narration/` folder, so a rerun voices only words that changed. With `--local`, narration Polly
+  cannot voice stays muted.
 - **Publishing replaces the demo's folder** in the media bucket, `<prefix>/demo/<name>/` with
   `no-cache`, beside the repository's PR folders, such as `pr/notes-app/demo/getting-started/`.
   The link stays the same across reruns and is printed, and nothing is posted on GitHub.

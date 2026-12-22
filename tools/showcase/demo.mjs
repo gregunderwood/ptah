@@ -8,7 +8,9 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { readClipCaptions } from './clip-captions.mjs';
 import {
+  areClipCaptionsSpoken,
   describeDemoPaths,
   isDemoName,
   readDemoFile,
@@ -16,7 +18,8 @@ import {
 } from './demo-file.mjs';
 import {
   listChapterStarts,
-  listNarratedChapters,
+  listDemoNarrationPlacements,
+  listSpokenParts,
   planDemo,
 } from './demo-plan.mjs';
 import {
@@ -26,7 +29,6 @@ import {
 } from './narration-audio.mjs';
 import { renderCardPage, renderOverlayPage } from './reel-cards.mjs';
 import { buildCardArguments, buildClipArguments } from './reel-filters.mjs';
-import { listNarrationPlacements } from './reel-plan.mjs';
 import { shortenCommit } from './storyboard.mjs';
 import { formatClock } from './walkthrough-media.mjs';
 import {
@@ -50,6 +52,8 @@ const PLAYER_PAGE = 'index.html';
 const PLAYER_DATA = 'videos.json';
 const CLIP_OVERLAY = 'clip-overlay';
 const KIND_COLUMN_WIDTH = 5;
+const CAPTION_COLUMN_INDENT = 8;
+const SHOWN_CAPTION_CHARACTERS = 60;
 
 const USAGE = `Usage, from ptah demo:
   demo.mjs check <name>
@@ -96,12 +100,16 @@ async function renderDemo(name, target) {
   const { paths, config } = await readDemoSetting(name);
   const demo = readDemoFile(paths);
   const clipVideos = requireEveryClip(demo, paths.recordingsDir);
+  const clipCaptions = readSpokenCaptions(demo, clipVideos);
+  const spokenParts = listSpokenParts(demo, clipCaptions);
   prepareFolders(paths);
-  await voiceDemoNarration({ demo, name, paths, config, target });
+  await voiceDemoNarration({ spokenParts, name, paths, config, target });
   const plan = planDemoFromRecordings({
     demo,
     name,
     clipVideos,
+    clipCaptions,
+    spokenParts,
     paths,
     config,
   });
@@ -113,19 +121,35 @@ async function renderDemo(name, target) {
       encodeSegment(segment, index, paths),
     ),
     segmentsDir: paths.segmentsDir,
-    placements: listNarrationPlacements(plan),
+    placements: listDemoNarrationPlacements(plan),
     output: paths.video,
   });
   writeDemoPlayer(plan, paths);
   reportDemo(plan, paths);
 }
 
+function readSpokenCaptions(demo, clipVideos) {
+  return demo.chapters.map((chapter, chapterIndex) =>
+    chapter.clips.map((clip, clipIndex) =>
+      areClipCaptionsSpoken(clip)
+        ? readClipCaptions(clipVideos[chapterIndex][clipIndex])
+        : [],
+    ),
+  );
+}
+
 // A local render may stay muted where Polly cannot be reached; a published one reuses the clips already published.
-async function voiceDemoNarration({ demo, name, paths, config, target }) {
+async function voiceDemoNarration({
+  spokenParts,
+  name,
+  paths,
+  config,
+  target,
+}) {
   const isLocal = target === LOCAL_OPTION;
-  console.log(`Voicing the narration of the ${name} demo`);
+  console.log(`Voicing the narration and captions of the ${name} demo`);
   const outcome = await voiceNarration({
-    storyboard: listNarratedChapters(demo),
+    storyboard: spokenParts,
     deckDir: paths.demoDir,
     deckUrlBase: isLocal ? null : target,
     voice: config.narration,
@@ -134,14 +158,23 @@ async function voiceDemoNarration({ demo, name, paths, config, target }) {
   console.log(describeVoicing(outcome));
 }
 
-function planDemoFromRecordings({ demo, name, clipVideos, paths, config }) {
+function planDemoFromRecordings({
+  demo,
+  name,
+  clipVideos,
+  clipCaptions,
+  spokenParts,
+  paths,
+  config,
+}) {
   return planDemo({
     demo,
     name,
     clipVideos,
     clipSeconds: clipVideos.map((videos) => videos.map(measureMediaSeconds)),
+    clipCaptions,
     narrationClips: describeNarrationClips(
-      listNarratedChapters(demo),
+      spokenParts,
       paths.demoDir,
       config.narration,
     ),
@@ -175,12 +208,12 @@ function prepareFolders(paths) {
   }
 }
 
-function describeNarrationClips(narratedChapters, demoDir, voice) {
+function describeNarrationClips(spokenParts, demoDir, voice) {
   return Object.fromEntries(
-    Object.entries(findVoicedClips(narratedChapters, demoDir, voice)).map(
-      ([chapterId, clip]) => {
+    Object.entries(findVoicedClips(spokenParts, demoDir, voice)).map(
+      ([partId, clip]) => {
         const file = join(demoDir, clip);
-        return [chapterId, { file, seconds: measureMediaSeconds(file) }];
+        return [partId, { file, seconds: measureMediaSeconds(file) }];
       },
     ),
   );
@@ -245,6 +278,7 @@ function encodeClipSegment(segment, index, output, paths) {
     overlay: join(paths.picturesDir, `${CLIP_OVERLAY}.png`),
     seconds: segment.seconds,
     recordedSeconds: segment.clip.recordedSeconds,
+    holds: segment.clip.holds,
     output,
   });
 }
@@ -257,6 +291,9 @@ function reportDemo(plan, paths) {
     console.log(
       `  ${formatClock(segment.startsAt)}  ${segment.seconds.toFixed(1).padStart(5)} s  ${segment.kind.padEnd(KIND_COLUMN_WIDTH)} ${describeSegmentNarration(segment)}${describeSegmentContent(segment, paths)}`,
     );
+    for (const spokenCaption of segment.spokenCaptions ?? []) {
+      console.log(describeSpokenCaption(segment, spokenCaption));
+    }
   }
   console.log(`  ${paths.video}`);
 }
@@ -264,6 +301,19 @@ function reportDemo(plan, paths) {
 function describeSegmentNarration(segment) {
   if (!segment.narration) return '';
   return `voice ${segment.narration.seconds.toFixed(1)} s  `;
+}
+
+export function describeSpokenCaption(segment, spokenCaption) {
+  const hold =
+    spokenCaption.holdSeconds > 0
+      ? `  held ${spokenCaption.holdSeconds.toFixed(1)} s`
+      : '';
+  return `${' '.repeat(CAPTION_COLUMN_INDENT)}${formatClock(segment.startsAt + spokenCaption.startsAt)}  voice ${spokenCaption.seconds.toFixed(1)} s${hold}  ${shortenCaption(spokenCaption.text)}`;
+}
+
+function shortenCaption(text) {
+  if ([...text].length <= SHOWN_CAPTION_CHARACTERS) return `“${text}”`;
+  return `“${[...text].slice(0, SHOWN_CAPTION_CHARACTERS - 1).join('')}…”`;
 }
 
 function describeSegmentContent(segment, paths) {

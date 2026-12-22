@@ -180,20 +180,29 @@ export function buildPanArguments({
   ];
 }
 
-// Inputs: 0 the walkthrough as recorded, 1 its overlay. Only the fades and the overlay are added; the clip keeps its own pace, and its last frame holds while narration runs on.
+// Inputs: 0 the walkthrough as recorded, 1 its overlay. Only the fades and the overlay are added; the clip keeps its own pace, holding a frame wherever holds says, and its last frame holds while narration runs on.
 export function buildClipArguments({
   clip,
   overlay,
   seconds,
   recordedSeconds = seconds,
+  holds = [],
   output,
 }) {
-  const holdSeconds = Math.max(seconds - recordedSeconds, 0);
-  const hold =
-    holdSeconds > 0
-      ? `,tpad=stop_mode=clone:stop_duration=${formatSeconds(holdSeconds)}`
-      : '';
-  const filter = `[0:v]fps=${FRAMES_PER_SECOND},scale=${FRAME_SIZE.width}:${FRAME_SIZE.height},setsar=1${hold}[clip];[clip][1:v]overlay=0:0,${buildFadeFilter(seconds)},format=yuv420p[segment]`;
+  const holdsInside = holds.filter((hold) => hold.atSeconds < recordedSeconds);
+  const heldInsideSeconds = holdsInside.reduce(
+    (sum, hold) => sum + hold.seconds,
+    0,
+  );
+  const endHoldSeconds = Math.max(
+    seconds - recordedSeconds - heldInsideSeconds,
+    0,
+  );
+  const framed = `[0:v]fps=${FRAMES_PER_SECOND},scale=${FRAME_SIZE.width}:${FRAME_SIZE.height},setsar=1`;
+  const filter = [
+    ...buildHeldClipFilters(framed, holdsInside, endHoldSeconds),
+    `[clip][1:v]overlay=0:0,${buildFadeFilter(seconds)},format=yuv420p[segment]`,
+  ].join(';');
   return [
     '-v',
     'error',
@@ -206,6 +215,49 @@ export function buildClipArguments({
     filter,
     ...buildEncodeArguments(output),
   ];
+}
+
+// The clip is cut at each hold inside it, each piece's last frame held, and the pieces joined again; a hold at its end is the end hold.
+function buildHeldClipFilters(framed, holds, endHoldSeconds) {
+  if (holds.length === 0)
+    return [`${framed}${buildHold(endHoldSeconds)}[clip]`];
+  const pieces = listHeldPieces(holds, endHoldSeconds);
+  const pieceLabels = pieces.map((piece, index) => `[piece${index}]`);
+  return [
+    `${framed},split=${pieces.length}${pieces.map((piece, index) => `[whole${index}]`).join('')}`,
+    ...pieces.map(
+      (piece, index) =>
+        `[whole${index}]trim=${describeTrim(piece)},setpts=PTS-STARTPTS${buildHold(piece.holdSeconds)}${pieceLabels[index]}`,
+    ),
+    `${pieceLabels.join('')}concat=n=${pieces.length}:v=1:a=0[clip]`,
+  ];
+}
+
+function listHeldPieces(holds, endHoldSeconds) {
+  const pieces = holds.map((hold, index) => ({
+    fromSeconds: index === 0 ? 0 : holds[index - 1].atSeconds,
+    toSeconds: hold.atSeconds,
+    holdSeconds: hold.seconds,
+  }));
+  return [
+    ...pieces,
+    {
+      fromSeconds: holds.at(-1).atSeconds,
+      toSeconds: null,
+      holdSeconds: endHoldSeconds,
+    },
+  ];
+}
+
+function describeTrim(piece) {
+  const start = `start=${formatSeconds(piece.fromSeconds)}`;
+  if (piece.toSeconds === null) return start;
+  return `${start}:end=${formatSeconds(piece.toSeconds)}`;
+}
+
+function buildHold(holdSeconds) {
+  if (holdSeconds <= 0) return '';
+  return `,tpad=stop_mode=clone:stop_duration=${formatSeconds(holdSeconds)}`;
 }
 
 export function renderConcatList(files) {

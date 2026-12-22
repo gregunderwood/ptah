@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  areClipCaptionsSpoken,
   describeDemoPaths,
   findClipVideos,
   listDemoNames,
@@ -113,6 +114,53 @@ describe('reading a demo file', () => {
         'chapter 2: narration must be the words spoken over it',
         'chapter 2: clip "../elsewhere" must be a folder under dist/showcase/local, such as terminal/notes-listed',
       ],
+    );
+  });
+
+  it('takes a clip that keeps its captions silent, and names a problem in one', () => {
+    assert.deepEqual(
+      validateDemo({
+        title: 'A demo',
+        chapters: [
+          {
+            card: 'Tour it',
+            clips: [
+              {
+                recording: 'walkthrough-player/notes-tour.mp4',
+                areCaptionsSpoken: false,
+              },
+              {
+                recording: '../elsewhere',
+                areCaptionsSpoken: 'no',
+                loud: true,
+              },
+            ],
+          },
+        ],
+      }),
+      [
+        'chapter 1: clip {"recording":"../elsewhere","areCaptionsSpoken":"no","loud":true} has a key it does not take: loud',
+        'chapter 1: clip {"recording":"../elsewhere","areCaptionsSpoken":"no","loud":true}: areCaptionsSpoken must be true or false',
+        'chapter 1: clip {"recording":"../elsewhere","areCaptionsSpoken":"no","loud":true} must be a folder under dist/showcase/local, such as terminal/notes-listed',
+      ],
+    );
+  });
+
+  it('speaks a clip’s captions unless it says not to', () => {
+    assert.equal(
+      areClipCaptionsSpoken('walkthrough-player/notes-tour.mp4'),
+      true,
+    );
+    assert.equal(
+      areClipCaptionsSpoken({ recording: 'terminal/install' }),
+      true,
+    );
+    assert.equal(
+      areClipCaptionsSpoken({
+        recording: 'terminal/install',
+        areCaptionsSpoken: false,
+      }),
+      false,
     );
   });
 

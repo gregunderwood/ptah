@@ -1,8 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  holdForSpokenCaptions,
   listChapterStarts,
-  listNarratedChapters,
+  listDemoNarrationPlacements,
+  listSpokenParts,
   planDemo,
 } from './demo-plan.mjs';
 import { cardSeconds, listNarrationPlacements } from './reel-plan.mjs';
@@ -37,16 +39,26 @@ const FOOTER = {
   commit: 'b52ac50',
 };
 
-function plan({ clipSeconds = [[7.03], [4, 12.5]], narrationClips } = {}) {
+function plan({
+  clipSeconds = [[7.03], [4, 12.5]],
+  clipCaptions,
+  narrationClips,
+} = {}) {
   return planDemo({
     demo: DEMO,
     name: 'getting-started',
     clipVideos: CLIP_VIDEOS,
     clipSeconds,
+    clipCaptions,
     narrationClips,
     footer: FOOTER,
   });
 }
+
+const TOUR_CAPTIONS = [
+  { fromSeconds: 1, toSeconds: 3.5, text: 'The notes are one click away.' },
+  { fromSeconds: 4, toSeconds: 7, text: 'Each note shows when it is due.' },
+];
 
 describe('the order of a demo’s parts', () => {
   it('opens on the title card, then puts each chapter’s card before its clips, in the file’s order', () => {
@@ -106,7 +118,7 @@ describe('the order of a demo’s parts', () => {
 
 describe('a demo’s narration', () => {
   it('voices only the chapters that have narration, as scenes the deck’s voicing reads', () => {
-    assert.deepEqual(listNarratedChapters(DEMO), {
+    assert.deepEqual(listSpokenParts(DEMO), {
       scenes: [
         { id: 'chapter-1', narration: 'One command lists every note.' },
         { id: 'chapter-2', narration: '' },
@@ -137,5 +149,159 @@ describe('a demo’s narration', () => {
       0.4 + 20 + 1,
     );
     assert.equal(clip.clip.recordedSeconds, 2);
+  });
+});
+
+describe('a demo’s spoken captions', () => {
+  function voice(seconds) {
+    return { file: `/n/${seconds}.mp3`, seconds };
+  }
+
+  it('voices each caption of a clip, after its chapter’s narration', () => {
+    assert.deepEqual(listSpokenParts(DEMO, [[[]], [TOUR_CAPTIONS, []]]), {
+      scenes: [
+        { id: 'chapter-1', narration: 'One command lists every note.' },
+        { id: 'chapter-2', narration: '' },
+        {
+          id: 'chapter-2-clip-1-caption-1',
+          narration: 'The notes are one click away.',
+        },
+        {
+          id: 'chapter-2-clip-1-caption-2',
+          narration: 'Each note shows when it is due.',
+        },
+      ],
+    });
+  });
+
+  it('starts each caption’s speech at its cue, holding nothing when it fits before the next', () => {
+    const { holds, spokenCaptions } = holdForSpokenCaptions(
+      [
+        { ...TOUR_CAPTIONS[0], voice: voice(2) },
+        { ...TOUR_CAPTIONS[1], voice: voice(2) },
+      ],
+      12,
+    );
+    assert.deepEqual(holds, []);
+    assert.deepEqual(
+      spokenCaptions.map((spoken) => spoken.startsAt),
+      [1.4, 4.4],
+    );
+  });
+
+  it('holds a frame while the caption is still shown when its speech outlasts the gap, and starts the next caption that much later', () => {
+    const { holds, spokenCaptions } = holdForSpokenCaptions(
+      [
+        { ...TOUR_CAPTIONS[0], voice: voice(4) },
+        { ...TOUR_CAPTIONS[1], voice: voice(2) },
+      ],
+      12,
+    );
+    assert.deepEqual(holds, [{ atSeconds: 3.3, seconds: 1.9 }]);
+    assert.deepEqual(
+      spokenCaptions.map((spoken) => [spoken.startsAt, spoken.holdSeconds]),
+      [
+        [1.4, 1.9],
+        [6.3, 0],
+      ],
+    );
+    const firstEnds = spokenCaptions[0].startsAt + 4;
+    assert.ok(firstEnds < spokenCaptions[1].startsAt);
+  });
+
+  it('holds the clip’s end when the last caption’s speech outlasts it', () => {
+    const { holds } = holdForSpokenCaptions(
+      [{ ...TOUR_CAPTIONS[1], voice: voice(6) }],
+      8,
+    );
+    assert.deepEqual(holds, [{ atSeconds: 6.8, seconds: 3.4 }]);
+  });
+
+  it('holds until the speech ends while its caption is still shown, when the caption comes down well before the next cue', () => {
+    const { holds, spokenCaptions } = holdForSpokenCaptions(
+      [
+        {
+          fromSeconds: 2.5,
+          toSeconds: 11.5,
+          text: 'A long first line.',
+          voice: voice(12),
+        },
+        {
+          fromSeconds: 15,
+          toSeconds: 21,
+          text: 'A short second line.',
+          voice: voice(2),
+        },
+      ],
+      61,
+    );
+    assert.deepEqual(holds, [{ atSeconds: 11.3, seconds: 3.4 }]);
+    const firstEndsAt = spokenCaptions[0].startsAt + 12;
+    assert.ok(firstEndsAt <= 11.5 + holds[0].seconds);
+  });
+
+  it('holds on a frame showing the caption when the next cue starts with it', () => {
+    const { holds } = holdForSpokenCaptions(
+      [
+        { fromSeconds: 1, toSeconds: 2, text: 'First.', voice: voice(3) },
+        { fromSeconds: 1, toSeconds: 2, text: 'Second.', voice: voice(1) },
+      ],
+      6,
+    );
+    assert.equal(holds[0].atSeconds, 1.1);
+  });
+
+  it('makes one longer hold of two on the same frame, so neither is lost', () => {
+    const { holds } = holdForSpokenCaptions(
+      [
+        { fromSeconds: 5, toSeconds: 6, text: 'First.', voice: voice(1) },
+        { fromSeconds: 5, toSeconds: 6, text: 'Second.', voice: voice(1) },
+      ],
+      4,
+    );
+    assert.deepEqual(holds, [{ atSeconds: 4, seconds: 5.8 }]);
+  });
+
+  it('lengthens a clip by its holds, and keeps a caption Polly could not voice silent', () => {
+    const demoPlan = plan({
+      clipCaptions: [[[]], [TOUR_CAPTIONS, []]],
+      narrationClips: { 'chapter-2-clip-1-caption-1': voice(4) },
+    });
+    const tour = demoPlan.segments.find(
+      (segment) => segment.id === 'chapter-2-clip-1',
+    );
+    assert.equal(tour.seconds, 4 + 1.9);
+    assert.deepEqual(tour.clip.holds, [{ atSeconds: 3.3, seconds: 1.9 }]);
+    assert.equal(tour.spokenCaptions.length, 1);
+  });
+
+  it('holds the card until the chapter’s narration ends, so it never runs over a spoken caption', () => {
+    const demoPlan = plan({
+      clipCaptions: [[[]], [TOUR_CAPTIONS, []]],
+      narrationClips: {
+        'chapter-2': voice(9),
+        'chapter-2-clip-1-caption-1': voice(2),
+      },
+    });
+    const card = demoPlan.segments.find(
+      (segment) => segment.id === 'chapter-2',
+    );
+    assert.equal(card.seconds, 0.4 + 9 + 1);
+    const placements = listDemoNarrationPlacements(demoPlan);
+    assert.deepEqual(
+      placements.map((placement) => placement.file),
+      ['/n/9.mp3', '/n/2.mp3'],
+    );
+    assert.equal(
+      placements[1].startsAt,
+      Math.round((card.startsAt + card.seconds + 1.4) * 10) / 10,
+    );
+  });
+
+  it('leaves a chapter with no spoken captions as it was', () => {
+    assert.deepEqual(
+      plan({ clipCaptions: [[[]], [[], []]] }).segments,
+      plan().segments,
+    );
   });
 });
