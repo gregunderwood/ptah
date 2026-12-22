@@ -184,50 +184,59 @@ function planClip({ id, video, recordedSeconds, voicedCaptions }, title) {
   };
 }
 
-// Each caption is spoken from its cue; when its speech outlasts the gap before the next cue, or the clip's end, the frame holds until it ends, and everything after starts that much later.
+// Each caption is spoken from its cue. Its speech must end while the caption is still shown, and pause before the next cue; when it would not, the frame holds until it does, and everything after starts that much later.
 export function holdForSpokenCaptions(voicedCaptions, recordedSeconds) {
   const holds = [];
   const spokenCaptions = [];
   let heldSoFar = 0;
   voicedCaptions.forEach((caption, captionIndex) => {
-    const nextCueSeconds =
-      voicedCaptions[captionIndex + 1]?.fromSeconds ?? recordedSeconds;
+    const nextCueSeconds = Math.min(
+      voicedCaptions[captionIndex + 1]?.fromSeconds ?? recordedSeconds,
+      recordedSeconds,
+    );
+    const takenDownSeconds = Math.min(caption.toSeconds, nextCueSeconds);
     const startsAt = roundUpToTenth(
       caption.fromSeconds + heldSoFar + CAPTION_LEAD_SECONDS,
     );
+    const speechEndsAt = startsAt + caption.voice.seconds;
+    const overrunSeconds = Math.max(
+      speechEndsAt - (takenDownSeconds + heldSoFar),
+      speechEndsAt + CAPTION_PAUSE_SECONDS - (nextCueSeconds + heldSoFar),
+    );
+    const holdSeconds = overrunSeconds > 0 ? roundUpToTenth(overrunSeconds) : 0;
     spokenCaptions.push({
       text: caption.text,
       file: caption.voice.file,
       seconds: caption.voice.seconds,
       startsAt,
-      holdSeconds: 0,
+      holdSeconds,
     });
-    const overrunSeconds =
-      startsAt +
-      caption.voice.seconds +
-      CAPTION_PAUSE_SECONDS -
-      (nextCueSeconds + heldSoFar);
-    if (overrunSeconds <= 0) return;
-    const holdSeconds = roundUpToTenth(overrunSeconds);
-    holds.push({
-      atSeconds: findHoldFrame(caption, nextCueSeconds),
+    if (holdSeconds === 0) return;
+    addHold(holds, {
+      atSeconds: findHoldFrame(caption, takenDownSeconds),
       seconds: holdSeconds,
     });
-    spokenCaptions.at(-1).holdSeconds = holdSeconds;
     heldSoFar += holdSeconds;
   });
   return { holds, spokenCaptions };
 }
 
-function findHoldFrame(caption, nextCueSeconds) {
-  const lastShownSeconds =
-    Math.min(caption.toSeconds, nextCueSeconds) -
-    HOLD_BEFORE_CAPTION_ENDS_SECONDS;
+function findHoldFrame(caption, takenDownSeconds) {
   const atSeconds = Math.max(
-    lastShownSeconds,
+    takenDownSeconds - HOLD_BEFORE_CAPTION_ENDS_SECONDS,
     caption.fromSeconds + SHORTEST_PLAYED_SECONDS,
   );
-  return Math.min(atSeconds, nextCueSeconds);
+  return Math.min(atSeconds, takenDownSeconds);
+}
+
+// Two holds on the same frame, as when two cues start together, are one longer hold, since a clip cut twice at one frame loses the second.
+function addHold(holds, hold) {
+  const lastHold = holds.at(-1);
+  if (lastHold && hold.atSeconds <= lastHold.atSeconds) {
+    lastHold.seconds = roundUpToTenth(lastHold.seconds + hold.seconds);
+    return;
+  }
+  holds.push(hold);
 }
 
 // Chapter narration starts on its card; each caption's speech starts at its cue within its clip.

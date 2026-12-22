@@ -185,6 +185,23 @@ describe('segment command lines', () => {
   });
 });
 
+describe('holding a clip at its end', () => {
+  it('holds the last frame for a hold at the clip’s end, rather than cutting an empty piece', () => {
+    const filter = readFilter(
+      buildClipArguments({
+        clip: 'add-note.mp4',
+        overlay: 'note.png',
+        seconds: 10,
+        recordedSeconds: 4,
+        holds: [{ atSeconds: 4, seconds: 6 }],
+        output: 'add-note-segment.mp4',
+      }),
+    );
+    assert.doesNotMatch(filter, /split|trim/);
+    assert.match(filter, /tpad=stop_mode=clone:stop_duration=6\[clip\]/);
+  });
+});
+
 describe('joining', () => {
   it('lists each segment for the concat demuxer, quoting a stray apostrophe', () => {
     assert.equal(

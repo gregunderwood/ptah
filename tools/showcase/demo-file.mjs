@@ -112,23 +112,22 @@ function validateChapter(chapter, label) {
 
 // A clip is its recording's path, or an object naming the recording and whether its captions are spoken.
 function validateClip(clip, label) {
-  const shownClip = JSON.stringify(clip);
+  const clipLabel = `${label}: clip ${JSON.stringify(clip)}`;
   const problems = isPlainObject(clip)
-    ? [
-        ...findUnexpectedKeys(clip, CLIP_KEYS, `${label}: clip ${shownClip}`),
-        ...(clip.areCaptionsSpoken === undefined ||
-        typeof clip.areCaptionsSpoken === 'boolean'
-          ? []
-          : [
-              `${label}: clip ${shownClip}: areCaptionsSpoken must be true or false`,
-            ]),
-      ]
+    ? validateClipObject(clip, clipLabel)
     : [];
   if (isFolderInside(readClipRecording(clip))) return problems;
   return [
     ...problems,
-    `${label}: clip ${shownClip} must be a folder under ${LOCAL_RECORDINGS_FOLDER}, such as terminal/notes-listed`,
+    `${clipLabel} must be a folder under ${LOCAL_RECORDINGS_FOLDER}, such as terminal/notes-listed`,
   ];
+}
+
+function validateClipObject(clip, clipLabel) {
+  const problems = findUnexpectedKeys(clip, CLIP_KEYS, clipLabel);
+  if (clip.areCaptionsSpoken === undefined) return problems;
+  if (typeof clip.areCaptionsSpoken === 'boolean') return problems;
+  return [...problems, `${clipLabel}: areCaptionsSpoken must be true or false`];
 }
 
 export function readClipRecording(clip) {

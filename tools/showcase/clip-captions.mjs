@@ -9,6 +9,16 @@ const FOLDER_CAPTIONS_FILE = 'captions.vtt';
 const FOLDER_RECORDING_FILE = 'walkthrough.json';
 const VIDEO_EXTENSION = '.mp4';
 const CUE_TIMING = /^(\S+)\s+-->\s+(\S+)/;
+const CUE_TAG = /<[^>]*>/g;
+const CUE_ENTITIES = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&nbsp;': ' ',
+  '&lrm;': '',
+  '&rlm;': '',
+};
+const CUE_ENTITY = /&(amp|lt|gt|nbsp|lrm|rlm);/g;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 
@@ -25,16 +35,22 @@ function readCue(lines) {
   const timingIndex = lines.findIndex((line) => CUE_TIMING.test(line));
   if (timingIndex === -1) return null;
   const [, from, to] = lines[timingIndex].match(CUE_TIMING);
-  const text = lines
-    .slice(timingIndex + 1)
-    .join(' ')
-    .trim();
+  const text = toSpokenText(lines.slice(timingIndex + 1).join(' '));
   if (text === '') return null;
   return {
     fromSeconds: readVttSeconds(from),
     toSeconds: readVttSeconds(to),
     text,
   };
+}
+
+// A cue may carry WebVTT markup, such as a voice tag or an escaped ampersand, which Polly would otherwise read aloud.
+function toSpokenText(cueText) {
+  return cueText
+    .replace(CUE_TAG, '')
+    .replace(CUE_ENTITY, (entity) => CUE_ENTITIES[entity])
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function readVttSeconds(timestamp) {
@@ -57,7 +73,11 @@ export function findCaptionsFile(video) {
 function isRecordingOfFolder(folder, videoName) {
   const recordingFile = join(folder, FOLDER_RECORDING_FILE);
   if (!existsSync(recordingFile)) return false;
-  return JSON.parse(readFileSync(recordingFile, 'utf8')).name === videoName;
+  try {
+    return JSON.parse(readFileSync(recordingFile, 'utf8')).name === videoName;
+  } catch (error) {
+    throw new Error(`cannot read ${recordingFile} as JSON: ${error.message}`);
+  }
 }
 
 export function readClipCaptions(video) {

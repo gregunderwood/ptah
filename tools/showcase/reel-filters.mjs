@@ -189,11 +189,18 @@ export function buildClipArguments({
   holds = [],
   output,
 }) {
-  const heldSeconds = holds.reduce((sum, hold) => sum + hold.seconds, 0);
-  const endHoldSeconds = Math.max(seconds - recordedSeconds - heldSeconds, 0);
+  const holdsInside = holds.filter((hold) => hold.atSeconds < recordedSeconds);
+  const heldInsideSeconds = holdsInside.reduce(
+    (sum, hold) => sum + hold.seconds,
+    0,
+  );
+  const endHoldSeconds = Math.max(
+    seconds - recordedSeconds - heldInsideSeconds,
+    0,
+  );
   const framed = `[0:v]fps=${FRAMES_PER_SECOND},scale=${FRAME_SIZE.width}:${FRAME_SIZE.height},setsar=1`;
   const filter = [
-    ...buildHeldClipFilters(framed, holds, endHoldSeconds),
+    ...buildHeldClipFilters(framed, holdsInside, endHoldSeconds),
     `[clip][1:v]overlay=0:0,${buildFadeFilter(seconds)},format=yuv420p[segment]`,
   ].join(';');
   return [
@@ -210,7 +217,7 @@ export function buildClipArguments({
   ];
 }
 
-// The clip is cut at each hold, each piece's last frame held, and the pieces joined again.
+// The clip is cut at each hold inside it, each piece's last frame held, and the pieces joined again; a hold at its end is the end hold.
 function buildHeldClipFilters(framed, holds, endHoldSeconds) {
   if (holds.length === 0)
     return [`${framed}${buildHold(endHoldSeconds)}[clip]`];

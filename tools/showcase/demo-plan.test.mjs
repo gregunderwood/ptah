@@ -214,7 +214,41 @@ describe('a demo’s spoken captions', () => {
       [{ ...TOUR_CAPTIONS[1], voice: voice(6) }],
       8,
     );
-    assert.deepEqual(holds, [{ atSeconds: 6.8, seconds: 2.9 }]);
+    assert.deepEqual(holds, [{ atSeconds: 6.8, seconds: 3.4 }]);
+  });
+
+  it('holds until the speech ends while its caption is still shown, when the caption comes down well before the next cue', () => {
+    const { holds, spokenCaptions } = holdForSpokenCaptions(
+      [
+        {
+          fromSeconds: 2.5,
+          toSeconds: 11.5,
+          text: 'A long first line.',
+          voice: voice(12),
+        },
+        {
+          fromSeconds: 15,
+          toSeconds: 21,
+          text: 'A short second line.',
+          voice: voice(2),
+        },
+      ],
+      61,
+    );
+    assert.deepEqual(holds, [{ atSeconds: 11.3, seconds: 3.4 }]);
+    const firstEndsAt = spokenCaptions[0].startsAt + 12;
+    assert.ok(firstEndsAt <= 11.5 + holds[0].seconds);
+  });
+
+  it('makes one longer hold of two on the same frame, so neither is lost', () => {
+    const { holds } = holdForSpokenCaptions(
+      [
+        { fromSeconds: 5, toSeconds: 6, text: 'First.', voice: voice(1) },
+        { fromSeconds: 5, toSeconds: 6, text: 'Second.', voice: voice(1) },
+      ],
+      4,
+    );
+    assert.deepEqual(holds, [{ atSeconds: 4, seconds: 5.8 }]);
   });
 
   it('lengthens a clip by its holds, and keeps a caption Polly could not voice silent', () => {

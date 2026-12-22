@@ -53,6 +53,17 @@ describe('reading a clip’s captions', () => {
   });
 });
 
+describe('the words of a cue', () => {
+  it('speaks a cue’s words without its markup', () => {
+    assert.deepEqual(
+      parseCaptionsVtt(
+        'WEBVTT\n\n00:01.000 --> 00:02.000\n<v Guide>Notes <b>&amp;</b> lists&nbsp;stay.</v>\n',
+      ).map((cue) => cue.text),
+      ['Notes & lists stay.'],
+    );
+  });
+});
+
 describe('finding a clip’s captions file', () => {
   let folder;
   beforeEach(() => {
@@ -81,6 +92,15 @@ describe('finding a clip’s captions file', () => {
     assert.equal(
       findCaptionsFile(join(folder, 'add-a-note.realtime.mp4')),
       null,
+    );
+  });
+
+  it('names a recording folder’s walkthrough.json when it is not JSON', () => {
+    writeFileSync(join(folder, 'captions.vtt'), CAPTIONS_VTT);
+    writeFileSync(join(folder, 'walkthrough.json'), '{ unfinished');
+    assert.throws(
+      () => findCaptionsFile(join(folder, 'add-a-note.mp4')),
+      /cannot read .*walkthrough\.json as JSON/,
     );
   });
 
