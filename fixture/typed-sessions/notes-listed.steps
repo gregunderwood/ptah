@@ -1,0 +1,13 @@
+# Lists the notes, saying what each step shows, and squeezes a deliberately slow check into a timelapse.
+wait $
+say One command lists every note, marks the ones that are done, and counts them.
+type node app/list-notes.mjs
+wait notes
+pause 1
+say Checking every note takes a while, so the wait is squeezed and labelled.
+type for note in 1 2 3 4 5 6 7 8; do sleep 1; echo "note $note checked"; done
+timelapse note 8 checked
+pause 1
+say Every note is checked.
+pause 2
+type exit

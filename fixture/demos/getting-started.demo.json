@@ -3,7 +3,7 @@
   "chapters": [
     {
       "card": "List the notes from a terminal",
-      "narration": "Start at the command line. One command lists every note, marks the ones that are done, and counts them.",
+      "narration": "Start at the command line.",
       "clips": ["terminal/notes-listed"]
     },
     {
