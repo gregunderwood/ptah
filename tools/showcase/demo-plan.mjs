@@ -1,25 +1,46 @@
-// The order and length of a demo's parts: its title card, then each chapter's card followed by its clips at their recorded pace.
+// The order and length of a demo's parts: its title card, then each chapter's card followed by its clips at their recorded pace, held where a spoken caption needs longer.
 
 import { countCardWords } from './reel-cards.mjs';
 import {
+  NARRATION_LEAD_SECONDS,
   cardSeconds,
+  listNarrationPlacements,
   narratedPartSeconds,
   roundUpToTenth,
 } from './reel-plan.mjs';
 
 export const TITLE_SEGMENT_ID = 'title';
+export const CAPTION_LEAD_SECONDS = NARRATION_LEAD_SECONDS;
+export const CAPTION_PAUSE_SECONDS = 0.5;
+// Held a moment before the caption is taken down, so the frozen frame still shows the words being spoken.
+export const HOLD_BEFORE_CAPTION_ENDS_SECONDS = 0.2;
+const SHORTEST_PLAYED_SECONDS = 0.1;
 
 export function nameChapter(chapterIndex) {
   return `chapter-${chapterIndex + 1}`;
 }
 
-// The narration's scenes, in the shape the deck's voicing reads, so a demo is voiced and cached as a deck is.
-export function listNarratedChapters(demo) {
+export function nameClip(chapterIndex, clipIndex) {
+  return `${nameChapter(chapterIndex)}-clip-${clipIndex + 1}`;
+}
+
+export function nameCaption(chapterIndex, clipIndex, captionIndex) {
+  return `${nameClip(chapterIndex, clipIndex)}-caption-${captionIndex + 1}`;
+}
+
+// Every line a demo speaks, chapters and captions alike, in the shape the deck's voicing reads, so a demo is voiced and cached as a deck is.
+// clipCaptions holds, for each chapter's clips, the captions to speak: none for a clip that has none or keeps them silent.
+export function listSpokenParts(demo, clipCaptions = []) {
   return {
-    scenes: demo.chapters.map((chapter, chapterIndex) => ({
-      id: nameChapter(chapterIndex),
-      narration: chapter.narration ?? '',
-    })),
+    scenes: demo.chapters.flatMap((chapter, chapterIndex) => [
+      { id: nameChapter(chapterIndex), narration: chapter.narration ?? '' },
+      ...(clipCaptions[chapterIndex] ?? []).flatMap((captions, clipIndex) =>
+        captions.map((caption, captionIndex) => ({
+          id: nameCaption(chapterIndex, clipIndex, captionIndex),
+          narration: caption.text,
+        })),
+      ),
+    ]),
   };
 }
 
@@ -47,12 +68,13 @@ export function describeChapterCard(demo, chapterIndex, footer) {
   };
 }
 
-// clipSeconds holds each chapter's clips' recorded lengths; narrationClips maps a chapter's id to its voiced clip's file and length.
+// clipSeconds holds each chapter's clips' recorded lengths; narrationClips maps a chapter's or caption's id to its voiced clip's file and length.
 export function planDemo({
   demo,
   name,
   clipVideos,
   clipSeconds,
+  clipCaptions = [],
   narrationClips = {},
   footer,
 }) {
@@ -60,10 +82,19 @@ export function planDemo({
     buildCardPart(TITLE_SEGMENT_ID, describeDemoTitleCard(demo, footer)),
     ...demo.chapters.flatMap((chapter, chapterIndex) =>
       planChapter({
-        id: nameChapter(chapterIndex),
+        chapterIndex,
         card: describeChapterCard(demo, chapterIndex, footer),
-        videos: clipVideos[chapterIndex],
-        recordedSeconds: clipSeconds[chapterIndex],
+        clips: clipVideos[chapterIndex].map((video, clipIndex) => ({
+          id: nameClip(chapterIndex, clipIndex),
+          video,
+          recordedSeconds: clipSeconds[chapterIndex][clipIndex],
+          voicedCaptions: listVoicedCaptions({
+            captions: clipCaptions[chapterIndex]?.[clipIndex] ?? [],
+            narrationClips,
+            nameOne: (captionIndex) =>
+              nameCaption(chapterIndex, clipIndex, captionIndex),
+          }),
+        })),
         narrationClip: narrationClips[nameChapter(chapterIndex)],
       }),
     ),
@@ -90,10 +121,30 @@ function buildCardPart(id, card) {
   };
 }
 
-// The narration starts on the chapter's card and runs on over its clips; the last clip's final frame holds if the narration outlasts them.
-function planChapter({ id, card, videos, recordedSeconds, narrationClip }) {
+// A caption Polly could not voice stays silent and needs no time of its own.
+function listVoicedCaptions({ captions, narrationClips, nameOne }) {
+  return captions
+    .map((caption, captionIndex) => ({
+      ...caption,
+      voice: narrationClips[nameOne(captionIndex)],
+    }))
+    .filter((caption) => caption.voice);
+}
+
+// The narration starts on the chapter's card and runs on over its clips, holding their last frame if it outlasts them, unless a clip speaks its captions: then the card holds until the narration ends.
+function planChapter({ chapterIndex, card, clips, narrationClip }) {
+  const cardPart = buildCardPart(nameChapter(chapterIndex), card);
+  const narrationSeconds = narrationClip
+    ? narratedPartSeconds(narrationClip.seconds)
+    : 0;
+  const hasSpokenCaptions = clips.some(
+    (clip) => clip.voicedCaptions.length > 0,
+  );
   const cardSegment = {
-    ...buildCardPart(id, card),
+    ...cardPart,
+    ...(hasSpokenCaptions
+      ? { seconds: Math.max(cardPart.seconds, narrationSeconds) }
+      : {}),
     ...(narrationClip
       ? {
           narration: {
@@ -103,20 +154,11 @@ function planChapter({ id, card, videos, recordedSeconds, narrationClip }) {
         }
       : {}),
   };
-  const clipSegments = videos.map((video, clipIndex) => ({
-    id: `${id}-clip-${clipIndex + 1}`,
-    title: card.heading,
-    kind: 'clip',
-    clip: { video, recordedSeconds: recordedSeconds[clipIndex] },
-    seconds: roundUpToTenth(recordedSeconds[clipIndex]),
-  }));
+  const clipSegments = clips.map((clip) => planClip(clip, card.heading));
   const chapterSeconds = [cardSegment, ...clipSegments].reduce(
     (sum, segment) => sum + segment.seconds,
     0,
   );
-  const narrationSeconds = narrationClip
-    ? narratedPartSeconds(narrationClip.seconds)
-    : 0;
   const lastClip = clipSegments.at(-1);
   if (narrationSeconds > chapterSeconds) {
     lastClip.seconds = roundUpToTenth(
@@ -124,6 +166,81 @@ function planChapter({ id, card, videos, recordedSeconds, narrationClip }) {
     );
   }
   return [cardSegment, ...clipSegments];
+}
+
+function planClip({ id, video, recordedSeconds, voicedCaptions }, title) {
+  const { holds, spokenCaptions } = holdForSpokenCaptions(
+    voicedCaptions,
+    recordedSeconds,
+  );
+  const heldSeconds = holds.reduce((sum, hold) => sum + hold.seconds, 0);
+  return {
+    id,
+    title,
+    kind: 'clip',
+    clip: { video, recordedSeconds, holds },
+    ...(spokenCaptions.length > 0 ? { spokenCaptions } : {}),
+    seconds: roundUpToTenth(recordedSeconds + heldSeconds),
+  };
+}
+
+// Each caption is spoken from its cue; when its speech outlasts the gap before the next cue, or the clip's end, the frame holds until it ends, and everything after starts that much later.
+export function holdForSpokenCaptions(voicedCaptions, recordedSeconds) {
+  const holds = [];
+  const spokenCaptions = [];
+  let heldSoFar = 0;
+  voicedCaptions.forEach((caption, captionIndex) => {
+    const nextCueSeconds =
+      voicedCaptions[captionIndex + 1]?.fromSeconds ?? recordedSeconds;
+    const startsAt = roundUpToTenth(
+      caption.fromSeconds + heldSoFar + CAPTION_LEAD_SECONDS,
+    );
+    spokenCaptions.push({
+      text: caption.text,
+      file: caption.voice.file,
+      seconds: caption.voice.seconds,
+      startsAt,
+      holdSeconds: 0,
+    });
+    const overrunSeconds =
+      startsAt +
+      caption.voice.seconds +
+      CAPTION_PAUSE_SECONDS -
+      (nextCueSeconds + heldSoFar);
+    if (overrunSeconds <= 0) return;
+    const holdSeconds = roundUpToTenth(overrunSeconds);
+    holds.push({
+      atSeconds: findHoldFrame(caption, nextCueSeconds),
+      seconds: holdSeconds,
+    });
+    spokenCaptions.at(-1).holdSeconds = holdSeconds;
+    heldSoFar += holdSeconds;
+  });
+  return { holds, spokenCaptions };
+}
+
+function findHoldFrame(caption, nextCueSeconds) {
+  const lastShownSeconds =
+    Math.min(caption.toSeconds, nextCueSeconds) -
+    HOLD_BEFORE_CAPTION_ENDS_SECONDS;
+  const atSeconds = Math.max(
+    lastShownSeconds,
+    caption.fromSeconds + SHORTEST_PLAYED_SECONDS,
+  );
+  return Math.min(atSeconds, nextCueSeconds);
+}
+
+// Chapter narration starts on its card; each caption's speech starts at its cue within its clip.
+export function listDemoNarrationPlacements(plan) {
+  const captionPlacements = plan.segments.flatMap((segment) =>
+    (segment.spokenCaptions ?? []).map((spokenCaption) => ({
+      file: spokenCaption.file,
+      startsAt: roundUpToTenth(segment.startsAt + spokenCaption.startsAt),
+    })),
+  );
+  return [...listNarrationPlacements(plan), ...captionPlacements].sort(
+    (first, second) => first.startsAt - second.startsAt,
+  );
 }
 
 function placeInOrder(parts) {

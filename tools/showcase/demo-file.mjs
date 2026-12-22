@@ -1,4 +1,4 @@
-// Reads a demo file: a project's demo, its title and its chapters in order, each with a card, narration and the recorded clips it shows.
+// Reads a demo file: a project's demo, its title and its chapters in order, each with a card, narration and the recorded clips it shows, whose captions it speaks unless a clip says not to.
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { isAbsolute, join, normalize, relative, sep } from 'node:path';
@@ -11,6 +11,7 @@ const KEBAB_CASE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const VIDEO_EXTENSION = '.mp4';
 const DEMO_KEYS = ['title', 'chapters'];
 const CHAPTER_KEYS = ['card', 'narration', 'clips'];
+const CLIP_KEYS = ['recording', 'areCaptionsSpoken'];
 const PARENT_FOLDER = '..';
 
 export function isDemoName(name) {
@@ -105,13 +106,37 @@ function validateChapter(chapter, label) {
   }
   return [
     ...problems,
-    ...chapter.clips
-      .filter((clip) => !isFolderInside(clip))
-      .map(
-        (clip) =>
-          `${label}: clip ${JSON.stringify(clip)} must be a folder under ${LOCAL_RECORDINGS_FOLDER}, such as terminal/notes-listed`,
-      ),
+    ...chapter.clips.flatMap((clip) => validateClip(clip, label)),
   ];
+}
+
+// A clip is its recording's path, or an object naming the recording and whether its captions are spoken.
+function validateClip(clip, label) {
+  const shownClip = JSON.stringify(clip);
+  const problems = isPlainObject(clip)
+    ? [
+        ...findUnexpectedKeys(clip, CLIP_KEYS, `${label}: clip ${shownClip}`),
+        ...(clip.areCaptionsSpoken === undefined ||
+        typeof clip.areCaptionsSpoken === 'boolean'
+          ? []
+          : [
+              `${label}: clip ${shownClip}: areCaptionsSpoken must be true or false`,
+            ]),
+      ]
+    : [];
+  if (isFolderInside(readClipRecording(clip))) return problems;
+  return [
+    ...problems,
+    `${label}: clip ${shownClip} must be a folder under ${LOCAL_RECORDINGS_FOLDER}, such as terminal/notes-listed`,
+  ];
+}
+
+export function readClipRecording(clip) {
+  return isPlainObject(clip) ? clip.recording : clip;
+}
+
+export function areClipCaptionsSpoken(clip) {
+  return !isPlainObject(clip) || clip.areCaptionsSpoken !== false;
 }
 
 function isFolderInside(clip) {
@@ -126,7 +151,7 @@ export function findClipVideos(demo, recordingsDir) {
   demo.chapters.forEach((chapter, chapterIndex) => {
     const chapterLabel = `chapter ${chapterIndex + 1}, "${chapter.card}"`;
     const chapterVideos = [];
-    for (const clip of chapter.clips) {
+    for (const clip of chapter.clips.map(readClipRecording)) {
       const found = findClipVideo(join(recordingsDir, clip));
       if (found.video) {
         chapterVideos.push(found.video);
