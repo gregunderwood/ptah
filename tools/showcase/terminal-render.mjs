@@ -105,6 +105,31 @@ export function hasMarks(marks = NO_MARKS) {
   return marks.captions.length > 0 || marks.timelapses.length > 0;
 }
 
+// The mp4 plays its first frame from 0 s, so frames and marks are moved onto its clock, by the time the session first printed.
+export function startAtFirstFrame(frames, marks) {
+  const firstSeconds = frames[0]?.seconds ?? 0;
+  const firstMilliseconds = Math.round(firstSeconds * MILLISECONDS_PER_SECOND);
+  const moveBack = (milliseconds) =>
+    Math.max(0, milliseconds - firstMilliseconds);
+  return {
+    frames: frames.map((frame) => ({
+      ...frame,
+      seconds: roundToMilliseconds(frame.seconds - firstSeconds),
+    })),
+    marks: {
+      captions: marks.captions.map((caption) => ({
+        ...caption,
+        fromMilliseconds: moveBack(caption.fromMilliseconds),
+      })),
+      timelapses: marks.timelapses.map((timelapse) => ({
+        ...timelapse,
+        fromMilliseconds: moveBack(timelapse.fromMilliseconds),
+        toMilliseconds: moveBack(timelapse.toMilliseconds),
+      })),
+    },
+  };
+}
+
 // Frames are cut where a caption or timelapse starts or ends, so each shows one caption and one label, then retimed as the timelapses squeeze them.
 export function placeMarksOnFrames(frames, marks) {
   const cutSeconds = [
@@ -173,7 +198,7 @@ function toSeconds(milliseconds) {
   return roundToMilliseconds(milliseconds / MILLISECONDS_PER_SECOND);
 }
 
-// Each caption stays up until the next one, or the clip's end, in the squeezed video's time.
+// Each caption stays up until the next one, or the clip's end, in the squeezed video's time; frames and marks come from startAtFirstFrame.
 export function renderTerminalCaptionsVtt(frames, marks) {
   const lastFrame = frames.at(-1);
   const endMilliseconds =
@@ -289,8 +314,10 @@ async function renderSession(sessionDir) {
   const session = JSON.parse(
     readFileSync(join(sessionDir, SESSION_FILES.data), 'utf8'),
   );
-  const marks = session.marks ?? NO_MARKS;
-  const recordedFrames = planFrames(session);
+  const { frames: recordedFrames, marks } = startAtFirstFrame(
+    planFrames(session),
+    session.marks ?? NO_MARKS,
+  );
   const frames = hasMarks(marks)
     ? placeMarksOnFrames(recordedFrames, marks)
     : recordedFrames;

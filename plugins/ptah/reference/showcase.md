@@ -453,9 +453,11 @@ A step script, `<name>.steps`, has one step a line; `#` starts a comment:
   appears. N counts the recording's own time, after pauses over 2 s were cut, so a wait that prints
   nothing is already short and a stretch under 3 s plays as recorded. The console says which.
 - **Captions and timelapses are placed after the session has run**, by lining the steps up with
-  what the recording printed: a `type` with its echo, a `wait` or `timelapse` with its text, each
-  in order; a `key` at the first output once the pauses before it have passed; a `say` where the
-  step before it was seen, plus its pauses. A `type-secret` is not echoed, so it is not lined up.
+  what the recording printed: a `type` with its echo and the Enter's new line, a `wait` or
+  `timelapse` with its text, each in order; a `key`, or a `type-secret`, which is not echoed, at
+  the first output once the pauses before it have passed; a `say` where the step before it was
+  seen, plus its pauses. Captions and timelapses are timed by the mp4, which starts at the
+  session's first output.
   When a session's own steps do not line up, the recording is kept without them, saying so.
 - **`--replace-steps` places a steps file on a recording made already**, in
   `dist/showcase/local/terminal/<id>/`, and renders its mp4, GIF and `captions.vtt` again, running

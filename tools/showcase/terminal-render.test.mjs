@@ -8,6 +8,7 @@ import {
   planFrames,
   renderFrameHtml,
   renderTerminalCaptionsVtt,
+  startAtFirstFrame,
 } from './terminal-render.mjs';
 import { ANSI_COLOURS } from './terminal-screen.mjs';
 
@@ -141,6 +142,55 @@ describe('placing captions and timelapses on the frames', () => {
         'It ends.',
         '',
       ].join('\n'),
+    );
+  });
+});
+
+describe('timing a clip by its own mp4', () => {
+  it('moves frames, captions and timelapses back by the time of the first output', () => {
+    const { frames, marks } = startAtFirstFrame(
+      planFrames(
+        buildSession([
+          { seconds: 0.5, type: 'o', text: '$ x\r\n' },
+          { seconds: 1.5, type: 'o', text: 'a\r\n' },
+          { seconds: 9.5, type: 'o', text: 'b' },
+        ]),
+      ),
+      {
+        captions: [{ fromMilliseconds: 1000, text: 'It starts.', line: 1 }],
+        timelapses: [
+          {
+            fromMilliseconds: 1500,
+            toMilliseconds: 9500,
+            speed: 4,
+            label: '⏩ 8 s later',
+            line: 2,
+          },
+        ],
+      },
+    );
+    assert.deepEqual(
+      frames.map((frame) => frame.seconds),
+      [0, 1, 9],
+    );
+    assert.match(
+      renderTerminalCaptionsVtt(frames, marks),
+      new RegExp(
+        `00:00:00\\.500 --> 00:00:0${3 + LAST_FRAME_HOLD_SECONDS}\\.000\nIt starts\\.`,
+      ),
+    );
+    assert.deepEqual(
+      placeMarksOnFrames(frames, marks).map((frame) => [
+        frame.seconds,
+        frame.caption,
+        frame.badge,
+      ]),
+      [
+        [0, null, null],
+        [0.5, 'It starts.', null],
+        [1, 'It starts.', '⏩ 8 s later'],
+        [3, 'It starts.', null],
+      ],
     );
   });
 });
