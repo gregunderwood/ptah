@@ -456,9 +456,9 @@ A step script, `<name>.steps`, has one step a line; `#` starts a comment:
   what the recording printed: a `type` with its echo, starting a word, printed once the runner
   could have begun typing and followed by the Enter's new line, readline's redrawing at the right
   margin aside; a `wait` or
-  `timelapse` with its text, each in order; a `key`, or a `type-secret`, which is not echoed, at
-  the first output once the pauses before it have passed; a `say` where the step before it was
-  seen, plus its pauses. Captions and timelapses are timed by the mp4, which starts at the
+  `timelapse` with its text, each in order; a `key` when it was pressed, once the pauses before it
+  had passed; a `type-secret`, which is not echoed, at the first output once it was typed; a
+  `say` where the step before it was seen, plus its pauses. Captions and timelapses are timed by the mp4, which starts at the
   session's first output.
   When a session's own steps do not line up, the recording is kept without them, saying so.
 - **`--replace-steps` places a steps file on a recording made already**, in

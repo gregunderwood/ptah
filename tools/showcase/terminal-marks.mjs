@@ -25,9 +25,9 @@ const MILLISECONDS_PER_SECOND = 1000;
 const TIMING_SLACK_SECONDS = 0.05;
 // Readline draws a wrapped line as a space and a carriage return, which the typed text never holds.
 const READLINE_WRAP = / \r(?![\r\n])/;
-// When a typed line ends at the right margin, readline's Enter goes back up and draws its last character again.
+// When a typed line ends at the right margin, readline's Enter goes back up and draws its last character again, just before the new line.
 const READLINE_REDRAW_AT_MARGIN =
-  /\u001b\[A(?:\u001b\[\d*C)*\u001b\[K[^\r\n\u001b]/;
+  /\u001b\[A(?:\u001b\[\d*C)*\u001b\[K[^\r\n\u001b](?=\r\n)/;
 const CARRIAGE_RETURN = /\r/;
 const NOT_PRINTED = new RegExp(
   [
@@ -46,7 +46,7 @@ const ENTER_ECHO = '\n';
 
 const STEP_PLACERS = {
   type: placeTypedText,
-  'type-secret': placeKey,
+  'type-secret': placeSecret,
   wait: placeFoundText,
   timelapse: placeTimelapse,
   key: placeKey,
@@ -107,7 +107,7 @@ function placeFoundText(step, placing) {
 
 // A typed line is its echo, printed once the runner started typing, starting a word and followed by the Enter's new line, so a short answer such as y is not found in the output before it.
 function placeTypedText(step, placing) {
-  const typingStartedSeconds = findDueSeconds(
+  const typingStartedSeconds = findActionSeconds(
     placing,
     BEAT_BEFORE_TYPING_MILLISECONDS / MILLISECONDS_PER_SECOND,
   );
@@ -124,7 +124,8 @@ function placeTypedText(step, placing) {
 
 function isPrintedFrom(printed, textIndex, seconds) {
   return (
-    printed.outputEvents[printed.eventIndexes[textIndex]].seconds >= seconds
+    printed.outputEvents[printed.eventIndexes[textIndex]].seconds >=
+    seconds - TIMING_SLACK_SECONDS
   );
 }
 
@@ -135,12 +136,11 @@ function startsWord(text, textIndex, word) {
   );
 }
 
-// When the runner could have acted: the step before it plus the pauses and beat since, as the recording cut them to PAUSE_SECONDS_AT_MOST.
-function findDueSeconds(placing, beatSeconds = 0) {
+// When the runner acted: the step before it plus the pauses and beat since, as the recording cut them to PAUSE_SECONDS_AT_MOST.
+function findActionSeconds(placing, beatSeconds = 0) {
   return (
     placing.cursor.seconds +
-    Math.min(placing.pausedSeconds + beatSeconds, PAUSE_SECONDS_AT_MOST) -
-    TIMING_SLACK_SECONDS
+    Math.min(placing.pausedSeconds + beatSeconds, PAUSE_SECONDS_AT_MOST)
   );
 }
 
@@ -171,15 +171,37 @@ function placeTimelapse(step, placing) {
   });
 }
 
-// A key, or a secret that is not echoed, prints nothing to find, so it is placed at the first output once its pauses have passed; the recording cut each pause to PAUSE_SECONDS_AT_MOST.
+// A key prints nothing to find, so it is placed when it was pressed, and what follows is searched from the first output after that.
 function placeKey(step, placing) {
+  const pressedSeconds = findActionSeconds(placing);
+  moveCursorToOutputFrom(placing, pressedSeconds, step.line);
+  placing.cursor.seconds = pressedSeconds;
+}
+
+// A secret is not echoed, so it is placed at the first output once the runner typed it, which is its Enter's new line.
+function placeSecret(step, placing) {
+  moveCursorToOutputFrom(
+    placing,
+    findActionSeconds(
+      placing,
+      BEAT_BEFORE_TYPING_MILLISECONDS / MILLISECONDS_PER_SECOND,
+    ),
+    step.line,
+  );
+}
+
+function moveCursorToOutputFrom(placing, seconds, line) {
   const { printed, cursor } = placing;
-  const dueSeconds = findDueSeconds(placing);
   const eventIndex = printed.outputEvents.findIndex(
-    (event, index) => index > cursor.eventIndex && event.seconds >= dueSeconds,
+    (event, index) =>
+      index > cursor.eventIndex &&
+      event.seconds >= seconds - TIMING_SLACK_SECONDS,
   );
   placing.pausedSeconds = 0;
-  if (eventIndex === -1) return;
+  if (eventIndex === -1) {
+    placing.cursor = { ...cursor, seconds, line };
+    return;
+  }
   const firstCharacter = printed.eventIndexes.findIndex(
     (characterEvent) => characterEvent >= eventIndex,
   );
@@ -190,7 +212,7 @@ function placeKey(step, placing) {
     ),
     eventIndex: eventIndex - 1,
     seconds: printed.outputEvents[eventIndex].seconds,
-    line: step.line,
+    line,
   };
 }
 

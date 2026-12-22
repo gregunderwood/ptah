@@ -182,6 +182,40 @@ describe('a typed line in a real recording', () => {
   }
 });
 
+describe('a line a program redraws', () => {
+  it('keeps the first character of a line drawn after moving up and clearing, as a progress line is', () => {
+    const marks = place('type ./build\nwait Done: 3 files\nsay Built.\n', [
+      printed(0.6, './build'),
+      printed(0.9, '\r\n'),
+      printed(1, 'Working 1/3\r\n'),
+      printed(2, '\u001b[A\u001b[KDone: 3 files\r\n'),
+    ]);
+    assert.deepEqual(
+      marks.captions.map((caption) => caption.fromMilliseconds),
+      [2000],
+    );
+  });
+});
+
+describe('a key that prints nothing', () => {
+  it('is placed when it was pressed, so the line typed after it is still found', () => {
+    const marks = place(
+      'wait Name:\nkey Tab\nsay Tabbed.\ntype bob\nsay Named.\n',
+      [
+        printed(0.5, 'Name: '),
+        printed(1, 'b'),
+        printed(1.1, 'o'),
+        printed(1.2, 'b'),
+        printed(1.5, '\r\n'),
+      ],
+    );
+    assert.deepEqual(
+      marks.captions.map((caption) => caption.fromMilliseconds),
+      [500, 1200],
+    );
+  });
+});
+
 describe('a short typed answer', () => {
   it('is not found at the end of a word printed before it was typed', () => {
     const marks = place(
