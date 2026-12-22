@@ -1,4 +1,4 @@
-// Reads the captions a walkthrough clip draws on screen, from the WebVTT file recorded beside it, so a demo can speak them.
+// Reads the captions a walkthrough or terminal clip draws on screen, from the WebVTT file recorded beside it, so a demo can speak them.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -7,6 +7,8 @@ export const CAPTIONS_SUFFIX = '.captions.vtt';
 
 const FOLDER_CAPTIONS_FILE = 'captions.vtt';
 const FOLDER_RECORDING_FILE = 'walkthrough.json';
+const TERMINAL_VIDEO_NAME = 'terminal';
+const TERMINAL_RECORDING_FILE = 'terminal.json';
 const VIDEO_EXTENSION = '.mp4';
 const CUE_TIMING = /^(\S+)\s+-->\s+(\S+)/;
 const CUE_TAG = /<[^>]*>/g;
@@ -59,7 +61,7 @@ export function readVttSeconds(timestamp) {
   return hours * SECONDS_PER_HOUR + minutes * SECONDS_PER_MINUTE + seconds;
 }
 
-// The walkthrough player names captions after their video; a demo recording's folder holds one captions.vtt, for the video its walkthrough.json names.
+// The walkthrough player names captions after their video; a demo or terminal recording's folder holds one captions.vtt, for the video its walkthrough.json names or its terminal.mp4.
 export function findCaptionsFile(video) {
   const folder = dirname(video);
   const videoName = basename(video, VIDEO_EXTENSION);
@@ -67,7 +69,17 @@ export function findCaptionsFile(video) {
   if (existsSync(namedCaptions)) return namedCaptions;
   const folderCaptions = join(folder, FOLDER_CAPTIONS_FILE);
   if (!existsSync(folderCaptions)) return null;
-  return isRecordingOfFolder(folder, videoName) ? folderCaptions : null;
+  return isRecordingOfFolder(folder, videoName) ||
+    isTerminalRecordingOfFolder(folder, videoName)
+    ? folderCaptions
+    : null;
+}
+
+function isTerminalRecordingOfFolder(folder, videoName) {
+  return (
+    videoName === TERMINAL_VIDEO_NAME &&
+    existsSync(join(folder, TERMINAL_RECORDING_FILE))
+  );
 }
 
 function isRecordingOfFolder(folder, videoName) {

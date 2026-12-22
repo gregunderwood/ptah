@@ -33,7 +33,7 @@ const EXIT_GRACE_MILLISECONDS = 5000;
 const LOCAL_SHELL = "exec env PS1='$ ' bash --noprofile --norc -i";
 const ESCAPE = String.fromCharCode(0x1b);
 const BELL = String.fromCharCode(0x07);
-const ESCAPE_SEQUENCE = new RegExp(
+export const ESCAPE_SEQUENCE = new RegExp(
   [
     `${ESCAPE}\\[[0-?]*[ -/]*[@-~]`,
     `${ESCAPE}\\][^${BELL}${ESCAPE}]*(?:${BELL}|${ESCAPE}\\\\)`,
@@ -155,6 +155,8 @@ const STEP_PERFORMERS = {
   'type-secret': (step, session, context) =>
     typeLine(readSecret(step.variable, context.environment), session, context),
   wait: (step, session) => session.waitFor(step.text),
+  timelapse: (step, session) => session.waitFor(step.text),
+  say: () => {},
   key: pressKey,
   pause: (step, session, context) =>
     context.pause(step.seconds * MILLISECONDS_PER_SECOND),

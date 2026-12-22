@@ -104,8 +104,24 @@ describe('finding a clip’s captions file', () => {
     );
   });
 
-  it('finds no captions for a terminal clip', () => {
+  it('finds no captions for a terminal clip recorded without say steps', () => {
+    writeFileSync(join(folder, 'terminal.json'), '{}');
     assert.equal(findCaptionsFile(join(folder, 'terminal.mp4')), null);
     assert.deepEqual(readClipCaptions(join(folder, 'terminal.mp4')), []);
+  });
+
+  it('finds a terminal recording’s captions beside its terminal.mp4', () => {
+    writeFileSync(join(folder, 'terminal.json'), '{}');
+    writeFileSync(join(folder, 'captions.vtt'), CAPTIONS_VTT);
+    assert.equal(
+      findCaptionsFile(join(folder, 'terminal.mp4')),
+      join(folder, 'captions.vtt'),
+    );
+    assert.equal(readClipCaptions(join(folder, 'terminal.mp4')).length, 2);
+  });
+
+  it('finds no folder captions for a video that is neither a walkthrough’s nor a terminal’s', () => {
+    writeFileSync(join(folder, 'captions.vtt'), CAPTIONS_VTT);
+    assert.equal(findCaptionsFile(join(folder, 'terminal.mp4')), null);
   });
 });
