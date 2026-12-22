@@ -7,10 +7,10 @@ import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PROTECTED_BRANCH = 'main';
+const LINE_START = String.raw`(?:^|\\n)\s*`;
 const ATTRIBUTION_PATTERNS = [
-  /co-authored-by:/i,
-  /generated with \[?claude code/i,
-  /🤖 generated with/i,
+  new RegExp(`${LINE_START}co-authored-by:`, 'im'),
+  new RegExp(`${LINE_START}(?:🤖\\s*)?generated with \\[?claude`, 'im'),
 ];
 const SEGMENT_OPERATORS = new Set(['&&', '||', ';', '|', '&', '\n', '(', ')']);
 const REDIRECTION = /^\d*(?:>>?|<|&>)&?(?<target>.*)$/;

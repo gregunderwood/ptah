@@ -51,7 +51,12 @@ function assertAllowed(command, folder) {
 }
 
 describe('refuses AI attribution', () => {
-  it('in a commit message given with -m', () => {
+  it('in a commit message given with -m, as a literal \\n or a new line', () => {
+    assertRefused(
+      String.raw`git commit -m "feat: x\n\nCo-Authored-By: Claude <noreply@anthropic.com>"`,
+      issueCheckout,
+      /Co-Authored-By/,
+    );
     assertRefused(
       'git commit -m "feat: x\n\nCo-Authored-By: Claude <noreply@anthropic.com>"',
       issueCheckout,
@@ -181,6 +186,14 @@ describe('lets ordinary work run', () => {
 
   it('a branch whose name only contains main', () => {
     assertAllowed('git push origin 12-main-menu', issueCheckout);
+  });
+
+  it('a PR body that names the trailer in prose', () => {
+    const file = writeScratchFile(
+      'prose.md',
+      'The hook refuses a `Co-Authored-By` trailer and "Generated with Claude Code".\n',
+    );
+    assertAllowed(`gh pr create --title t --body-file ${file}`, issueCheckout);
   });
 
   it('a commit that mentions co-authors in prose', () => {
