@@ -20,6 +20,8 @@ const ENVIRONMENT_FOLDER = 'chatterbox';
 const READY_FILE = 'ready.json';
 const MODEL = 'turbo';
 const STOCK_VOICE = 'stock';
+// Chatterbox garbles subscripts such as H₂O, so it is sent the compatibility form, H2O; the form is part of the clip key.
+const TEXT_FORM = 'NFKC';
 // Measured on a laptop CPU: 5.8 GB at its peak, and up to 5 seconds of compute for each second of speech.
 const MEMORY_NEEDED_BYTES = 6 * 1024 ** 3;
 const COMPUTE_SECONDS_PER_SPOKEN_SECOND = 5;
@@ -47,7 +49,12 @@ export const chatterboxProvider = {
     };
   },
   identifyVoice(voice) {
-    return ['chatterbox', voice.model, voice.sampleHash ?? STOCK_VOICE];
+    return [
+      'chatterbox',
+      voice.model,
+      voice.sampleHash ?? STOCK_VOICE,
+      TEXT_FORM,
+    ];
   },
   describeVoice(voice) {
     return `Chatterbox Turbo on this machine, ${voice.sample ? `cloned from ${basename(voice.sample)}` : 'in its stock voice'}`;
@@ -84,7 +91,10 @@ export function describeChatterboxPaths(machine) {
 }
 
 export function splitForChatterbox(spokenText) {
-  return groupSentences(spokenText, CHARACTERS_PER_REQUEST_AT_MOST);
+  return groupSentences(
+    spokenText.normalize(TEXT_FORM),
+    CHARACTERS_PER_REQUEST_AT_MOST,
+  );
 }
 
 // One worker voices every clip of a run, so the model loads once rather than once a clip.
