@@ -114,6 +114,18 @@ describe('typing at a human pace', () => {
     );
   });
 
+  it('types nothing for a caption to say', async () => {
+    const { session, sent } = createRecordingSession();
+    const { context, pauses } = createContext();
+    await performSteps(
+      parseTypedSteps('say The notes are listed.').steps,
+      session,
+      context,
+    );
+    assert.deepEqual(sent, []);
+    assert.deepEqual(pauses, []);
+  });
+
   it('pauses for the seconds asked', async () => {
     const { session } = createRecordingSession();
     const { context, pauses } = createContext();
@@ -141,6 +153,18 @@ describe('waiting for the screen', () => {
     session.receive('\u001b[01;32mdeploy@bench-box');
     session.receive('\u001b[00m:~$ ');
     await waited;
+  });
+
+  it('waits through a timelapse as through a wait', async () => {
+    const { session } = createRecordingSession();
+    const { context } = createContext();
+    const finished = performSteps(
+      parseTypedSteps('timelapse Setting up').steps,
+      session,
+      context,
+    );
+    session.receive('Unpacking...\r\nSetting up notes');
+    await finished;
   });
 
   it('looks only at what was printed after the last key', async () => {

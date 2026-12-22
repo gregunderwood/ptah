@@ -584,7 +584,32 @@ export function describeRun(session) {
     session.exitCode === null
       ? 'its exit code was not recorded'
       : `exited ${session.exitCode}`;
-  return `it ran for ${formatSeconds(session.seconds)} as shown and ${exit}. A pause longer than ${PAUSE_SECONDS_AT_MOST} s is cut to ${PAUSE_SECONDS_AT_MOST} s.`;
+  const pauseCut = `A pause longer than ${PAUSE_SECONDS_AT_MOST} s is cut to ${PAUSE_SECONDS_AT_MOST} s`;
+  const timelapses = session.marks?.timelapses ?? [];
+  if (timelapses.length === 0) {
+    return `it ran for ${formatSeconds(session.seconds)} as shown and ${exit}. ${pauseCut}.`;
+  }
+  return `it ran for ${formatSeconds(session.seconds)} as recorded and ${exit}. ${pauseCut}, ${describeSqueezedStretches(timelapses)}.`;
+}
+
+// The mp4 plays each timelapse's stretch at its speed, so it is shown shorter than it ran.
+function describeSqueezedStretches(timelapses) {
+  const ranMilliseconds = timelapses.reduce(
+    (sum, timelapse) =>
+      sum + timelapse.toMilliseconds - timelapse.fromMilliseconds,
+    0,
+  );
+  const shownMilliseconds = timelapses.reduce(
+    (sum, timelapse) =>
+      sum +
+      (timelapse.toMilliseconds - timelapse.fromMilliseconds) / timelapse.speed,
+    0,
+  );
+  const stretches =
+    timelapses.length === 1
+      ? 'a timelapse squeezes'
+      : `${timelapses.length} timelapses squeeze`;
+  return `and ${stretches} ${formatSeconds(ranMilliseconds / MILLISECONDS_PER_SECOND)} of it into ${formatSeconds(shownMilliseconds / MILLISECONDS_PER_SECOND)}, labelled in the video`;
 }
 
 export function describeMasking(session) {

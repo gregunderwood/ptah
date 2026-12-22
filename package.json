@@ -19,6 +19,7 @@
     "!tools/**/*.test.mjs",
     "!plugins/**/*.test.mjs",
     "!tools/showcase/review-fixtures/",
+    "!tools/showcase/terminal-marks-recordings/",
     "!tools/doctor/fixtures/"
   ],
   "exports": {

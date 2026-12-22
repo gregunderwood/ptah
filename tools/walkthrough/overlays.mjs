@@ -6,9 +6,9 @@ import {
 import { CURSOR_EASING } from '../showcase/pacing.mjs';
 
 const INK = 'rgba(15, 21, 30, 0.9)';
-const CAPTION_INK = 'rgba(15, 21, 30, 0.96)';
-const ACCENT = '#f2b33d';
-const FONT = `'Inter', 'Noto Sans', system-ui, sans-serif`;
+export const CAPTION_INK = 'rgba(15, 21, 30, 0.96)';
+export const ACCENT = '#f2b33d';
+export const FONT = `'Inter', 'Noto Sans', system-ui, sans-serif`;
 const SPOTLIGHT_PADDING_PIXELS = 8;
 const FADE_MILLISECONDS = 250;
 const RIPPLE_MILLISECONDS = 450;
@@ -102,16 +102,26 @@ export function renderSpotlight(box) {
 <div class="spotlight"></div>`;
 }
 
+// Shared with the terminal's frames, so a squeezed wait is labelled alike in both.
+export function describeTimelapseBadge() {
+  return [
+    'display: inline-block',
+    'padding: 10px 22px',
+    'border-radius: 999px',
+    `background: ${INK}`,
+    'color: #fff',
+    `border: 2px solid ${ACCENT}`,
+    `font: 600 26px/1.3 ${FONT}`,
+    'font-variant-numeric: tabular-nums',
+  ].join('; ');
+}
+
 export function renderTimelapseBadgePage(label) {
   return `
 <!doctype html>
 <style>
   html, body { margin: 0; background: transparent; }
-  .badge {
-    display: inline-block; padding: 10px 22px; border-radius: 999px;
-    background: ${INK}; color: #fff; border: 2px solid ${ACCENT};
-    font: 600 26px/1.3 ${FONT}; font-variant-numeric: tabular-nums;
-  }
+  .badge { ${describeTimelapseBadge()}; }
 </style>
 <span class="badge">${escapeHtml(label)}</span>`;
 }

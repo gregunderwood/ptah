@@ -2,13 +2,29 @@
 // Usage: node tools/showcase/terminal-render.mjs <session folder>, from ptah terminal
 
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { escapeHtml } from './deck.mjs';
 import { SESSION_FILES, roundToMilliseconds } from './terminal-session.mjs';
 import { ANSI_COLOURS, TerminalScreen } from './terminal-screen.mjs';
+import {
+  renderCaptionsVtt,
+  toOutputMilliseconds,
+} from './walkthrough-timeline.mjs';
+import {
+  ACCENT,
+  CAPTION_INK,
+  FONT,
+  describeTimelapseBadge,
+} from '../walkthrough/overlays.mjs';
 import {
   FRAMES_PER_SECOND,
   FRAME_SIZE,
@@ -18,6 +34,7 @@ import {
 
 export const FRAME_STEP_SECONDS = 0.1;
 export const LAST_FRAME_HOLD_SECONDS = 3;
+export const CAPTIONS_FILE = 'captions.vtt';
 
 const FRAMES_FOLDER = 'frames';
 const FRAME_LIST_FILE = 'frames.txt';
@@ -26,6 +43,16 @@ const FOREGROUND = ANSI_COLOURS[7];
 const FONT_SIZE_PIXELS = 28;
 const LINE_HEIGHT_PIXELS = 34;
 const DIM_OPACITY = 0.6;
+// A clip with captions draws the terminal smaller, leaving a band under it for the caption.
+const CAPTIONED_FONT_SIZE_PIXELS = 24;
+const CAPTIONED_LINE_HEIGHT_PIXELS = 29;
+const CAPTIONED_TERMINAL_TOP_PIXELS = 36;
+const CAPTION_BOTTOM_PIXELS = 48;
+const CAPTION_WIDEST_PIXELS = 1600;
+const CAPTION_FONT_PIXELS = 34;
+const BADGE_INSET_PIXELS = 28;
+const MILLISECONDS_PER_SECOND = 1000;
+const NO_MARKS = { captions: [], timelapses: [] };
 
 // Events close together share a frame, and a frame that looks like the one before is not drawn again.
 export function planFrames(session) {
@@ -74,14 +101,135 @@ function isSameScreen(rows, otherRows) {
   return JSON.stringify(rows) === JSON.stringify(otherRows);
 }
 
-export function renderFrameHtml(rows) {
+export function hasMarks(marks = NO_MARKS) {
+  return marks.captions.length > 0 || marks.timelapses.length > 0;
+}
+
+// The mp4 plays its first frame from 0 s, so frames and marks are moved onto its clock, by the time the session first printed.
+export function startAtFirstFrame(frames, marks) {
+  const firstSeconds = frames[0]?.seconds ?? 0;
+  const firstMilliseconds = Math.round(firstSeconds * MILLISECONDS_PER_SECOND);
+  const moveBack = (milliseconds) =>
+    Math.max(0, milliseconds - firstMilliseconds);
+  return {
+    frames: frames.map((frame) => ({
+      ...frame,
+      seconds: roundToMilliseconds(frame.seconds - firstSeconds),
+    })),
+    marks: {
+      captions: marks.captions.map((caption) => ({
+        ...caption,
+        fromMilliseconds: moveBack(caption.fromMilliseconds),
+      })),
+      timelapses: marks.timelapses.map((timelapse) => ({
+        ...timelapse,
+        fromMilliseconds: moveBack(timelapse.fromMilliseconds),
+        toMilliseconds: moveBack(timelapse.toMilliseconds),
+      })),
+    },
+  };
+}
+
+// Frames are cut where a caption or timelapse starts or ends, so each shows one caption and one label, then retimed as the timelapses squeeze them.
+export function placeMarksOnFrames(frames, marks) {
+  const cutSeconds = [
+    ...marks.captions.map((caption) => caption.fromMilliseconds),
+    ...marks.timelapses.flatMap((timelapse) => [
+      timelapse.fromMilliseconds,
+      timelapse.toMilliseconds,
+    ]),
+  ].map(toSeconds);
+  return cutFramesAt(frames, cutSeconds)
+    .map((frame) => {
+      const fromMilliseconds = toOutput(frame.seconds, marks);
+      const toMilliseconds = toOutput(frame.seconds + frame.duration, marks);
+      return {
+        seconds: toSeconds(fromMilliseconds),
+        rows: frame.rows,
+        duration: toSeconds(toMilliseconds - fromMilliseconds),
+        caption: findShownCaption(marks.captions, frame.seconds),
+        badge: findTimelapseAt(marks.timelapses, frame.seconds),
+      };
+    })
+    .filter((frame) => frame.duration > 0);
+}
+
+function cutFramesAt(frames, cutSeconds) {
+  return frames.flatMap((frame) => {
+    const endSeconds = frame.seconds + frame.duration;
+    const starts = [
+      frame.seconds,
+      ...[...new Set(cutSeconds)]
+        .filter((cut) => cut > frame.seconds && cut < endSeconds)
+        .sort((first, second) => first - second),
+    ];
+    return starts.map((start, index) => ({
+      ...frame,
+      seconds: start,
+      duration: (starts[index + 1] ?? endSeconds) - start,
+    }));
+  });
+}
+
+function findShownCaption(captions, seconds) {
+  const shown = captions.filter(
+    (caption) => toSeconds(caption.fromMilliseconds) <= seconds,
+  );
+  return shown.at(-1)?.text ?? null;
+}
+
+function findTimelapseAt(timelapses, seconds) {
+  const timelapse = timelapses.find(
+    (candidate) =>
+      toSeconds(candidate.fromMilliseconds) <= seconds &&
+      seconds < toSeconds(candidate.toMilliseconds),
+  );
+  return timelapse?.label ?? null;
+}
+
+function toOutput(seconds, marks) {
+  return toOutputMilliseconds(
+    Math.round(seconds * MILLISECONDS_PER_SECOND),
+    marks.timelapses,
+  );
+}
+
+function toSeconds(milliseconds) {
+  return roundToMilliseconds(milliseconds / MILLISECONDS_PER_SECOND);
+}
+
+// Each caption stays up until the next one, or the clip's end, in the squeezed video's time; frames and marks come from startAtFirstFrame.
+export function renderTerminalCaptionsVtt(frames, marks) {
+  const lastFrame = frames.at(-1);
+  const endMilliseconds =
+    (lastFrame.seconds + lastFrame.duration) * MILLISECONDS_PER_SECOND;
+  const cues = marks.captions.map((caption, index) => ({
+    text: caption.text,
+    fromMilliseconds: caption.fromMilliseconds,
+    toMilliseconds:
+      marks.captions[index + 1]?.fromMilliseconds ?? endMilliseconds,
+  }));
+  return renderCaptionsVtt(cues, marks.timelapses);
+}
+
+// overlay holds the caption and the timelapse label shown on the frame; hasCaptionBand keeps every frame of a captioned clip the same size.
+export function renderFrameHtml(rows, overlay = {}) {
+  const { caption = null, badge = null, hasCaptionBand = false } = overlay;
   const lines = rows.map((runs) => runs.map(renderRun).join('')).join('\n');
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><style>
 html, body { margin: 0; width: ${FRAME_SIZE.width}px; height: ${FRAME_SIZE.height}px; background: ${BACKGROUND}; }
 body { display: flex; align-items: center; justify-content: center; }
 pre { margin: 0; color: ${FOREGROUND}; font-family: 'JetBrains Mono', 'DejaVu Sans Mono', 'Courier New', monospace; font-size: ${FONT_SIZE_PIXELS}px; line-height: ${LINE_HEIGHT_PIXELS}px; white-space: pre; }
-</style></head><body><pre>${lines}</pre></body></html>`;
+${hasCaptionBand ? describeCaptionBandStyle() : ''}
+.badge { position: fixed; top: ${BADGE_INSET_PIXELS}px; right: ${BADGE_INSET_PIXELS}px; ${describeTimelapseBadge()}; }
+</style></head><body><pre>${lines}</pre>${caption ? `<div class="caption">${escapeHtml(caption)}</div>` : ''}${badge ? `<span class="badge">${escapeHtml(badge)}</span>` : ''}</body></html>`;
+}
+
+function describeCaptionBandStyle() {
+  return `body { align-items: flex-start; padding-top: ${CAPTIONED_TERMINAL_TOP_PIXELS}px; box-sizing: border-box; }
+pre { font-size: ${CAPTIONED_FONT_SIZE_PIXELS}px; line-height: ${CAPTIONED_LINE_HEIGHT_PIXELS}px; }
+.caption { position: fixed; left: 50%; bottom: ${CAPTION_BOTTOM_PIXELS}px; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: ${CAPTION_WIDEST_PIXELS}px; padding: 16px 28px; border-radius: 12px; border-left: 4px solid ${ACCENT}; background: ${CAPTION_INK}; color: #fff; font: 500 ${CAPTION_FONT_PIXELS}px/1.4 ${FONT}; text-align: center; }`;
 }
 
 function renderRun(run) {
@@ -115,12 +263,18 @@ export function buildFrameList(frames, frameFile) {
   return [...entries, `file '${frameFile(frames.length - 1)}'`, ''].join('\n');
 }
 
-async function drawFrames(frames, framesDir) {
+async function drawFrames(frames, framesDir, hasCaptionBand) {
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
     const page = await browser.newPage({ viewport: FRAME_SIZE });
     for (const [index, frame] of frames.entries()) {
-      await page.setContent(renderFrameHtml(frame.rows));
+      await page.setContent(
+        renderFrameHtml(frame.rows, {
+          caption: frame.caption,
+          badge: frame.badge,
+          hasCaptionBand,
+        }),
+      );
       await page.screenshot({
         path: join(framesDir, describeFrameFile(index)),
       });
@@ -160,10 +314,16 @@ async function renderSession(sessionDir) {
   const session = JSON.parse(
     readFileSync(join(sessionDir, SESSION_FILES.data), 'utf8'),
   );
-  const frames = planFrames(session);
+  const { frames: recordedFrames, marks } = startAtFirstFrame(
+    planFrames(session),
+    session.marks ?? NO_MARKS,
+  );
+  const frames = hasMarks(marks)
+    ? placeMarksOnFrames(recordedFrames, marks)
+    : recordedFrames;
   const framesDir = join(sessionDir, FRAMES_FOLDER);
   mkdirSync(framesDir, { recursive: true });
-  await drawFrames(frames, framesDir);
+  await drawFrames(frames, framesDir, marks.captions.length > 0);
   writeFileSync(
     join(framesDir, FRAME_LIST_FILE),
     buildFrameList(frames, (index) =>
@@ -175,7 +335,18 @@ async function renderSession(sessionDir) {
     join(framesDir, describeFrameFile(frames.length - 1)),
     join(sessionDir, SESSION_FILES.poster),
   );
+  writeCaptions(sessionDir, recordedFrames, marks);
   console.log(`  ${frames.length} frames drawn, ${session.seconds} s recorded`);
+}
+
+// A recording placed again without captions keeps no captions file from before.
+function writeCaptions(sessionDir, recordedFrames, marks) {
+  const captionsFile = join(sessionDir, CAPTIONS_FILE);
+  if (marks.captions.length === 0) {
+    rmSync(captionsFile, { force: true });
+    return;
+  }
+  writeFileSync(captionsFile, renderTerminalCaptionsVtt(recordedFrames, marks));
 }
 
 function isRunAsScript() {

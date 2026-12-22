@@ -22,6 +22,7 @@ import {
   readScriptRecording,
   renderAsciicast,
   renderTerminalComment,
+  describeRun,
   shortenPauses,
 } from './terminal-session.mjs';
 
@@ -540,6 +541,31 @@ describe('a recorded session', () => {
     assert.equal(playerData.kind, 'terminal');
     assert.equal(playerData.videos[0].file, 'terminal.mp4');
     assert.equal(playerData.videos[0].title, '$ printenv SHOWCASE_DEMO_TOKEN');
+  });
+});
+
+describe('describing how a session ran', () => {
+  it('says the mp4 shows it as it ran, pauses aside', () => {
+    assert.equal(
+      describeRun({ seconds: 15, exitCode: 0 }),
+      'it ran for 15.0 s as shown and exited 0. A pause longer than 2 s is cut to 2 s.',
+    );
+  });
+
+  it('names what a timelapse squeezed', () => {
+    assert.equal(
+      describeRun({
+        seconds: 15,
+        exitCode: 0,
+        marks: {
+          captions: [],
+          timelapses: [
+            { fromMilliseconds: 4000, toMilliseconds: 12000, speed: 4 },
+          ],
+        },
+      }),
+      'it ran for 15.0 s as recorded and exited 0. A pause longer than 2 s is cut to 2 s, and a timelapse squeezes 8.0 s of it into 2.0 s, labelled in the video.',
+    );
   });
 });
 

@@ -27,6 +27,8 @@ const STEP_READERS = {
   type: readType,
   'type-secret': readTypeSecret,
   wait: readWait,
+  timelapse: readTimelapse,
+  say: readSay,
   key: readKey,
   pause: readPause,
   timeout: readTimeout,
@@ -100,6 +102,16 @@ function readTypeSecret(argument, lineNumber) {
 function readWait(argument, lineNumber) {
   requireArgument(argument, lineNumber, 'wait needs the text to wait for');
   return { kind: 'wait', text: argument };
+}
+
+function readTimelapse(argument, lineNumber) {
+  requireArgument(argument, lineNumber, 'timelapse needs the text to wait for');
+  return { kind: 'timelapse', text: argument };
+}
+
+function readSay(argument, lineNumber) {
+  requireArgument(argument, lineNumber, 'say needs the caption to show');
+  return { kind: 'say', text: argument };
 }
 
 function readKey(argument, lineNumber) {

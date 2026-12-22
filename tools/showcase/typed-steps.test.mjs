@@ -40,6 +40,16 @@ describe('reading a typed session', () => {
     assert.equal(script.steps[0].text, 'echo  "two  spaces"');
   });
 
+  it('reads a caption to say and a wait to timelapse', () => {
+    const script = parseTypedSteps(
+      'say The packages download.\ntimelapse Setting up\n',
+    );
+    assert.deepEqual(script.steps, [
+      { kind: 'say', text: 'The packages download.', line: 1 },
+      { kind: 'timelapse', text: 'Setting up', line: 2 },
+    ]);
+  });
+
   it('runs locally when no host is given', () => {
     assert.equal(parseTypedSteps('type ls\n').host, null);
   });
@@ -70,6 +80,8 @@ describe('refusing a step script it cannot follow', () => {
     ['a timeout in words', 'timeout soon', /line 1: timeout needs a number/],
     ['a wait for nothing', 'wait   ', /line 1: wait needs the text/],
     ['a type of nothing', 'type', /line 1: type needs the text/],
+    ['a say of nothing', 'say', /line 1: say needs the caption/],
+    ['a timelapse of nothing', 'timelapse', /line 1: timelapse needs the text/],
     ['a secret with no variable', 'type-secret', /line 1: type-secret needs/],
     [
       'two hosts',

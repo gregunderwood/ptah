@@ -4,8 +4,11 @@ import {
   LAST_FRAME_HOLD_SECONDS,
   buildFrameList,
   describeRunStyle,
+  placeMarksOnFrames,
   planFrames,
   renderFrameHtml,
+  renderTerminalCaptionsVtt,
+  startAtFirstFrame,
 } from './terminal-render.mjs';
 import { ANSI_COLOURS } from './terminal-screen.mjs';
 
@@ -70,7 +73,144 @@ describe('planning a session’s frames', () => {
   });
 });
 
+const SLOW_SESSION_EVENTS = [
+  { seconds: 0, type: 'o', text: '$ x\r\n' },
+  { seconds: 1, type: 'o', text: 'a\r\n' },
+  { seconds: 9, type: 'o', text: 'b' },
+];
+const MARKS = {
+  captions: [
+    { fromMilliseconds: 500, text: 'It starts.', line: 2 },
+    { fromMilliseconds: 9000, text: 'It ends.', line: 5 },
+  ],
+  timelapses: [
+    {
+      fromMilliseconds: 1000,
+      toMilliseconds: 9000,
+      speed: 4,
+      label: '⏩ 8 s later',
+      line: 4,
+    },
+  ],
+};
+
+describe('placing captions and timelapses on the frames', () => {
+  const frames = placeMarksOnFrames(
+    planFrames(buildSession(SLOW_SESSION_EVENTS)),
+    MARKS,
+  );
+
+  it('cuts a frame where a caption starts, so each piece shows one caption', () => {
+    assert.deepEqual(
+      frames.map((frame) => [
+        frame.seconds,
+        frame.duration,
+        readFrameText(frame),
+        frame.caption,
+      ]),
+      [
+        [0, 0.5, '$ x||', null],
+        [0.5, 0.5, '$ x||', 'It starts.'],
+        [1, 2, '$ x|a|', 'It starts.'],
+        [3, LAST_FRAME_HOLD_SECONDS, '$ x|a|b', 'It ends.'],
+      ],
+    );
+  });
+
+  it('squeezes the timelapse’s stretch to its speed and labels only that stretch', () => {
+    assert.deepEqual(
+      frames.map((frame) => frame.badge),
+      [null, null, '⏩ 8 s later', null],
+    );
+  });
+
+  it('writes each caption’s cue in the squeezed video’s time, up to the next caption or the clip’s end', () => {
+    assert.equal(
+      renderTerminalCaptionsVtt(
+        planFrames(buildSession(SLOW_SESSION_EVENTS)),
+        MARKS,
+      ),
+      [
+        'WEBVTT',
+        '',
+        '1',
+        '00:00:00.500 --> 00:00:03.000',
+        'It starts.',
+        '',
+        '2',
+        `00:00:03.000 --> 00:00:0${3 + LAST_FRAME_HOLD_SECONDS}.000`,
+        'It ends.',
+        '',
+      ].join('\n'),
+    );
+  });
+});
+
+describe('timing a clip by its own mp4', () => {
+  it('moves frames, captions and timelapses back by the time of the first output', () => {
+    const { frames, marks } = startAtFirstFrame(
+      planFrames(
+        buildSession([
+          { seconds: 0.5, type: 'o', text: '$ x\r\n' },
+          { seconds: 1.5, type: 'o', text: 'a\r\n' },
+          { seconds: 9.5, type: 'o', text: 'b' },
+        ]),
+      ),
+      {
+        captions: [{ fromMilliseconds: 1000, text: 'It starts.', line: 1 }],
+        timelapses: [
+          {
+            fromMilliseconds: 1500,
+            toMilliseconds: 9500,
+            speed: 4,
+            label: '⏩ 8 s later',
+            line: 2,
+          },
+        ],
+      },
+    );
+    assert.deepEqual(
+      frames.map((frame) => frame.seconds),
+      [0, 1, 9],
+    );
+    assert.match(
+      renderTerminalCaptionsVtt(frames, marks),
+      new RegExp(
+        `00:00:00\\.500 --> 00:00:0${3 + LAST_FRAME_HOLD_SECONDS}\\.000\nIt starts\\.`,
+      ),
+    );
+    assert.deepEqual(
+      placeMarksOnFrames(frames, marks).map((frame) => [
+        frame.seconds,
+        frame.caption,
+        frame.badge,
+      ]),
+      [
+        [0, null, null],
+        [0.5, 'It starts.', null],
+        [1, 'It starts.', '⏩ 8 s later'],
+        [3, 'It starts.', null],
+      ],
+    );
+  });
+});
+
 describe('drawing a frame', () => {
+  it('draws a caption under the terminal and a timelapse label over it', () => {
+    const html = renderFrameHtml([[{ text: '$', style: {} }]], {
+      caption: 'Packages <download>',
+      badge: '⏩ 8 s later',
+      hasCaptionBand: true,
+    });
+    assert.match(html, /<div class="caption">Packages &lt;download&gt;<\/div>/);
+    assert.match(html, /<span class="badge">⏩ 8 s later<\/span>/);
+  });
+
+  it('draws the terminal at full size with no caption band', () => {
+    const html = renderFrameHtml([[{ text: '$', style: {} }]]);
+    assert.doesNotMatch(html, /class="caption"|class="badge"|\.caption \{/);
+  });
+
   it('escapes what was printed', () => {
     const html = renderFrameHtml([[{ text: '<b>&', style: {} }]]);
     assert.match(html, /<pre>&lt;b&gt;&amp;<\/pre>/);

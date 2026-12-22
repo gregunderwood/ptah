@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # fixture/stand-ins/record-clips.sh [project root]
-# Fills a project's dist/showcase/local with the clips the fixture's demo files name, the fixture's own by default: a real terminal recording, and generated stand-ins for the walkthroughs and their captions, which would need Chrome and the app.
+# Fills a project's dist/showcase/local with the clips the fixture's demo files name, the fixture's own by default: a real typed session with its captions and timelapse, and generated stand-ins for the walkthroughs and their captions, which would need Chrome and the app.
 set -euo pipefail
 
 readonly FIXTURE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -15,10 +15,11 @@ main() {
   generate_walkthrough_stand_ins
 }
 
+# The session types node app/list-notes.mjs in a shell at the project root, so it records the fixture's own app.
 record_terminal_session() {
-  local list_notes
-  list_notes="$(realpath --relative-to="$PROJECT_ROOT" "$FIXTURE_DIR/app/list-notes.mjs")"
-  PTAH_PROJECT_ROOT="$PROJECT_ROOT" "$PTAH" terminal --local notes-listed -- node "$list_notes"
+  local steps_file
+  steps_file="$(realpath --relative-to="$PROJECT_ROOT" "$FIXTURE_DIR/typed-sessions/notes-listed.steps")"
+  PTAH_PROJECT_ROOT="$PROJECT_ROOT" "$PTAH" terminal --local notes-listed -- "$PTAH" typed-session "$steps_file"
 }
 
 generate_walkthrough_stand_ins() {
