@@ -9,8 +9,8 @@ import {
 } from './pacing.mjs';
 import { sortByStart, toOutputMilliseconds } from './walkthrough-timeline.mjs';
 
-// A caption is taken off the screen a moment before its recorded end, so the held frame is one that still shows it.
-const HOLD_BEFORE_CAPTION_ENDS_MILLISECONDS = 200;
+// A busy page draws its title card late, so the card can still be up this long after it was due to go.
+const LATE_CARD_MILLISECONDS = 500;
 
 export function titleCardMilliseconds(tempo) {
   return chapterCardMilliseconds(tempo) + chapterCrossfadeMilliseconds();
@@ -54,7 +54,8 @@ function planScene(scene, timelapses, tempo) {
   const waits = sortByStart(
     timelapses.filter((timelapse) => isWithin(timelapse, scene)),
   );
-  const cardMilliseconds = titleCardMilliseconds(tempo);
+  const cardMilliseconds =
+    titleCardMilliseconds(tempo) + LATE_CARD_MILLISECONDS;
   const recordedMilliseconds =
     measure(scene) - cardMilliseconds - sum(waits.map(measure));
   const targetMilliseconds =
@@ -102,19 +103,20 @@ function listStretchesAroundWaits(scene) {
 function listCaptionHolds(captions, fastScenes, timelapses, tempo) {
   return captions
     .filter((caption) => fastScenes.some((scene) => isWithin(caption, scene)))
-    .map((caption) => {
-      const atMilliseconds =
-        caption.toMilliseconds - HOLD_BEFORE_CAPTION_ENDS_MILLISECONDS;
-      const playedMilliseconds =
-        toOutputMilliseconds(atMilliseconds, timelapses) -
-        toOutputMilliseconds(caption.fromMilliseconds, timelapses);
-      return {
-        atMilliseconds,
-        heldMilliseconds:
-          dwellMilliseconds(caption.text, tempo) - playedMilliseconds,
-      };
-    })
+    .map((caption) => planCaptionHold(caption, timelapses, tempo))
     .filter((hold) => hold.heldMilliseconds > 0);
+}
+
+// The recorder pauses while a caption is read, so where that pause ends the caption is up and nothing is moving.
+function planCaptionHold(caption, timelapses, tempo) {
+  const readingMilliseconds = dwellMilliseconds(caption.text, tempo);
+  const playedMilliseconds =
+    toOutputMilliseconds(caption.toMilliseconds, timelapses) -
+    toOutputMilliseconds(caption.fromMilliseconds, timelapses);
+  return {
+    atMilliseconds: caption.fromMilliseconds + readingMilliseconds,
+    heldMilliseconds: readingMilliseconds - playedMilliseconds,
+  };
 }
 
 // The stretch is cut where the frame holds: the first part ends on that frame, and the rest plays on after it.

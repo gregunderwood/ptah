@@ -264,8 +264,8 @@ ptah video 164 [spec...]                  # the end-to-end specs at test speed
 - **A scene that repeats an earlier one can play fast**: `scene(title, description, steps,
 { fast: true })`. Its title card keeps its full length; the steps after it play sped up, under a
   badge with the speed, so the whole scene takes about 8 s at the review tempo. The speed stops at
-  4×, so the pointer can still be followed. A caption that would go before it can be read holds its
-  frame until it has been, so a scene with a lot to read runs longer. A wait with
+  4×, so the pointer can still be followed. A caption that would go before it can be read holds the
+  frame it was read on until it has been, so a scene with a lot to read runs longer. A wait with
   `timelapse: true` inside it is squeezed once, as it is anywhere. The chapters, captions, posters
   and length warnings are all timed by the video as played, and the run prints each scene's
   recorded and played length and each caption's time on screen.
@@ -274,7 +274,9 @@ ptah video 164 [spec...]                  # the end-to-end specs at test speed
   works from the folder's real-time video and `timeline.json`, so it visits no app or box, and an
   older recording works too. The video, chapters, captions, posters and GIF are made beside the
   folder and replace its files only once all are made. A title the recording does not have is
-  refused with the titles it does. It does not touch the player page `ptah walkthrough` wrote.
+  refused with the titles it does, and a title several scenes share speeds up all of them, so a
+  first scene to keep at normal speed needs a title of its own. It does not touch the player page
+  `ptah walkthrough` wrote.
 - **A recording with anything sped up keeps its real-time video**, `<name>.realtime.mp4`, beside
   the final one, since rendering it again needs it. `ptah demo` passes over it.
 - **`choose(label, option)` finds the select by its accessible name**, in the open dialog when

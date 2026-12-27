@@ -14,7 +14,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BROWSER_STAND_IN, useFfmpegStandIn } from './finishing-stand-ins.mjs';
-import { renderRecordingAgain, replaceRecording } from './render-again.mjs';
+import {
+  markFastScenes,
+  renderRecordingAgain,
+  replaceRecording,
+} from './render-again.mjs';
 
 const PTAH = fileURLToPath(new URL('../../bin/ptah', import.meta.url));
 const FIXTURE_PROJECT = fileURLToPath(
@@ -118,8 +122,20 @@ describe('rendering a recording again', () => {
       JSON.parse(files['timeline.json']).scenes.map((scene) => scene.isFast),
       [undefined, true],
     );
-    assert.equal(finished.durationSeconds, 40 + 2.6 + 37.4 / 4);
+    assert.equal(finished.durationSeconds, 40 + 3.1 + 36.9 / 4);
     assert.ok(files['timelapse-badge-1.png'].includes('⏩ 4×'));
+  });
+
+  it('speeds up every scene of a title that several share', () => {
+    const [firstScene] = OLDER_TIMELINE.scenes;
+    const timeline = { ...OLDER_TIMELINE, scenes: [firstScene, firstScene] };
+
+    const { scenes } = markFastScenes(timeline, ['Add one']);
+
+    assert.deepEqual(
+      scenes.map((scene) => scene.isFast),
+      [true, true],
+    );
   });
 
   it('counts the length warnings as played', async () => {

@@ -10,7 +10,7 @@ import {
 } from './walkthrough-timeline.mjs';
 
 const { review, present } = TEMPOS;
-const CARD = titleCardMilliseconds(review);
+const LATEST_CARD = titleCardMilliseconds(review) + 500;
 const FAST_SCENE_START = 20_000;
 const LONG_CAPTION =
   'The peas need a net before the birds find them, and the net goes on today.';
@@ -50,6 +50,10 @@ function captionFrom(fromMilliseconds, milliseconds, text = LONG_CAPTION) {
     fromMilliseconds,
     toMilliseconds: fromMilliseconds + milliseconds,
   };
+}
+
+function findReadingEnd({ text, fromMilliseconds }) {
+  return fromMilliseconds + dwellMilliseconds(text, review);
 }
 
 function measurePlayed({ fromMilliseconds, toMilliseconds }, timelapses) {
@@ -93,12 +97,15 @@ describe('listPlayedTimelapses', () => {
     assert.deepEqual(listPlayedTimelapses(timeline, review), [wait]);
   });
 
-  it('plays a fast scene in its target length, its title card at normal speed', () => {
+  it('plays a fast scene in its target length, its title card at normal speed even when drawn late', () => {
     const timeline = timelineOf({ fastSceneMilliseconds: 16_000 });
     const timelapses = listPlayedTimelapses(timeline, review);
 
     assert.equal(timelapses.length, 1);
-    assert.equal(timelapses[0].fromMilliseconds, FAST_SCENE_START + CARD);
+    assert.equal(
+      timelapses[0].fromMilliseconds,
+      FAST_SCENE_START + LATEST_CARD,
+    );
     assertClose(measurePlayed(timeline.scenes[1], timelapses), 8_000);
     assertClose(measurePlayed(timeline.scenes[0], timelapses), 20_000);
     assertClose(measurePlayed(timeline.scenes[2], timelapses), 10_000);
@@ -112,12 +119,17 @@ describe('listPlayedTimelapses', () => {
   });
 
   it('stops speeding up at the ceiling, so a long scene runs past its target', () => {
-    const timeline = timelineOf({ fastSceneMilliseconds: CARD + 40_000 });
+    const timeline = timelineOf({
+      fastSceneMilliseconds: LATEST_CARD + 40_000,
+    });
     const timelapses = listPlayedTimelapses(timeline, review);
 
     assert.equal(timelapses[0].speed, 4);
     assert.equal(timelapses[0].label, '⏩ 4×');
-    assertClose(measurePlayed(timeline.scenes[1], timelapses), CARD + 10_000);
+    assertClose(
+      measurePlayed(timeline.scenes[1], timelapses),
+      LATEST_CARD + 10_000,
+    );
   });
 
   it('plays a scene already near its target as recorded', () => {
@@ -138,13 +150,28 @@ describe('listPlayedTimelapses', () => {
 
     assert.deepEqual(
       held.map((timelapse) => timelapse.toMilliseconds),
-      [captions[0].toMilliseconds - 200, captions[2].toMilliseconds - 200],
+      [captions[0], captions[2]].map(findReadingEnd),
     );
     for (const caption of captions) {
       const playedMilliseconds = measurePlayed(caption, timelapses);
       const readingMilliseconds = dwellMilliseconds(caption.text, review);
       assert.ok(playedMilliseconds >= readingMilliseconds, caption.text);
     }
+  });
+
+  it('holds the page as it was while the caption was read, not as the click after it changes the view', () => {
+    const caption = captionFrom(FAST_SCENE_START + 2_900, 8_000);
+    const nextStepStarts = findReadingEnd(caption) + 100;
+    const timeline = timelineOf({
+      fastSceneMilliseconds: 27_000,
+      captions: [caption],
+    });
+    const [held] = listPlayedTimelapses(timeline, review).filter(
+      (timelapse) => timelapse.heldMilliseconds,
+    );
+
+    assert.ok(held.toMilliseconds > caption.fromMilliseconds);
+    assert.ok(held.toMilliseconds < nextStepStarts);
   });
 
   it('leaves the captions of a scene at normal speed alone', () => {
@@ -175,7 +202,7 @@ describe('listPlayedTimelapses', () => {
         toMilliseconds,
       ]),
       [
-        [FAST_SCENE_START + CARD, wait.fromMilliseconds],
+        [FAST_SCENE_START + LATEST_CARD, wait.fromMilliseconds],
         [wait.fromMilliseconds, wait.toMilliseconds],
         [wait.toMilliseconds, FAST_SCENE_START + 34_000],
       ],
@@ -202,7 +229,7 @@ describe('listPlayedTimelapses', () => {
 
   it('takes a wait that starts before the title card has faded', () => {
     const wait = {
-      fromMilliseconds: FAST_SCENE_START + CARD - 100,
+      fromMilliseconds: FAST_SCENE_START + LATEST_CARD - 100,
       toMilliseconds: FAST_SCENE_START + 12_600,
       speed: 5,
       label: '⏩ 10 s later',
