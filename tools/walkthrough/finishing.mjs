@@ -3,10 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  chapterCardMilliseconds,
-  chapterCrossfadeMilliseconds,
-  findBudgetOverruns,
-} from '../showcase/pacing.mjs';
+  listPlayedTimelapses,
+  titleCardMilliseconds,
+} from '../showcase/fast-scenes.mjs';
+import { findBudgetOverruns } from '../showcase/pacing.mjs';
 import {
   buildChapters,
   buildTimelapseFilter,
@@ -20,6 +20,7 @@ import {
   readFfmpegPath,
 } from '../showcase/video-encoding.mjs';
 import { renderTimelapseBadgePage } from './overlays.mjs';
+import { RECORDING_FILES, findFinalVideo } from './recording-folder.mjs';
 
 const MILLISECONDS_PER_SECOND = 1000;
 const BADGE_DEVICE_SCALE = 1.5;
@@ -29,11 +30,11 @@ function writeJson(path, value) {
 }
 
 // Rendered by the browser, so the badge has the same fonts, and the emoji, as the captions.
-async function renderBadges(browser, timeline, folder) {
+async function renderBadges(browser, timelapses, folder) {
   const page = await browser.newPage({ deviceScaleFactor: BADGE_DEVICE_SCALE });
   try {
     const badgeFiles = [];
-    for (const [index, timelapse] of timeline.timelapses.entries()) {
+    for (const [index, timelapse] of timelapses.entries()) {
       const badgeFile = join(folder, `timelapse-badge-${index + 1}.png`);
       await page.setContent(renderTimelapseBadgePage(timelapse.label));
       await page
@@ -47,10 +48,15 @@ async function renderBadges(browser, timeline, folder) {
   }
 }
 
-function squeezeTimelapses(realtimeVideo, badgeFiles, timeline, videoFile) {
+function squeezeTimelapses(
+  realtimeVideo,
+  badgeFiles,
+  { timelapses, endMilliseconds },
+  videoFile,
+) {
   const filter = buildTimelapseFilter(
-    timeline.timelapses,
-    timeline.endMilliseconds,
+    timelapses,
+    endMilliseconds,
     FRAMES_PER_SECOND,
   );
   execFileSync(readFfmpegPath(), [
@@ -72,17 +78,17 @@ function squeezeTimelapses(realtimeVideo, badgeFiles, timeline, videoFile) {
 // With nothing to squeeze, the real-time video is the final one, not encoded a second time.
 async function makeFinalVideo(
   browser,
-  timeline,
+  playback,
   folder,
   realtimeVideo,
   videoFile,
 ) {
-  if (timeline.timelapses.length === 0) {
+  if (playback.timelapses.length === 0) {
     renameSync(realtimeVideo, videoFile);
     return;
   }
-  const badgeFiles = await renderBadges(browser, timeline, folder);
-  squeezeTimelapses(realtimeVideo, badgeFiles, timeline, videoFile);
+  const badgeFiles = await renderBadges(browser, playback.timelapses, folder);
+  squeezeTimelapses(realtimeVideo, badgeFiles, playback, videoFile);
 }
 
 function capturePosters(videoFile, posterSeconds, folder) {
@@ -104,12 +110,12 @@ function capturePosters(videoFile, posterSeconds, folder) {
   });
 }
 
-function measureScenes(timeline) {
-  return timeline.scenes.map((scene) => ({
+function measureScenes(scenes, timelapses) {
+  return scenes.map((scene) => ({
     title: scene.title,
     milliseconds:
-      toOutputMilliseconds(scene.toMilliseconds, timeline.timelapses) -
-      toOutputMilliseconds(scene.fromMilliseconds, timeline.timelapses),
+      toOutputMilliseconds(scene.toMilliseconds, timelapses) -
+      toOutputMilliseconds(scene.fromMilliseconds, timelapses),
   }));
 }
 
@@ -121,38 +127,43 @@ export async function finishWalkthrough(
   timeline,
   tempo,
 ) {
-  const videoFile = join(folder, `${name}.mp4`);
-  await makeFinalVideo(browser, timeline, folder, realtimeVideo, videoFile);
+  const videoFile = findFinalVideo(folder, name);
+  const timelapses = listPlayedTimelapses(timeline, tempo);
+  await makeFinalVideo(
+    browser,
+    { timelapses, endMilliseconds: timeline.endMilliseconds },
+    folder,
+    realtimeVideo,
+    videoFile,
+  );
 
-  const chapters = buildChapters(timeline.chapters, timeline.timelapses);
+  const chapters = buildChapters(timeline.chapters, timelapses);
   const durationSeconds =
-    toOutputMilliseconds(timeline.endMilliseconds, timeline.timelapses) /
+    toOutputMilliseconds(timeline.endMilliseconds, timelapses) /
     MILLISECONDS_PER_SECOND;
-  const cardSeconds =
-    (chapterCardMilliseconds(tempo) + chapterCrossfadeMilliseconds()) /
-    MILLISECONDS_PER_SECOND;
+  const cardSeconds = titleCardMilliseconds(tempo) / MILLISECONDS_PER_SECOND;
   const posterFiles = capturePosters(
     videoFile,
     listPosterSeconds(chapters, cardSeconds, durationSeconds),
     folder,
   );
   const warnings = [
-    ...findBudgetOverruns(measureScenes(timeline)),
+    ...findBudgetOverruns(measureScenes(timeline.scenes, timelapses)),
     ...findCaptionsCoveringSubjects(timeline.captionPlacements),
   ];
 
-  writeJson(join(folder, 'chapters.json'), chapters);
+  writeJson(join(folder, RECORDING_FILES.chapters), chapters);
   writeFileSync(
-    join(folder, 'captions.vtt'),
-    renderCaptionsVtt(timeline.captions, timeline.timelapses),
+    join(folder, RECORDING_FILES.captions),
+    renderCaptionsVtt(timeline.captions, timelapses),
   );
-  writeJson(join(folder, 'walkthrough.json'), {
+  writeJson(join(folder, RECORDING_FILES.walkthrough), {
     name,
     title,
     tempo: tempo.name,
     durationSeconds,
   });
-  writeJson(join(folder, 'timeline.json'), {
+  writeJson(join(folder, RECORDING_FILES.timeline), {
     tempo: tempo.name,
     ...timeline,
     warnings,

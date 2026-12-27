@@ -15,6 +15,11 @@ export interface Timelapse {
   label: string;
 }
 
+export interface FastScene {
+  speed: number;
+  label: string;
+}
+
 export interface TimedScene {
   title: string;
   milliseconds: number;
@@ -38,4 +43,11 @@ export function chapterCardMilliseconds(tempo: Tempo): number;
 export function chapterCrossfadeMilliseconds(): number;
 export function describeTimelapse(realMilliseconds: number): string;
 export function planTimelapse(realMilliseconds: number): Timelapse | null;
+export function fastSceneMilliseconds(tempo: Tempo): number;
+export function describeSpeed(speed: number): string;
+export function planFastScene(
+  realMilliseconds: number,
+  targetMilliseconds: number,
+): FastScene | null;
+export function formatSeconds(milliseconds: number): string;
 export function findBudgetOverruns(scenes: TimedScene[]): string[];

@@ -5,18 +5,27 @@ const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
 const SECONDS_DECIMALS = 2;
 const LAST_FRAME_MARGIN_SECONDS = 0.1;
-const BADGE_TOP_PIXELS = 72;
+// The corner is the one place at the top of the frame a caption never reaches.
+const BADGE_POSITIONS = {
+  top: 'x=(W-w)/2:y=72',
+  corner: 'x=W-w-24:y=24',
+};
 
-function sortByStart(timelapses) {
+export function sortByStart(timelapses) {
   return [...timelapses].sort(
     (first, second) => first.fromMilliseconds - second.fromMilliseconds,
   );
 }
 
+// A time-lapse may hold its last frame, so it can give back more time than its speed saved.
 function squeezedAwayMilliseconds(timelapse) {
   const realMilliseconds =
     timelapse.toMilliseconds - timelapse.fromMilliseconds;
-  return realMilliseconds - realMilliseconds / timelapse.speed;
+  return (
+    realMilliseconds -
+    realMilliseconds / timelapse.speed -
+    (timelapse.heldMilliseconds ?? 0)
+  );
 }
 
 // realMilliseconds counts from the start of the recording; the result counts from the start of the final video.
@@ -98,6 +107,8 @@ function listSegments(timelapses, durationMilliseconds) {
       from: timelapse.fromMilliseconds,
       to: timelapse.toMilliseconds,
       speed: timelapse.speed,
+      heldMilliseconds: timelapse.heldMilliseconds ?? 0,
+      badgePosition: BADGE_POSITIONS[timelapse.badgeSpot ?? 'top'],
       badgeInput: badgeIndex + 1,
     });
     segmentStart = timelapse.toMilliseconds;
@@ -106,11 +117,16 @@ function listSegments(timelapses, durationMilliseconds) {
   return segments.filter((segment) => segment.to > segment.from);
 }
 
-function describeSegment(segment, index) {
+function describeHold(heldMilliseconds, framesPerSecond) {
+  if (heldMilliseconds === 0) return '';
+  return `,fps=${framesPerSecond},tpad=stop_mode=clone:stop_duration=${toSeconds(heldMilliseconds)}`;
+}
+
+function describeSegment(segment, index, framesPerSecond) {
   const trim = `[part${index}]trim=start=${toSeconds(segment.from)}:end=${toSeconds(segment.to)}`;
   if (!segment.speed) return `${trim},setpts=PTS-STARTPTS[segment${index}]`;
-  const squeezed = `${trim},setpts=(PTS-STARTPTS)/${segment.speed.toFixed(4)}[fast${index}]`;
-  const badged = `[fast${index}][${segment.badgeInput}:v]overlay=x=(W-w)/2:y=${BADGE_TOP_PIXELS}[segment${index}]`;
+  const squeezed = `${trim},setpts=(PTS-STARTPTS)/${segment.speed.toFixed(4)}${describeHold(segment.heldMilliseconds, framesPerSecond)}[fast${index}]`;
+  const badged = `[fast${index}][${segment.badgeInput}:v]overlay=${segment.badgePosition}[segment${index}]`;
   return `${squeezed};${badged}`;
 }
 
@@ -125,7 +141,9 @@ export function buildTimelapseFilter(
   const joined = segments.map((segment, index) => `[segment${index}]`).join('');
   return [
     `[0:v]split=${segments.length}${parts}`,
-    ...segments.map(describeSegment),
+    ...segments.map((segment, index) =>
+      describeSegment(segment, index, framesPerSecond),
+    ),
     `${joined}concat=n=${segments.length}:v=1:a=0,fps=${framesPerSecond}[walkthrough]`,
   ].join(';');
 }

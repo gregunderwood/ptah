@@ -221,6 +221,22 @@ describe('finding the recorded clips', () => {
     );
   });
 
+  it('takes a sped-up recording by its folder, past the real-time video kept beside it', () => {
+    recordClip('demos/add-note/add-note.mp4');
+    recordClip('demos/add-note/add-note.realtime.mp4');
+    const { videos, problems } = findClipVideos(
+      {
+        title: 'A demo',
+        chapters: [{ card: 'Add a note', clips: ['demos/add-note'] }],
+      },
+      paths.recordingsDir,
+    );
+    assert.deepEqual(problems, []);
+    assert.deepEqual(videos, [
+      [join(paths.recordingsDir, 'demos/add-note/add-note.mp4')],
+    ]);
+  });
+
   it('refuses a folder that holds no recording', () => {
     mkdirSync(join(paths.recordingsDir, 'terminal/notes-listed'), {
       recursive: true,

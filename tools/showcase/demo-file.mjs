@@ -2,6 +2,7 @@
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { isAbsolute, join, normalize, relative, sep } from 'node:path';
+import { REALTIME_VIDEO_SUFFIX } from './video-encoding.mjs';
 
 export const DEMO_FILE_SUFFIX = '.demo.json';
 export const LOCAL_RECORDINGS_FOLDER = join('dist', 'showcase', 'local');
@@ -172,9 +173,7 @@ function findClipVideo(clipPath) {
       : { problem: describeNothingRecorded };
   }
   if (!isFolder(clipPath)) return { problem: describeNothingRecorded };
-  const folderVideos = readdirSync(clipPath).filter((file) =>
-    file.endsWith(VIDEO_EXTENSION),
-  );
+  const folderVideos = readdirSync(clipPath).filter(isFinalVideo);
   if (folderVideos.length === 1) {
     return { video: join(clipPath, folderVideos[0]) };
   }
@@ -183,6 +182,12 @@ function findClipVideo(clipPath) {
     problem: (shownPath) =>
       `${shownPath} holds ${folderVideos.length} recordings, so name one, such as ${join(shownPath, folderVideos[0])}`,
   };
+}
+
+function isFinalVideo(file) {
+  return (
+    file.endsWith(VIDEO_EXTENSION) && !file.endsWith(REALTIME_VIDEO_SUFFIX)
+  );
 }
 
 function describeNothingRecorded(shownPath) {

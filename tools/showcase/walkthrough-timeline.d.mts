@@ -2,6 +2,8 @@ export interface RecordedTimelapse {
   fromMilliseconds: number;
   toMilliseconds: number;
   speed: number;
+  heldMilliseconds?: number;
+  badgeSpot?: 'top' | 'corner';
 }
 
 export interface RecordedChapter {
@@ -22,6 +24,9 @@ export interface Chapter {
   seconds: number;
 }
 
+export function sortByStart<Timelapse extends RecordedTimelapse>(
+  timelapses: Timelapse[],
+): Timelapse[];
 export function toOutputMilliseconds(
   realMilliseconds: number,
   timelapses: RecordedTimelapse[],

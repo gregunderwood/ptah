@@ -1,0 +1,17 @@
+{
+  "ffmpegCalls": [
+    "-v error -y -ss 2.89 -i <scratch>/recording/notes-tour.mp4 -frames:v 1 <scratch>/recording/poster-1.png",
+    "-v error -y -ss 11.72 -i <scratch>/recording/notes-tour.mp4 -frames:v 1 <scratch>/recording/poster-2.png",
+    "-v error -y -ss 16.38 -i <scratch>/recording/notes-tour.mp4 -frames:v 1 <scratch>/recording/poster-3.png"
+  ],
+  "files": {
+    "captions.vtt": "WEBVTT\n\n1\n00:00:02.888 --> 00:00:08.011\nThe home page has one link, to the notes.\n\n2\n00:00:11.721 --> 00:00:16.480\nEvery note is here, one to a line.\n",
+    "chapters.json": "[\n  {\n    \"title\": \"Open the notes\",\n    \"description\": \"The home page links to every note.\",\n    \"seconds\": 0.29\n  },\n  {\n    \"title\": \"Read them\",\n    \"description\": \"Each note is on its own line.\",\n    \"seconds\": 9.12\n  }\n]\n",
+    "notes-tour.mp4": "the real-time video",
+    "poster-1.png": "made by ffmpeg\n",
+    "poster-2.png": "made by ffmpeg\n",
+    "poster-3.png": "made by ffmpeg\n",
+    "timeline.json": "{\n  \"tempo\": \"review\",\n  \"chapters\": [\n    {\n      \"title\": \"Open the notes\",\n      \"description\": \"The home page links to every note.\",\n      \"atMilliseconds\": 291.293\n    },\n    {\n      \"title\": \"Read them\",\n      \"description\": \"Each note is on its own line.\",\n      \"atMilliseconds\": 9120.533\n    }\n  ],\n  \"captions\": [\n    {\n      \"text\": \"The home page has one link, to the notes.\",\n      \"fromMilliseconds\": 2888.176,\n      \"toMilliseconds\": 8011.42\n    },\n    {\n      \"text\": \"Every note is here, one to a line.\",\n      \"fromMilliseconds\": 11720.9,\n      \"toMilliseconds\": 16479.88\n    }\n  ],\n  \"captionPlacements\": [\n    {\n      \"text\": \"The home page has one link, to the notes.\",\n      \"captionBox\": {\n        \"x\": 180,\n        \"y\": 625,\n        \"width\": 920,\n        \"height\": 59\n      },\n      \"subjectBox\": {\n        \"x\": 300,\n        \"y\": 640,\n        \"width\": 80,\n        \"height\": 30\n      }\n    },\n    {\n      \"text\": \"Every note is here, one to a line.\",\n      \"captionBox\": {\n        \"x\": 180,\n        \"y\": 625,\n        \"width\": 920,\n        \"height\": 59\n      },\n      \"subjectBox\": null\n    }\n  ],\n  \"timelapses\": [],\n  \"actions\": [\n    {\n      \"verb\": \"caption\",\n      \"startedAtMilliseconds\": 2727.926,\n      \"endedAtMilliseconds\": 8011.42,\n      \"plannedMilliseconds\": {\n        \"dwell\": 2760\n      }\n    }\n  ],\n  \"scenes\": [\n    {\n      \"title\": \"Open the notes\",\n      \"fromMilliseconds\": 291.293,\n      \"toMilliseconds\": 9120.511\n    },\n    {\n      \"title\": \"Read them\",\n      \"fromMilliseconds\": 9120.533,\n      \"toMilliseconds\": 16480.007\n    }\n  ],\n  \"endMilliseconds\": 16480.031,\n  \"warnings\": [\n    \"caption \\\"The home page has one link, to the notes.\\\" covers what it describes\"\n  ]\n}\n",
+    "walkthrough.json": "{\n  \"name\": \"notes-tour\",\n  \"title\": \"Finding the notes\",\n  \"tempo\": \"review\",\n  \"durationSeconds\": 16.480031\n}\n"
+  }
+}

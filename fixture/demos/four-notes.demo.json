@@ -1,0 +1,9 @@
+{
+  "title": "Adding four notes",
+  "chapters": [
+    {
+      "card": "Add the notes, the repeats played fast",
+      "clips": ["demos/add-four-notes"]
+    }
+  ]
+}

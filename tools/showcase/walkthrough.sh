@@ -2,22 +2,26 @@
 # ptah walkthrough [--app <name>] [--plan <file>] <pr> [name...]
 # ptah walkthrough --local [--app <name>] [--plan <file>] [name...]
 # ptah walkthrough --local --box <address> <demo>...
+# ptah walkthrough --local --fast-scenes <recording folder> [scene title...]
 # Records the showcase plan's walkthroughs, or the named ones, with the project's recorder, uploads them with a player page, and posts them on the PR.
 # A name is a plan item's id or a walkthrough's file name without its suffix; each is recorded under its plan id.
 # Each plan item is recorded by its own app's recorder, from that app's folder; a file name given by hand is --app's, the default app's unless named.
 # With --local it records them and writes the player page, and uploads and posts nothing; with no plan or names it records every walkthrough of --app's.
 # With --box it records the named demos on a dev box the adapter lists, with no stack, and writes an mp4 and a GIF for each, uploading nothing.
+# With --fast-scenes it renders a finished recording again with exactly the scenes named playing fast, from its real-time video and timeline, recording nothing.
 # When and how to use it: the showcase reference in the ptah plugin.
 
 set -euo pipefail
 
-readonly USAGE="Usage: ptah walkthrough [--app <name>] [--plan <file>] <pr> [name...]   or   ptah walkthrough --local [--app <name>] [--plan <file>] [name...]   or   ptah walkthrough --local --box <address> <demo>..."
+readonly USAGE="Usage: ptah walkthrough [--app <name>] [--plan <file>] <pr> [name...]   or   ptah walkthrough --local [--app <name>] [--plan <file>] [name...]   or   ptah walkthrough --local --box <address> <demo>...   or   ptah walkthrough --local --fast-scenes <recording folder> [scene title...]"
 readonly TOOLS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$TOOLS_ROOT/tools/lib/project.sh"
 readonly TOOL_NAME="walkthrough"
 readonly COMMENT_MARKER="<!-- showcase-walkthrough -->"
 readonly PLAYER_TEMPLATE="$TOOLS_ROOT/tools/pr-video/player.html"
 readonly MEDIA_SCRIPT="$TOOLS_ROOT/tools/showcase/walkthrough-media.mjs"
+readonly RENDER_AGAIN_SCRIPT="$TOOLS_ROOT/tools/walkthrough/render-again.mjs"
+readonly SCENE_LINES=" s at the (review|present) tempo|^  (scene|the walkthrough|  caption) "
 readonly CHECK_BOX_SCRIPT="$TOOLS_ROOT/tools/showcase/check-box.mjs"
 readonly DEMOS_SOURCE="$PTAH_DEMOS_FOLDER"
 readonly DEMO_SUFFIX="$PTAH_DEMOS_SUFFIX"
@@ -33,6 +37,8 @@ PULL_REQUEST=""
 IS_LOCAL=false
 PLAN_FILE=""
 BOX_ADDRESS=""
+RECORDING_FOLDER=""
+FAST_SCENE_TITLES=()
 REQUESTED_APP=""
 REQUESTED_NAMES=()
 WALKTHROUGHS=()
@@ -48,6 +54,10 @@ main() {
   cd "$PROJECT_ROOT"
   if [[ -n "$BOX_ADDRESS" ]]; then
     record_demos_on_box
+    return
+  fi
+  if [[ -n "$RECORDING_FOLDER" ]]; then
+    render_recording_again
     return
   fi
   record_walkthroughs_on_stack
@@ -80,10 +90,15 @@ parse_arguments() {
       --plan) PLAN_FILE="$(realpath "${2:?$USAGE}")" && shift ;;
       --app) REQUESTED_APP="${2:?$USAGE}" && shift ;;
       --box) BOX_ADDRESS="${2:?$USAGE}" && shift ;;
+      --fast-scenes) RECORDING_FOLDER="${2:?$USAGE}" && shift ;;
       *) usage_error ;;
     esac
     shift
   done
+  if [[ -n "$RECORDING_FOLDER" ]]; then
+    parse_fast_scene_arguments "$@"
+    return
+  fi
   if [[ -n "$BOX_ADDRESS" ]]; then
     parse_demo_arguments "$@"
     return
@@ -102,6 +117,14 @@ parse_demo_arguments() {
   [[ -z "$REQUESTED_APP" ]] || fail "a box records demos, which belong to no app"
   [[ $# -ge 1 ]] || usage_error
   REQUESTED_NAMES=("$@")
+}
+
+parse_fast_scene_arguments() {
+  $IS_LOCAL || fail "a recording is rendered again only under --local, which uploads and posts nothing"
+  [[ -z "$PLAN_FILE$REQUESTED_APP$BOX_ADDRESS" ]] || fail "--fast-scenes takes a recording folder and its scenes, with no plan, app or box"
+  [[ -d "$RECORDING_FOLDER" ]] || fail "there is no recording folder $RECORDING_FOLDER"
+  RECORDING_FOLDER="$(realpath "$RECORDING_FOLDER")"
+  FAST_SCENE_TITLES=("$@")
 }
 
 require_publishing_ready() {
@@ -163,7 +186,7 @@ record_walkthroughs() {
   for app in $(list_walkthrough_apps); do
     record_app_walkthroughs "$app"
   done
-  grep -E " s at the (review|present) tempo|^  (scene|the walkthrough) " "$WORK_DIR/stack.log" || true
+  grep -E "$SCENE_LINES" "$WORK_DIR/stack.log" || true
 }
 
 # Cleared first, so a walkthrough left out of this run cannot be posted from an older one.
@@ -210,7 +233,7 @@ convert_videos_to_gifs() {
   say "Converting the walkthroughs to GIFs"
   local video
   for video in "$PLAYER_FOLDER"/*.mp4; do
-    "$FFMPEG_PATH" -v error -y -i "$video" -vf "$SHOWCASE_GIF_FILTER" "${video%.mp4}.gif"
+    convert_to_gif "$video"
     echo "  $(basename "${video%.mp4}.gif")"
   done
 }
@@ -285,7 +308,7 @@ record_demos() {
   FFMPEG="$FFMPEG_PATH" PTAH_BOX_URL="$BOX_ADDRESS" PTAH_RECORDINGS_FOLDER="$DEMO_RECORDINGS_FOLDER" \
     bash -c "$PTAH_DEMOS_RECORD"' "$@"' _ "${scripts[@]}" >"$WORK_DIR/demos.log" 2>&1 ||
     fail_with_log "a demo failed on $BOX_ADDRESS, which is left as the demo left it" demos.log
-  grep -E " s at the (review|present) tempo|^  (scene|the walkthrough) " "$WORK_DIR/demos.log" || true
+  grep -E "$SCENE_LINES" "$WORK_DIR/demos.log" || true
 }
 
 convert_demos_to_gifs() {
@@ -294,7 +317,7 @@ convert_demos_to_gifs() {
   for name in "${REQUESTED_NAMES[@]}"; do
     video="$DEMO_RECORDINGS_FOLDER/$name/$name.mp4"
     [[ -f "$video" ]] || fail "the demo $name left no $video"
-    "$FFMPEG_PATH" -v error -y -i "$video" -vf "$SHOWCASE_GIF_FILTER" "${video%.mp4}.gif"
+    convert_to_gif "$video"
   done
 }
 
@@ -305,6 +328,31 @@ say_where_the_demos_are() {
     echo "  $DEMO_RECORDINGS_FOLDER/$name/$name.mp4"
     echo "  $DEMO_RECORDINGS_FOLDER/$name/$name.gif"
   done
+}
+
+# Everything is made beside the recording, on the same disk, and put in its place only once all of it is there.
+render_recording_again() {
+  FFMPEG_PATH="$(find_ffmpeg)"
+  WORK_DIR="$(mktemp -d "$(dirname "$RECORDING_FOLDER")/.rendering-again.XXXXXX")"
+  trap tear_down EXIT
+  say "Rendering $RECORDING_FOLDER again, from its real-time video"
+  FFMPEG="$FFMPEG_PATH" node "$RENDER_AGAIN_SCRIPT" render "$RECORDING_FOLDER" "$WORK_DIR" "${FAST_SCENE_TITLES[@]}" || exit 1
+  convert_final_video_to_gif "$WORK_DIR"
+  node "$RENDER_AGAIN_SCRIPT" replace "$RECORDING_FOLDER" "$WORK_DIR" || exit 1
+  say "Nothing recorded, posted or uploaded. The recording's files are replaced in $RECORDING_FOLDER"
+}
+
+convert_final_video_to_gif() {
+  local folder=$1 video
+  for video in "$folder"/*.mp4; do
+    [[ "$video" != *.realtime.mp4 ]] || continue
+    convert_to_gif "$video"
+  done
+}
+
+convert_to_gif() {
+  local video=$1
+  "$FFMPEG_PATH" -v error -y -i "$video" -vf "$SHOWCASE_GIF_FILTER" "${video%.mp4}.gif"
 }
 
 tear_down() {

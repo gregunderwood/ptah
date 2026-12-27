@@ -11,6 +11,7 @@ import {
   findTempo,
   glideMilliseconds,
   hoverMilliseconds,
+  planFastScene,
   planTimelapse,
   planTyping,
   scrollMilliseconds,
@@ -144,6 +145,24 @@ describe('planTimelapse', () => {
       outputMilliseconds: 2000,
       label: '⏩ 18 s later',
     });
+  });
+});
+
+describe('planFastScene', () => {
+  it('plays the steps in their target length, labelled with the speed', () => {
+    assert.deepEqual(planFastScene(13_500, 5_400), {
+      speed: 2.5,
+      label: '⏩ 2.5×',
+    });
+  });
+
+  it('goes no faster than the pointer can be followed', () => {
+    assert.equal(planFastScene(60_000, 5_400).speed, 4);
+    assert.equal(planFastScene(6_000, -500).speed, 4);
+  });
+
+  it('leaves steps already about that short as recorded', () => {
+    assert.equal(planFastScene(5_600, 5_400), null);
   });
 });
 
