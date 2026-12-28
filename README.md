@@ -27,7 +27,7 @@ both, and in each project's settings below.
 ### 1. The tools
 
 ```bash
-npm install -g github:gregunderwood/ptah#v0.8.0
+npm install -g github:gregunderwood/ptah#v0.8.1
 ptah --version
 ```
 
@@ -55,11 +55,11 @@ The tools need:
 From a shell, pinned to the same tag with `#<tag>`:
 
 ```bash
-claude plugin marketplace add gregunderwood/ptah#v0.8.0
+claude plugin marketplace add gregunderwood/ptah#v0.8.1
 claude plugin install ptah@ptah
 ```
 
-Or in Claude Code, with `/plugin marketplace add gregunderwood/ptah#v0.8.0`, then
+Or in Claude Code, with `/plugin marketplace add gregunderwood/ptah#v0.8.1`, then
 `/plugin install ptah@ptah`.
 
 Then `/ptah:plan-showcase`, `/ptah:open-pr`, `/ptah:review-round`, `/ptah:present` and
@@ -106,7 +106,7 @@ Commit the marketplace, pinned to the release tag, and the plugin in the project
       "source": {
         "source": "github",
         "repo": "gregunderwood/ptah",
-        "ref": "v0.8.0"
+        "ref": "v0.8.1"
       }
     }
   },
