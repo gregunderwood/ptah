@@ -324,18 +324,28 @@ bin/ptah terminal --local --replace-steps notes-listed fixture/typed-sessions/no
 PATH="$PWD/bin:$PATH" bin/ptah terminal --local menu-answered -- ptah typed-session typed-sessions/menu-answered.steps
 bin/ptah walkthrough --local --plan fixture/showcase/plan.json
 (cd fixture && node app/serve.mjs &)   # the fixture's dev box, on localhost:8610
-bin/ptah walkthrough --local --box http://localhost:8610 add-note
+bin/ptah walkthrough --local --box http://localhost:8610 add-note add-four-notes
+bin/ptah walkthrough --local --fast-scenes fixture/dist/showcase/local/demos/add-four-notes \
+  "Add “Sow the beans”" "Add “Net the peas”" "Add “Oil the shears”"   # the same recording, its repeats fast
+bin/ptah demo --local four-notes       # joins it, repeats and all
+bin/ptah walkthrough --local adding-notes   # the same scenes, marked fast in the script
 bin/ptah doctor
 bin/ptah present offline fixture/showcase/stub-pull-request.json
 ```
 
-The last builds `fixture/dist/showcase/101/deck/index.html` from the stub manifest in
+`ptah present offline` builds `fixture/dist/showcase/101/deck/index.html` from the stub manifest in
 [fixture/showcase](fixture/showcase). The step scripts in
 [fixture/typed-sessions](fixture/typed-sessions) type into a local shell, list the notes with `say`
 captions and a `timelapse` over a slow check, which `--replace-steps` places again on the recording
 without running it, answer a menu, sign in
 with a masked password, and open on `bench-box`, the fixture's dev box, or `production-box`, its
 refused host, which are refused as the showcase reference describes.
+
+Adding four notes repeats one action, so its repeats can play fast. The `adding-notes` walkthrough
+marks them in the script, with `scene(title, description, steps, { fast: true })`; the
+`add-four-notes` demo marks none, and `--fast-scenes` renders its recording again with the scenes
+it names playing fast, without the app. Either way each repeat keeps its title card, and its
+captions stay up long enough to read.
 
 [fixture/two-apps/](fixture/two-apps/) is a project with two apps: the notes app as its default,
 and an admin app with its own pages and walkthrough. One of its plans checks cleanly and the other

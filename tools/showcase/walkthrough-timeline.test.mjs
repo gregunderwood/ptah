@@ -40,6 +40,14 @@ describe('toOutputMilliseconds', () => {
       60_000 - 16_000 - 8_000,
     );
   });
+
+  it('counts the time a frame is held, for the end of the held stretch and everything after', () => {
+    const held = { ...EIGHTEEN_SECOND_WAIT, heldMilliseconds: 1_500 };
+
+    assert.equal(toOutputMilliseconds(27_999, [held]) < 12_000, true);
+    assert.equal(toOutputMilliseconds(28_000, [held]), 13_500);
+    assert.equal(toOutputMilliseconds(30_000, [held]), 15_500);
+  });
 });
 
 describe('buildChapters', () => {
@@ -121,6 +129,20 @@ describe('buildTimelapseFilter', () => {
       '[fast1][1:v]overlay=x=(W-w)/2:y=72[segment1]',
       '[part2]trim=start=28.000:end=35.000,setpts=PTS-STARTPTS[segment2]',
       '[segment0][segment1][segment2]concat=n=3:v=1:a=0,fps=30[walkthrough]',
+    ]);
+  });
+
+  it('holds the last frame of a stretch, its badge in the corner a caption never reaches', () => {
+    const held = {
+      ...EIGHTEEN_SECOND_WAIT,
+      heldMilliseconds: 1_500,
+      badgeSpot: 'corner',
+    };
+    const filter = buildTimelapseFilter([held], 35_000, 30);
+
+    assert.deepEqual(filter.split(';').slice(2, 4), [
+      '[part1]trim=start=10.000:end=28.000,setpts=(PTS-STARTPTS)/9.0000,fps=30,tpad=stop_mode=clone:stop_duration=1.500[fast1]',
+      '[fast1][1:v]overlay=x=W-w-24:y=24[segment1]',
     ]);
   });
 });

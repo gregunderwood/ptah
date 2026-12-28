@@ -18,6 +18,10 @@ const SCENE_BUDGET_MILLISECONDS = 30_000;
 const WALKTHROUGH_BUDGET_MILLISECONDS = 180_000;
 const TIMELAPSE_MILLISECONDS = 2000;
 const TIMELAPSE_WORTH_IT_FROM_MILLISECONDS = 3000;
+const FAST_SCENE_MILLISECONDS = 8000;
+// Past this, a usual glide of the pointer takes under five frames, too few to follow.
+const FAST_SCENE_SPEED_AT_MOST = 4;
+const FAST_SCENE_WORTH_IT_FROM_SPEED = 1.1;
 const MILLISECONDS_PER_SECOND = 1000;
 
 export const TEMPOS = {
@@ -115,7 +119,30 @@ export function planTimelapse(realMilliseconds) {
   };
 }
 
-function formatSeconds(milliseconds) {
+export function fastSceneMilliseconds(tempo) {
+  return slowed(FAST_SCENE_MILLISECONDS, tempo);
+}
+
+export function describeSpeed(speed) {
+  return `${Number(speed.toFixed(1))}×`;
+}
+
+function findFastSpeed(realMilliseconds, targetMilliseconds) {
+  if (targetMilliseconds <= 0) return FAST_SCENE_SPEED_AT_MOST;
+  return Math.min(
+    realMilliseconds / targetMilliseconds,
+    FAST_SCENE_SPEED_AT_MOST,
+  );
+}
+
+// A scene already about as short as its target plays as recorded.
+export function planFastScene(realMilliseconds, targetMilliseconds) {
+  const speed = findFastSpeed(realMilliseconds, targetMilliseconds);
+  if (speed < FAST_SCENE_WORTH_IT_FROM_SPEED) return null;
+  return { speed, label: `⏩ ${describeSpeed(speed)}` };
+}
+
+export function formatSeconds(milliseconds) {
   return `${(milliseconds / MILLISECONDS_PER_SECOND).toFixed(1)} s`;
 }
 

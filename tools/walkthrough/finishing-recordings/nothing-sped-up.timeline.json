@@ -1,0 +1,77 @@
+{
+  "chapters": [
+    {
+      "title": "Open the notes",
+      "description": "The home page links to every note.",
+      "atMilliseconds": 291.293
+    },
+    {
+      "title": "Read them",
+      "description": "Each note is on its own line.",
+      "atMilliseconds": 9120.533
+    }
+  ],
+  "captions": [
+    {
+      "text": "The home page has one link, to the notes.",
+      "fromMilliseconds": 2888.176,
+      "toMilliseconds": 8011.42
+    },
+    {
+      "text": "Every note is here, one to a line.",
+      "fromMilliseconds": 11720.9,
+      "toMilliseconds": 16479.88
+    }
+  ],
+  "captionPlacements": [
+    {
+      "text": "The home page has one link, to the notes.",
+      "captionBox": {
+        "x": 180,
+        "y": 625,
+        "width": 920,
+        "height": 59
+      },
+      "subjectBox": {
+        "x": 300,
+        "y": 640,
+        "width": 80,
+        "height": 30
+      }
+    },
+    {
+      "text": "Every note is here, one to a line.",
+      "captionBox": {
+        "x": 180,
+        "y": 625,
+        "width": 920,
+        "height": 59
+      },
+      "subjectBox": null
+    }
+  ],
+  "timelapses": [],
+  "actions": [
+    {
+      "verb": "caption",
+      "startedAtMilliseconds": 2727.926,
+      "endedAtMilliseconds": 8011.42,
+      "plannedMilliseconds": {
+        "dwell": 2760
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "title": "Open the notes",
+      "fromMilliseconds": 291.293,
+      "toMilliseconds": 9120.511
+    },
+    {
+      "title": "Read them",
+      "fromMilliseconds": 9120.533,
+      "toMilliseconds": 16480.007
+    }
+  ],
+  "endMilliseconds": 16480.031
+}

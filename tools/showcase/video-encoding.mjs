@@ -2,6 +2,8 @@
 
 export const FRAME_SIZE = { width: 1920, height: 1080 };
 export const FRAMES_PER_SECOND = 30;
+// A recording with anything sped up keeps its real-time video beside the final one, to be rendered again from.
+export const REALTIME_VIDEO_SUFFIX = '.realtime.mp4';
 
 export const H264_OPTIONS = [
   '-c:v',

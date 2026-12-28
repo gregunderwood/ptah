@@ -1,7 +1,7 @@
 const DEFAULT_WAIT_MILLISECONDS = 30_000;
 
-export function scene(title, description, steps) {
-  return { title, description, steps };
+export function scene(title, description, steps, options = {}) {
+  return { title, description, steps, isFast: options.fast ?? false };
 }
 
 export function caption(text) {

@@ -20,6 +20,12 @@ export interface Scene {
   title: string;
   description: string;
   steps: Step[];
+  isFast?: boolean;
+}
+
+export interface SceneOptions {
+  /** Plays a repeat of an earlier scene sped up: its card at full length, each caption held until it can be read. */
+  fast?: boolean;
 }
 
 export interface ClickOptions {
@@ -31,7 +37,12 @@ export interface WaitOptions {
   timeoutMilliseconds?: number;
 }
 
-export function scene(title: string, description: string, steps: Step[]): Scene;
+export function scene(
+  title: string,
+  description: string,
+  steps: Step[],
+  options?: SceneOptions,
+): Scene;
 export function caption(text: string): Step;
 export function click(target: Target, options?: ClickOptions): Step;
 export function type(target: Target, text: string): Step;

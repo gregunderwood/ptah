@@ -1,0 +1,105 @@
+{
+  "chapters": [
+    {
+      "title": "Send the notes",
+      "description": "They leave together.",
+      "atMilliseconds": 291.293
+    },
+    {
+      "title": "Read them",
+      "description": "Each note is on its own line.",
+      "atMilliseconds": 44120.533
+    }
+  ],
+  "captions": [
+    {
+      "text": "Every note is sent at once.",
+      "fromMilliseconds": 3688.176,
+      "toMilliseconds": 11060.301
+    },
+    {
+      "text": "They have all arrived.",
+      "fromMilliseconds": 30993.05,
+      "toMilliseconds": 40211.79
+    },
+    {
+      "text": "Every note is here, one to a line.",
+      "fromMilliseconds": 47720.9,
+      "toMilliseconds": 195479.88
+    }
+  ],
+  "captionPlacements": [
+    {
+      "text": "Every note is sent at once.",
+      "captionBox": {
+        "x": 180,
+        "y": 625,
+        "width": 920,
+        "height": 59
+      },
+      "subjectBox": {
+        "x": 300,
+        "y": 640,
+        "width": 80,
+        "height": 30
+      }
+    },
+    {
+      "text": "They have all arrived.",
+      "captionBox": {
+        "x": 180,
+        "y": 625,
+        "width": 920,
+        "height": 59
+      },
+      "subjectBox": null
+    },
+    {
+      "text": "Every note is here, one to a line.",
+      "captionBox": {
+        "x": 180,
+        "y": 625,
+        "width": 920,
+        "height": 59
+      },
+      "subjectBox": null
+    }
+  ],
+  "timelapses": [
+    {
+      "fromMilliseconds": 11029.66,
+      "toMilliseconds": 29627.69,
+      "speed": 9.299015,
+      "label": "⏩ 19 s later"
+    },
+    {
+      "fromMilliseconds": 60000.5,
+      "toMilliseconds": 67000.75,
+      "speed": 3.500125,
+      "label": "⏩ 7 s later"
+    }
+  ],
+  "actions": [
+    {
+      "verb": "caption",
+      "startedAtMilliseconds": 3527.926,
+      "endedAtMilliseconds": 11060.301,
+      "plannedMilliseconds": {
+        "dwell": 2760
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "title": "Send the notes",
+      "fromMilliseconds": 291.293,
+      "toMilliseconds": 44120.511
+    },
+    {
+      "title": "Read them",
+      "fromMilliseconds": 44120.533,
+      "toMilliseconds": 195480.007
+    }
+  ],
+  "endMilliseconds": 195480.031
+}

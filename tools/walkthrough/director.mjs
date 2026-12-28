@@ -104,6 +104,7 @@ export class Director {
       title: scene.title,
       fromMilliseconds,
       toMilliseconds: this.elapsedMilliseconds(),
+      ...(scene.isFast ? { isFast: true } : {}),
     });
   }
 

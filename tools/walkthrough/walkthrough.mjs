@@ -10,6 +10,8 @@ import {
   WALKTHROUGH_TIMEOUT_MILLISECONDS,
   findRecordingSettingsProblem,
 } from './recording-settings.mjs';
+import { findRealtimeVideo } from './recording-folder.mjs';
+import { summarizeScenes } from './scene-summary.mjs';
 import { ScreencastRecorder } from './screencast-recorder.mjs';
 
 const DEFAULT_RECORDINGS_FOLDER = 'dist/showcase/walkthroughs';
@@ -68,7 +70,7 @@ export async function recordWalkthrough(page, browser, script, options = {}) {
   const timeline = await director.play(script.scenes);
   await recorder.stop();
 
-  const realtimeVideo = join(folder, `${script.name}.realtime.mp4`);
+  const realtimeVideo = findRealtimeVideo(folder, script.name);
   await recorder.encode(realtimeVideo);
   const finished = await finishWalkthrough(
     browser,
@@ -81,6 +83,7 @@ export async function recordWalkthrough(page, browser, script, options = {}) {
   console.log(
     `${script.name}: ${finished.durationSeconds.toFixed(1)} s at the ${tempo.name} tempo, ${recorder.droppedFrames()} early frames dropped, in ${folder}`,
   );
+  summarizeScenes(folder).forEach((line) => console.log(`  ${line}`));
   finished.warnings.forEach((warning) => console.warn(`  ${warning}`));
 }
 

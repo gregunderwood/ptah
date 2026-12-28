@@ -20,6 +20,8 @@
     "!plugins/**/*.test.mjs",
     "!tools/showcase/review-fixtures/",
     "!tools/showcase/terminal-marks-recordings/",
+    "!tools/walkthrough/finishing-recordings/",
+    "!tools/walkthrough/finishing-stand-ins.mjs",
     "!tools/doctor/fixtures/"
   ],
   "exports": {

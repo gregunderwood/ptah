@@ -242,6 +242,7 @@ ptah walkthrough --local                  # every walkthrough, recorded with the
 ptah walkthrough --local --plan plan.json # the plan's walkthroughs, posted nowhere
 ptah walkthrough --local --app admin      # every walkthrough of a second app, posted nowhere
 ptah walkthrough --local --box http://bench-box:8080 install   # a demo on a dev box, posted nowhere
+ptah walkthrough --local --fast-scenes <recording folder> "Add the beans"   # a recording again, with that scene fast
 ptah video 164 [spec...]                  # the end-to-end specs at test speed
 ```
 
@@ -260,6 +261,24 @@ ptah video 164 [spec...]                  # the end-to-end specs at test speed
   makes it a test that records a paced screencast with chapter cards, captions placed clear of
   their subject, a drawn cursor, spotlights and time-lapses. Every pause comes from the pacing
   module, so a script never writes a wait.
+- **A scene that repeats an earlier one can play fast**: `scene(title, description, steps,
+{ fast: true })`. Its title card keeps its full length; the steps after it play sped up, under a
+  badge with the speed, so the whole scene takes about 8 s at the review tempo. The speed stops at
+  4×, so the pointer can still be followed. A caption that would go before it can be read holds the
+  frame it was read on until it has been, so a scene with a lot to read runs longer. A wait with
+  `timelapse: true` inside it is squeezed once, as it is anywhere. The chapters, captions, posters
+  and length warnings are all timed by the video as played, and the run prints each scene's
+  recorded and played length and each caption's time on screen.
+- **`--fast-scenes <recording folder> [scene title...]` renders a finished recording again** with
+  exactly the scenes named playing fast, and with none named, every scene at normal speed. It
+  works from the folder's real-time video and `timeline.json`, so it visits no app or box, and an
+  older recording works too. The video, chapters, captions, posters and GIF are made beside the
+  folder and replace its files only once all are made. A title the recording does not have is
+  refused with the titles it does, and a title several scenes share speeds up all of them, so a
+  first scene to keep at normal speed needs a title of its own. It does not touch the player page
+  `ptah walkthrough` wrote.
+- **A recording with anything sped up keeps its real-time video**, `<name>.realtime.mp4`, beside
+  the final one, since rendering it again needs it. `ptah demo` passes over it.
 - **`choose(label, option)` finds the select by its accessible name**, in the open dialog when
   there is one and on the page otherwise. A native `<select>` gets its option chosen directly,
   since the browser draws its list outside the page; an ARIA combobox is clicked open and its
@@ -603,11 +622,12 @@ same recordings and tools as PR evidence, and looks and sounds like a reel.
   no demo on a box sets `filesFolder` alone. Its `title` goes on the opening card. Its `chapters`, in order, each have a `card`,
   the words on the card shown before it; `narration`, the words spoken over it, which may be left
   out; and `clips`, the recordings it shows, each a path under the project's
-  `dist/showcase/local/`. A folder holding one mp4 names it, such as `terminal/notes-listed` from
+  `dist/showcase/local/`. A folder holding one recording names it, such as `terminal/notes-listed` from
   `ptah terminal --local notes-listed`. A folder holding several, such as `walkthrough-player`
   from `ptah walkthrough --local`, needs the file named: `walkthrough-player/notes-tour.mp4`. A
   demo script recorded on a box lands in its own folder under `demos.recordingsFolder`, such as
-  `demos/add-note` when that is `dist/showcase/local/demos`. A clip whose captions are not meant to
+  `demos/add-note` when that is `dist/showcase/local/demos`; the real-time video a sped-up
+  recording keeps there does not count. A clip whose captions are not meant to
   be read aloud is an object instead: `{ "recording": "walkthrough-player/notes-tour.mp4",
 "areCaptionsSpoken": false }`.
 
@@ -642,7 +662,7 @@ same recordings and tools as PR evidence, and looks and sounds like a reel.
   When a caption's speech would outlast the caption itself, the gap before the next cue, or the
   clip's end, the frame holds while the caption is still shown until the speech ends, so no line
   is cut, plays over an empty screen, or overlaps the next.
-  The video gets longer; nothing is sped up. A terminal clip with no `say` steps has no captions
+  The video gets longer; the demo speeds nothing up itself. A terminal clip with no `say` steps has no captions
   and plays as recorded. The report lists each spoken caption's start and any hold.
 - **Every spoken clip is named by a hash of its words and voice** and kept in the demo's
   `narration/` folder, so a rerun voices only words that changed. With `--local`, narration the
