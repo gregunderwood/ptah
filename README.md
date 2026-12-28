@@ -15,10 +15,9 @@ skills and the tools they call always agree:
 A small adapter in each project, `ptah.config.json`, tells both what that project is: how to start
 its app, or each of its apps, which pages and routes each has, which kinds of evidence apply, and where its PR media goes.
 
-**ptah is private and never runs in CI.** No project lists it in its `package.json`, in any
-dependency field, and no workflow installs it, runs it or holds a token for it. The projects that
-adopt ptah can be public, and a runner could not fetch it anyway. Its checks run in each project's
-local gate instead, on a machine that has it installed.
+**ptah never runs in a project's CI.** No project lists it in its `package.json`, in any dependency
+field, and no workflow installs it, runs it or holds a token for it. Its checks run in each
+project's local gate instead, on a machine that has it installed.
 
 ## Install it on a machine
 
@@ -403,3 +402,15 @@ PR as the `gate` check that `ptah present` waits for.
 with `ptah --version`, and the tag everywhere this README names it and in
 [fixture/.claude/settings.json](fixture/.claude/settings.json). The merge commit is tagged
 `v<version>`.
+
+## License
+
+ptah is **source available** under the **[Business Source License 1.1](LICENSE.txt)**. You can read,
+change and share it, and use it in production at no charge, commercial work included. The one thing
+you can't do is offer ptah, or something based on it, to others as a hosted development service.
+Four years after each version is published, that version becomes available under the GNU AGPL-3.0
+or later.
+
+Contributions are welcome under the terms in **[CONTRIBUTING.md](CONTRIBUTING.md)**.
+
+Copyright © 2026 Greg Underwood.
