@@ -10,12 +10,24 @@ Additional Use Grant: You may make production use of the Licensed Work,
                       offer the Licensed Work, or a work based on it, to
                       third parties as a hosted development service.
 
+                      A "hosted development service" is a service, paid or
+                      free, through which third parties themselves run the
+                      Licensed Work, or a work based on it, on systems that
+                      you operate.
+
+                      Running the Licensed Work yourself to do work for a
+                      client is not offering a hosted development service.
+                      A contractor may run it for a client's own projects on
+                      the contractor's machines, on the client's, or on a
+                      server the contractor hosts for that work.
+
 Change Date:          Four years from the date the Licensed Work is
                       published.
 Change License:       GNU Affero General Public License v3.0 or later
 
 For information about alternative licensing arrangements for the Licensed
-Work, contact the Licensor through https://github.com/gregunderwood.
+Work, contact the Licensor by opening an issue at
+https://github.com/gregunderwood/ptah/issues.
 
 Notice
 

@@ -406,10 +406,16 @@ with `ptah --version`, and the tag everywhere this README names it and in
 ## License
 
 ptah is **source available** under the **[Business Source License 1.1](LICENSE.txt)**. You can read,
-change and share it, and use it in production at no charge, commercial work included. The one thing
-you can't do is offer ptah, or something based on it, to others as a hosted development service.
-Four years after each version is published, that version becomes available under the GNU AGPL-3.0
-or later.
+change and share it, and use it in production at no charge, commercial work included. A contractor
+can run it for a client's own projects, on their own machine, the client's, or a server they host
+for that work.
+
+You can't offer ptah, or something based on it, as a hosted development service: one where other
+people run ptah themselves on systems you operate, paid or free. Copies you share, changed or not,
+stay under this license and must display it. Four years after each version is published, that
+version becomes available under the GNU AGPL-3.0 or later.
+
+To ask about other terms, [open an issue](https://github.com/gregunderwood/ptah/issues).
 
 Contributions are welcome under the terms in **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
