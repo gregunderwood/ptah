@@ -11,15 +11,21 @@ Additional Use Grant: You may make production use of the Licensed Work,
                       third parties as a hosted development service.
 
                       A "hosted development service" is a service, paid or
-                      free, through which third parties themselves run the
-                      Licensed Work, or a work based on it, on systems that
-                      you operate.
+                      free, that runs the Licensed Work, or a work based on
+                      it, on systems you operate, either by third parties
+                      themselves or automatically in response to their
+                      requests.
 
-                      Running the Licensed Work yourself to do work for a
-                      client is not offering a hosted development service.
-                      A contractor may run it for a client's own projects on
-                      the contractor's machines, on the client's, or on a
-                      server the contractor hosts for that work.
+                      Doing work for a client is not offering a hosted
+                      development service. A contractor may run the Licensed
+                      Work for a client's own projects, on the contractor's
+                      machines, the client's, or a server the contractor
+                      hosts, provided that the contractor, or people working
+                      for the contractor, direct that work.
+
+                      People who work for you, or for a company under common
+                      ownership with you, are not third parties, whether
+                      they are employees or contractors.
 
 Change Date:          Four years from the date the Licensed Work is
                       published.
