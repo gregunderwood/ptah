@@ -1,6 +1,6 @@
 {
   "name": "ptah",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "Shared rules for every session, and the plan-showcase, open-pr, review-round, present and handoff skills, configured per project by ptah.config.",
   "author": { "name": "Greg Underwood" },
   "repository": "https://github.com/gregunderwood/ptah",
