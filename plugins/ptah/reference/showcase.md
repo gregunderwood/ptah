@@ -467,6 +467,10 @@ text is not in the output the recording is kept without its lines, saying which 
 them first on a `--local` recording with `--replace-steps`, which runs nothing. A typed session
 takes none of these: its lines are in its own steps file.
 
+Marks printed close together, as a script prints in bursts, are pulled apart in the video, for a
+typed session too: each caption is up for at least a second, and spoken, before the output after its
+line appears. The asciicast and the transcript keep the session as it was recorded.
+
 ### Typed sessions
 
 ```bash

@@ -45,6 +45,7 @@ WORK_DIR=""
 SESSION_DIR=""
 FFMPEG_PATH=""
 COMMAND_STATUS=0
+ARE_LINES_PLACED=true
 
 main() {
   parse_arguments "$@"
@@ -187,7 +188,8 @@ convert_recording() {
 place_recorded_steps() {
   local steps_options=()
   [[ -z "$STEPS_FILE" ]] || steps_options=(--steps "$STEPS_FILE")
-  node "$MARKS_SCRIPT" place-recorded --session-dir "$SESSION_DIR" "${steps_options[@]}" -- "${COMMAND_WORDS[@]}"
+  node "$MARKS_SCRIPT" place-recorded --session-dir "$SESSION_DIR" "${steps_options[@]}" -- "${COMMAND_WORDS[@]}" ||
+    ARE_LINES_PLACED=false
 }
 
 render_video() {
@@ -196,7 +198,7 @@ render_video() {
   "$FFMPEG_PATH" -v error -y -i "$SESSION_DIR/terminal.mp4" -vf "$SHOWCASE_GIF_FILTER" "$SESSION_DIR/terminal.gif"
   cp "$PLAYER_TEMPLATE" "$SESSION_DIR/index.html"
   # Last, so the silent GIF keeps the recording's own pace.
-  if is_recording_spoken; then speak_recording terminal "$ITEM_ID" "$SESSION_DIR"; fi
+  if is_recording_spoken && $ARE_LINES_PLACED; then speak_recording terminal "$ITEM_ID" "$SESSION_DIR"; fi
 }
 
 # Only a captioned session has captions, and only a spoken one says where each is spoken.

@@ -392,6 +392,7 @@ export function runDeckPlayer(
   function stopMedia() {
     clearTimeout(silentSlideTimer);
     if (!narrationAudio) return;
+    audioStatus.hidden = true;
     mediaToPlayNext = [];
     const stoppedMedia = playingMedia;
     markPlaying(null);
@@ -402,21 +403,28 @@ export function runDeckPlayer(
   function markPlaying(media) {
     playingMedia = media;
     setPressed(listenButton, media !== null);
-    soundButton.hidden = true;
+    hideSoundOffer();
     watchForStall();
+  }
+
+  function hideSoundOffer() {
+    if (soundButton.hidden) return;
+    soundButton.hidden = true;
+    audioStatus.hidden = true;
+  }
+
+  // What was skipped is said once the deck has moved on, since a new slide clears the message of the one before.
+  function skipStalledMedia() {
+    const stalledMedia = playingMedia;
+    playNextMedia();
+    stalledMedia.pause();
+    showAudioStatus(MEDIA_STALLED_MESSAGE);
   }
 
   function watchForStall() {
     clearTimeout(stalledMediaTimer);
     if (!playingMedia) return;
     stalledMediaTimer = setTimeout(skipStalledMedia, stalledMediaMilliseconds);
-  }
-
-  function skipStalledMedia() {
-    showAudioStatus(MEDIA_STALLED_MESSAGE);
-    const stalledMedia = playingMedia;
-    playNextMedia();
-    stalledMedia.pause();
   }
 
   // Safari sounds a player only once it was loaded or played inside a press, so the first press loads every one.
@@ -507,10 +515,10 @@ export function runDeckPlayer(
 
   function skipBrokenMedia(media) {
     if (media !== playingMedia) return;
+    finishMedia(media);
     showAudioStatus(
       media === narrationAudio ? CLIP_MISSING_MESSAGE : VIDEO_MISSING_MESSAGE,
     );
-    finishMedia(media);
   }
 
   // A silent video may play where one with sound may not, and its captions still show.
@@ -528,8 +536,7 @@ export function runDeckPlayer(
 
   function turnSoundOn() {
     const video = playingMedia;
-    soundButton.hidden = true;
-    audioStatus.hidden = true;
+    hideSoundOffer();
     videosMutedHere.delete(video);
     video.muted = false;
     playMedia(video);
@@ -590,8 +597,7 @@ export function runDeckPlayer(
     narrationAudio.addEventListener('ended', () => finishMedia(narrationAudio));
     narrationAudio.addEventListener('error', () => {
       if (!narrationAudio.getAttribute('src')) return;
-      showAudioStatus(CLIP_MISSING_MESSAGE);
-      finishMedia(narrationAudio);
+      skipBrokenMedia(narrationAudio);
     });
     stage.querySelectorAll('video').forEach((video) => {
       video.addEventListener('ended', () => finishMedia(video));

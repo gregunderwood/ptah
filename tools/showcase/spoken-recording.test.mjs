@@ -25,10 +25,12 @@ import {
   canPlayInChrome,
   describeVoicelessMachine,
   hasSound,
+  isSameStrip,
   keepVoicedClip,
   listHeardStretches,
   makeWalkthroughRecording,
   placeRecordedSteps,
+  readCaptionStripAt,
   readColourAt,
   removeFolder,
   writeTerminalSession,
@@ -316,6 +318,104 @@ describe(
       },
     );
 
+    const BURSTS = {
+      'two marks printed 5 ms apart': [
+        [1, 'the helper is back: 200\r\n'],
+        [1.005, 'a second use: 403\r\n'],
+        [4, 'done\r\n'],
+      ],
+      'four marks in a burst': [
+        [1, 'the helper is back: 200\r\n'],
+        [1.001, 'a second use: 403\r\n'],
+        [1.003, 'cancelled: 404\r\n'],
+        [1.004, 'expired: 410\r\n'],
+      ],
+      'four marks in one write': [
+        [
+          1,
+          'the helper is back: 200\r\na second use: 403\r\ncancelled: 404\r\nexpired: 410\r\n',
+        ],
+      ],
+    };
+    const BURST_LINES = {
+      'helper is back': 'With the helper back, the code gives the login.',
+      'second use': 'It works only once.',
+      cancelled: 'A cancelled code is refused.',
+      expired: 'So is one that has expired, however it was made.',
+    };
+
+    for (const [burstName, output] of Object.entries(BURSTS)) {
+      it(
+        `is heard under its own caption with ${burstName}`,
+        { skip: !canPlayInChrome() },
+        async () => {
+          const folder = join(scratchDir, burstName.replaceAll(' ', '-'));
+          const clipsDir = `${folder}-clips`;
+          const session = buildCommandSession(output);
+          const printedText = output.map(([, text]) => text).join('');
+          const steps = Object.entries(BURST_LINES)
+            .filter(([mark]) => printedText.includes(mark))
+            .map(([mark, line]) => `wait ${mark}\nsay ${line}`);
+          const marks = placeSteps(
+            session,
+            parseCommandLines(steps.join('\n')),
+          );
+          writeTerminalSession(folder, { ...session, marks });
+          execFileSync('node', [TERMINAL_RENDERER, folder]);
+          for (const caption of marks.captions) {
+            keepVoicedClip(clipsDir, caption.text, LONG_LINE_SECONDS, machine);
+          }
+
+          await speak('terminal', folder, clipsDir);
+
+          const video = join(folder, 'terminal.mp4');
+          const heardStretches = listHeardStretches(video);
+          assertHeardOnTheirSteps(
+            heardStretches,
+            parseCaptionsVtt(
+              readFileSync(join(folder, 'captions.vtt'), 'utf8'),
+            ),
+            steps.map(() => LONG_LINE_SECONDS),
+          );
+          assertEachHeardUnderOneCaption(video, heardStretches);
+        },
+      );
+    }
+
+    // Read from the picture: the caption drawn stays the same while a line is heard, and is another for every other line.
+    function assertEachHeardUnderOneCaption(video, heardStretches) {
+      const strips = heardStretches.map((heard) => {
+        const strip = readCaptionStripAt(video, heard.fromSeconds);
+        assert.ok(
+          isSameStrip(strip, readCaptionStripAt(video, heard.toSeconds)),
+          `the caption changes while the line at ${heard.fromSeconds} s is heard`,
+        );
+        return strip;
+      });
+      strips.forEach((strip, index) =>
+        strips
+          .slice(index + 1)
+          .forEach((laterStrip) => assert.ok(!isSameStrip(strip, laterStrip))),
+      );
+    }
+
+    function buildCommandSession(output) {
+      return buildSession({
+        id: 'a-command',
+        commandWords: ['npm', 'run', 'package'],
+        recording: {
+          exitCode: 0,
+          events: output.map(([seconds, text]) => ({
+            seconds,
+            type: 'o',
+            text,
+          })),
+        },
+        environment: {},
+        startedAt: '2026-01-01T00:00:00.000Z',
+      });
+    }
+
     // What the stand-in prints, at the second it prints it, without waiting for it.
     function buildPlainSession() {
       const printedLines = execFileSync(PACKAGE_COMMAND, {
@@ -324,20 +424,9 @@ describe(
       })
         .trimEnd()
         .split('\n');
-      return buildSession({
-        id: 'package-server',
-        commandWords: ['npm', 'run', 'package'],
-        recording: {
-          exitCode: 0,
-          events: printedLines.map((line, index) => ({
-            seconds: index,
-            type: 'o',
-            text: `${line}\r\n`,
-          })),
-        },
-        environment: {},
-        startedAt: '2026-01-01T00:00:00.000Z',
-      });
+      return buildCommandSession(
+        printedLines.map((line, index) => [index, `${line}\r\n`]),
+      );
     }
 
     it('never voices in the paid default when nobody named a voice, and says which setting to add', async (test) => {

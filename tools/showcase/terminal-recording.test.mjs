@@ -183,6 +183,31 @@ describe('a whole local terminal recording', { skip: !canRecord }, () => {
     );
   });
 
+  it('names a mark that is not in the output, and says nothing about having no lines', () => {
+    writeFileSync(
+      join(projectRoot, 'unfound.steps'),
+      'say It starts.\nwait never printed\nsay Done.\n',
+    );
+    const run = runTerminal(
+      [
+        '--local',
+        '--voiced',
+        '--steps',
+        join(projectRoot, 'unfound.steps'),
+        'unfound',
+        '--',
+        'echo',
+        'printed',
+      ],
+      {},
+    );
+    assert.match(
+      run.stderr,
+      /"never printed" is not in the recording.*so its video is silent/,
+    );
+    assert.doesNotMatch(run.stderr, /no lines to speak/);
+  });
+
   it('keeps the clips of a recording and of its steps placed again in one folder', () => {
     runTerminal(['--local', 'replaced', '--', ...TYPED_SESSION], {});
     runTerminal(

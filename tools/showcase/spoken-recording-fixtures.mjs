@@ -16,6 +16,7 @@ const CHROME = '/opt/google/chrome/chrome';
 const SILENCE_THRESHOLD = '-40dB';
 const SHORTEST_SILENCE_SECONDS = 0.2;
 const MILLISECONDS_PER_SECOND = 1000;
+const STRIP_DIFFERENCE_AT_MOST = 1;
 const COLOURS_BY_CHANNEL = ['red', 'lime', 'blue'];
 
 export function canMakeRecordings() {
@@ -213,6 +214,35 @@ export function readColourAt(video, seconds) {
     ]),
   ];
   return COLOURS_BY_CHANNEL[channels.indexOf(Math.max(...channels))];
+}
+
+// The strip a terminal video draws its captions in, small and grey, so two moments can be compared by what is written there.
+export function readCaptionStripAt(video, seconds) {
+  return execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-ss',
+    String(seconds),
+    '-i',
+    video,
+    '-frames:v',
+    '1',
+    '-vf',
+    'crop=1920:120:0:920,scale=480:30',
+    '-f',
+    'rawvideo',
+    '-pix_fmt',
+    'gray',
+    '-',
+  ]);
+}
+
+export function isSameStrip(strip, otherStrip) {
+  const difference = strip.reduce(
+    (sum, brightness, index) => sum + Math.abs(brightness - otherStrip[index]),
+    0,
+  );
+  return difference / strip.length < STRIP_DIFFERENCE_AT_MOST;
 }
 
 export function hasSound(video) {

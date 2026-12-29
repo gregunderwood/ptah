@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { escapeHtml } from './deck.mjs';
+import { delayOutput } from './terminal-marks.mjs';
 import { SESSION_FILES, roundToMilliseconds } from './terminal-session.mjs';
 import { ANSI_COLOURS, TerminalScreen } from './terminal-screen.mjs';
 import {
@@ -314,8 +315,9 @@ async function renderSession(sessionDir) {
   const session = JSON.parse(
     readFileSync(join(sessionDir, SESSION_FILES.data), 'utf8'),
   );
+  const events = delayOutput(session.events, session.marks?.outputDelays);
   const { frames: recordedFrames, marks } = startAtFirstFrame(
-    planFrames(session),
+    planFrames({ ...session, events }),
     session.marks ?? NO_MARKS,
   );
   const frames = hasMarks(marks)

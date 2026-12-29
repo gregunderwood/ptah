@@ -2,6 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
+  CAPTION_SHOWN_MILLISECONDS_AT_LEAST,
+  delayOutput,
   describeMarks,
   hasMarkSteps,
   placeSteps,
@@ -212,7 +214,7 @@ describe('a key that prints nothing', () => {
     );
     assert.deepEqual(
       marks.captions.map((caption) => caption.fromMilliseconds),
-      [500, 1200],
+      [500, 1500],
     );
   });
 });
@@ -308,6 +310,93 @@ describe('placing lines on a plain command', () => {
       () => parseCommandLines('say Starts.\ntype ls\n'),
       /line 2: type is for a typed session/,
     );
+  });
+});
+
+describe('marks printed together', () => {
+  const BURST_STEPS =
+    'wait one\nsay One.\nwait two\nsay Two.\nwait three\nsay Three.\n';
+
+  // What the screen has been given by the time each caption's own time ends.
+  function listOutputUnderEachCaption(events, stepsText) {
+    const { captions, outputDelays } = place(stepsText, events);
+    const shownEvents = delayOutput(events, outputDelays);
+    return captions.map((caption, index) => {
+      const endsAt = captions[index + 1]?.fromMilliseconds ?? Infinity;
+      assert.ok(
+        endsAt - caption.fromMilliseconds >=
+          CAPTION_SHOWN_MILLISECONDS_AT_LEAST,
+      );
+      return shownEvents
+        .filter((event) => event.seconds * 1000 < endsAt)
+        .map((event) => event.text)
+        .join('');
+    });
+  }
+
+  it('gives each caption its own time, holding back what is printed after its line', () => {
+    assert.deepEqual(
+      listOutputUnderEachCaption(
+        [
+          printed(1, 'one: 200\r\n'),
+          printed(1.005, 'two: 403\r\n'),
+          printed(1.006, 'three: 410\r\n'),
+          printed(5, 'end\r\n'),
+        ],
+        BURST_STEPS,
+      ),
+      [
+        'one: 200\r\n',
+        'one: 200\r\ntwo: 403\r\n',
+        'one: 200\r\ntwo: 403\r\nthree: 410\r\nend\r\n',
+      ],
+    );
+  });
+
+  it('splits one write that holds them all, after each one’s line', () => {
+    assert.deepEqual(
+      listOutputUnderEachCaption(
+        [printed(1, 'start\r\none: 200\r\ntwo: 403\r\nthree: 410\r\nend')],
+        BURST_STEPS,
+      ),
+      [
+        'start\r\none: 200\r\n',
+        'start\r\none: 200\r\ntwo: 403\r\n',
+        'start\r\none: 200\r\ntwo: 403\r\nthree: 410\r\nend',
+      ],
+    );
+  });
+
+  it('shows two captions placed at one mark one after the other', () => {
+    assert.deepEqual(
+      place('say First.\nsay Second.\n').captions.map(
+        (caption) => caption.fromMilliseconds,
+      ),
+      [200, 200 + CAPTION_SHOWN_MILLISECONDS_AT_LEAST],
+    );
+  });
+
+  it('delays a later timelapse with the output it squeezes', () => {
+    const { timelapses } = place(
+      'wait one\nsay One.\nwait two\nsay Two.\ntimelapse end\n',
+      [
+        printed(1, 'one\r\n'),
+        printed(1.4, 'two\r\n'),
+        printed(2, 'a\r\n'),
+        printed(9, 'end\r\n'),
+      ],
+    );
+    assert.deepEqual(
+      timelapses.map(({ fromMilliseconds, toMilliseconds }) => [
+        fromMilliseconds,
+        toMilliseconds,
+      ]),
+      [[2600, 9600]],
+    );
+  });
+
+  it('delays nothing when every caption already has time', () => {
+    assert.deepEqual(place(STEPS).outputDelays, []);
   });
 });
 

@@ -20,10 +20,13 @@ import {
   findTypedSession,
   formatSeconds,
   isOpeningWithCommand,
+  roundToMilliseconds,
 } from './terminal-session.mjs';
 import { parseCommandLines, parseTypedSteps } from './typed-steps.mjs';
 
 const MILLISECONDS_PER_SECOND = 1000;
+// Marks printed in one burst leave a caption no time of its own, so the output after it waits this long: enough to see it, and a frame to hold while it is spoken.
+export const CAPTION_SHOWN_MILLISECONDS_AT_LEAST = 1000;
 // Event times are kept to the millisecond, so output may land a hair before the runner's pauses add up.
 const TIMING_SLACK_SECONDS = 0.05;
 // Readline draws a wrapped line as a space and a carriage return, which the typed text never holds.
@@ -41,6 +44,7 @@ const NOT_PRINTED = new RegExp(
   ].join('|'),
   'g',
 );
+const LINES_NOT_PLACED_EXIT_CODE = 3;
 const WORD_CHARACTER = /\w/;
 const SHOWN_TEXT_CHARACTERS = 60;
 
@@ -70,15 +74,24 @@ export function hasMarkSteps(steps) {
 export function readPrintedText(events) {
   const outputEvents = events.filter((event) => event.type === 'o');
   const raw = outputEvents.map((event) => event.text).join('');
-  const rawEventIndexes = outputEvents.flatMap((event, eventIndex) =>
-    new Array(event.text.length).fill(eventIndex),
+  const rawPlaces = outputEvents.flatMap((event, eventIndex) =>
+    Array.from({ length: event.text.length }, (unused, offset) => ({
+      eventIndex,
+      offset,
+    })),
   );
-  const printed = { text: '', eventIndexes: [], outputEvents };
+  const printed = {
+    text: '',
+    eventIndexes: [],
+    offsetsInEvent: [],
+    outputEvents,
+  };
   let copiedUpTo = 0;
   const copyUpTo = (end) => {
     printed.text += raw.slice(copiedUpTo, end);
     for (let position = copiedUpTo; position < end; position += 1) {
-      printed.eventIndexes.push(rawEventIndexes[position]);
+      printed.eventIndexes.push(rawPlaces[position].eventIndex);
+      printed.offsetsInEvent.push(rawPlaces[position].offset);
     }
   };
   for (const match of raw.matchAll(NOT_PRINTED)) {
@@ -98,11 +111,15 @@ export function placeSteps(session, steps) {
     pausedSeconds: 0,
     captions: [],
     timelapses: [],
+    outputDelays: [],
+    delayedMilliseconds: 0,
+    previousCaptionEnds: null,
   };
   for (const step of steps) {
     STEP_PLACERS[step.kind]?.(step, placing);
   }
-  return { captions: placing.captions, timelapses: placing.timelapses };
+  const { captions, timelapses, outputDelays } = placing;
+  return { captions, timelapses, outputDelays };
 }
 
 // A plain command is shown above its output, and a word of it is not a mark in what it printed.
@@ -176,14 +193,25 @@ function moveCursorPast(placing, textIndex, line) {
 
 // The stretch runs from the first thing printed after the last key, such as the Enter's new line, until the text appears.
 function placeTimelapse(step, placing) {
-  const fromSeconds = findFirstOutputAfterCursor(placing);
+  const firstOutputMilliseconds = toDelayedMilliseconds(
+    findFirstOutputAfterCursor(placing),
+    placing,
+  );
+  const fromMilliseconds = Math.max(
+    firstOutputMilliseconds,
+    placing.captions.at(-1)?.fromMilliseconds ?? 0,
+  );
   placeFoundText(step, placing);
-  const realMilliseconds = toMilliseconds(placing.cursor.seconds - fromSeconds);
+  const foundMilliseconds = toDelayedMilliseconds(
+    placing.cursor.seconds,
+    placing,
+  );
+  const realMilliseconds = foundMilliseconds - fromMilliseconds;
   const timelapse = planTimelapse(realMilliseconds);
   if (!timelapse) return;
   placing.timelapses.push({
-    fromMilliseconds: toMilliseconds(fromSeconds),
-    toMilliseconds: toMilliseconds(placing.cursor.seconds),
+    fromMilliseconds,
+    toMilliseconds: foundMilliseconds,
     speed: timelapse.speed,
     label: timelapse.label,
     line: step.line,
@@ -240,13 +268,78 @@ function addPause(step, placing) {
 }
 
 function placeCaption(step, placing) {
-  const seconds =
+  const seconds = Math.max(
     placing.cursor.seconds +
-    Math.min(placing.pausedSeconds, PAUSE_SECONDS_AT_MOST);
+      Math.min(placing.pausedSeconds, PAUSE_SECONDS_AT_MOST),
+    placing.printed.outputEvents[0]?.seconds ?? 0,
+  );
+  delayOutputForPreviousCaption(
+    toDelayedMilliseconds(seconds, placing),
+    placing,
+  );
   placing.captions.push({
-    fromMilliseconds: toMilliseconds(seconds),
+    fromMilliseconds: toDelayedMilliseconds(seconds, placing),
     text: step.text,
     line: step.line,
+  });
+  placing.previousCaptionEnds = findEndOfSeenLine(placing);
+}
+
+function delayOutputForPreviousCaption(nextCaptionMilliseconds, placing) {
+  const previousCaption = placing.captions.at(-1);
+  if (!previousCaption) return;
+  const milliseconds =
+    previousCaption.fromMilliseconds +
+    CAPTION_SHOWN_MILLISECONDS_AT_LEAST -
+    nextCaptionMilliseconds;
+  if (milliseconds <= 0) return;
+  placing.outputDelays.push({ ...placing.previousCaptionEnds, milliseconds });
+  placing.delayedMilliseconds += milliseconds;
+}
+
+// The rest of the line a mark is on belongs with it, so a caption never shows half a line.
+function findEndOfSeenLine({ printed, cursor }) {
+  const lastSeen = Math.max(cursor.textIndex - 1, 0);
+  const eventIndex = printed.eventIndexes[lastSeen] ?? 0;
+  const eventText = printed.outputEvents[eventIndex]?.text ?? '';
+  const lineEndsAt = eventText.indexOf(
+    '\n',
+    printed.offsetsInEvent[lastSeen] ?? 0,
+  );
+  return {
+    eventIndex,
+    offset: lineEndsAt === -1 ? eventText.length : lineEndsAt + 1,
+  };
+}
+
+function toDelayedMilliseconds(seconds, { delayedMilliseconds }) {
+  return toMilliseconds(seconds) + delayedMilliseconds;
+}
+
+// The session as it is shown: what was printed after a crowded caption's own line comes later, an event split where one write held both.
+export function delayOutput(events, outputDelays = []) {
+  let outputIndex = -1;
+  let delayedMilliseconds = 0;
+  const delayed = (event, text) => ({
+    ...event,
+    seconds: roundToMilliseconds(
+      event.seconds + delayedMilliseconds / MILLISECONDS_PER_SECOND,
+    ),
+    text,
+  });
+  return events.flatMap((event) => {
+    if (event.type !== 'o') return [delayed(event, event.text)];
+    outputIndex += 1;
+    const pieces = [];
+    let shownUpTo = 0;
+    for (const delay of outputDelays) {
+      if (delay.eventIndex !== outputIndex) continue;
+      pieces.push(delayed(event, event.text.slice(shownUpTo, delay.offset)));
+      shownUpTo = delay.offset;
+      delayedMilliseconds += delay.milliseconds;
+    }
+    pieces.push(delayed(event, event.text.slice(shownUpTo)));
+    return pieces.filter((piece) => piece.text !== '');
   });
 }
 
@@ -353,8 +446,9 @@ function placeRecordedSteps(options, commandWords) {
     if (hasMarkSteps(steps)) markSession(options['session-dir'], steps);
   } catch (error) {
     console.error(
-      `terminal: the captions and timelapses were not placed: ${error.message}. The recording is kept without them; fix the steps, trying them on a --local recording with --replace-steps.`,
+      `terminal: the captions and timelapses were not placed: ${error.message}. The recording is kept without them, so its video is silent; fix the steps, trying them on a --local recording with --replace-steps.`,
     );
+    process.exitCode = LINES_NOT_PLACED_EXIT_CODE;
   }
 }
 

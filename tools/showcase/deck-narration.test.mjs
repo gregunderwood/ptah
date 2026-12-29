@@ -415,6 +415,28 @@ describe('with sound blocked', () => {
     assert.equal(deck.currentSlideId(), 'muted');
   });
 
+  it('takes the offer of sound down with the slide it was for', async () => {
+    const deck = openDeck({ startAt: 'walkthrough' });
+    const video = deck.document.querySelector('video');
+    video.play = () =>
+      video.muted
+        ? Promise.resolve()
+        : Promise.reject(
+            new deck.window.DOMException('refused', 'NotAllowedError'),
+          );
+    deck.click('play-all');
+    await settle();
+    deck.endNarration();
+    await settle();
+    await settle();
+    const status = deck.document.querySelector('.audio-status');
+    assert.equal(status.hidden, false);
+    deck.endVideo();
+    assert.equal(deck.currentSlideId(), 'muted');
+    assert.equal(status.hidden, true);
+    assert.equal(deck.document.querySelector('.sound-button').hidden, true);
+  });
+
   it('moves on in play all past a clip that did not load', async () => {
     const deck = openDeck();
     deck.pressKey('ArrowRight');
@@ -478,10 +500,11 @@ describe('a video that stops loading', () => {
     const deck = await playToTheVideo();
     tellVideo(deck, 'error');
     assert.equal(deck.currentSlideId(), 'muted');
-    assert.match(
-      deck.document.querySelector('.audio-status').textContent,
-      /video did not load/,
-    );
+    const status = deck.document.querySelector('.audio-status');
+    assert.equal(status.hidden, false);
+    assert.match(status.textContent, /video did not load/);
+    deck.pressKey('ArrowRight');
+    assert.equal(status.hidden, true);
   });
 });
 
