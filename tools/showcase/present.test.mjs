@@ -673,7 +673,7 @@ describe('what the draft tells the presenter', () => {
         ],
       }),
       [
-        'Not counted as proof of a safety item, since it does not open with **Bench run on host-four: passed.** or **Bench run on host-four: failed.**, followed by what was seen: Bench run on host-four: pending.',
+        'No bench run on host-four proves a safety item, since this one does not open with **Bench run on host-four: passed.** or **Bench run on host-four: failed.**, followed by what was seen: Bench run on host-four: pending.',
       ],
     );
   });

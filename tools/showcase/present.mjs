@@ -697,7 +697,7 @@ function describeUnstatedResult({ benchRun, host }) {
   const leads = Object.values(BENCH_RESULTS)
     .map((result) => describeBenchLead(host, result))
     .join(' or ');
-  return `Not counted as proof of a safety item, since it does not open with ${leads}, followed by what was seen: ${benchRun}`;
+  return `No bench run on ${host} proves a safety item, since this one does not open with ${leads}, followed by what was seen: ${benchRun}`;
 }
 
 export function describeUnclearChecks(storyboard) {

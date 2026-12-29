@@ -3,12 +3,15 @@
 export const BENCH_RESULTS = { passed: 'passed', failed: 'failed' };
 
 const HOST = '[A-Za-z0-9_-]+';
-const BENCH_RUN = new RegExp(`^\\**Bench\\s+run\\s+on\\s+\`?(${HOST})`, 'i');
+const BENCH_RUN = new RegExp(
+  `^\\**Bench\\s+run\\s+on\\s+[*_\`]*(${HOST})`,
+  'i',
+);
 const STATED_RESULT = new RegExp(
   `^\\*\\*Bench run on ${HOST}: (${Object.values(BENCH_RESULTS).join('|')})\\.\\*\\*(?:\\s+(\\S)|$)`,
 );
 
-// Null for a bullet about anything else; a run whose result is null neither proves nor blocks.
+// Null for a bullet about anything else; a run whose result is null stated none in its place.
 export function readBenchRun(bullet) {
   const benchRun = BENCH_RUN.exec(bullet);
   if (!benchRun) return null;
@@ -29,10 +32,11 @@ export function namesHost(proof, host) {
   return new RegExp(`(?<![\\w-])${host}(?![\\w-])`, 'i').test(proof);
 }
 
-// One failed run on a host the proof names outweighs every run that passed.
+// A run in any other form may be one that failed, so every run on the hosts a proof names must be a stated pass.
 export function findProvingHost(benchRuns, proof) {
   const runsNamed = benchRuns.filter(({ host }) => namesHost(proof, host));
-  const endedAs = (result) => runsNamed.find((run) => run.result === result);
-  if (endedAs(BENCH_RESULTS.failed)) return null;
-  return endedAs(BENCH_RESULTS.passed)?.host ?? null;
+  const haveAllPassed = runsNamed.every(
+    ({ result }) => result === BENCH_RESULTS.passed,
+  );
+  return haveAllPassed ? (runsNamed[0]?.host ?? null) : null;
 }
