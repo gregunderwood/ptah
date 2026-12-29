@@ -53,8 +53,11 @@ with `ptah plan read <issue>`, or the deck has no story to tell from.
 
 It reads the manifest in this checkout, or the PR's marked comments when there is none. It prints
 as **stale** the evidence a commit since its capture changed a file of, with why, judged by the
-files the adapter's `evidenceDependencies` name for each kind, any planned evidence it left out,
-and a warning for any picture or video the media folder does not answer for.
+files the adapter's `evidenceDependencies` name for each kind, any evidence it left out, and a
+warning for any picture or video the media folder does not answer for, or any crop that is not in
+`deck/crops/`. It also prints each Verified locally bullet that says something was not run, which
+no slide shows as verified, each one that may say so, for you to judge, each bench run that proves
+nothing, with why, and each picture too small to read on its slide, for step 3.
 
 To look at the deck before review ends, `ptah present <pr> --draft` skips the review and gate
 checks, and `ptah present publish --draft <pr>` uploads the page, unvoiced, to the PR's
@@ -94,14 +97,15 @@ the verified slide, which come straight from the PR body's bold leads. A lead th
 check guards against ("A spec that proves nothing") reads like a defect on screen; say what was
 checked instead. Keep `onScreen` to 12 words; the render refuses more. Never add a claim the
 evidence does not show: a safety proof marked not shown stays planned. A bench proof counts only
-from a "Verified locally" bullet that opens `Bench run on <host>:` (bold allowed) for a proof
-naming that host, and a spec proof only from the red-green spec at exactly its path; ask the
-author to add the lead rather than reading a proof from prose.
+from a "Verified locally" bullet that opens `**Bench run on <host>: passed.**` for a proof naming
+that host, with no bench run on it that `failed`, and a spec proof only from the red-green spec at
+exactly its path; ask the author to write that form rather than reading a proof from prose.
 
-When a screenshot's detail is too small to read on its slide, crop it: download the shot from its
-url, save the crop in `dist/showcase/<pr>/deck/crops/`, and set the scene's `content.focus` to
+Step 1 names each picture that is too small to read on its slide. Crop it: download the shot from
+its url, save the crop in `dist/showcase/<pr>/deck/crops/`, and set the scene's `content.focus` to
 `{ "url": "crops/<file>", "alt": "…", "label": "…" }` in `narration.json`. The slide then shows the
-crop beside the phone shot, and `publish` uploads the crop with the page.
+crop beside the phone shot, and `publish` uploads the crop with the page. For a terminal recording,
+set `content.picture` to `"crops/<file>"` instead: the slide shows the crop until its video plays.
 
 ## 4. Look at the deck
 

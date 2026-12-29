@@ -1,15 +1,23 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   PRESENTATION_MARKER,
   describeDocsOnlyRefusal,
   describeEvidenceFreshness,
   describeGateProblem,
   describeLeftOut,
+  describeNotRun,
+  describePicturesToCrop,
   describePresentPaths,
   describeHeadProblem,
   describeStoryboardProblem,
+  describeUnclearChecks,
+  describeUncountedBenchRuns,
   findGateRun,
+  findMediaProblem,
   mediaFileName,
   parseArguments,
   publishMarkedComment,
@@ -478,4 +486,123 @@ describe('saying whether the evidence is current', () => {
       'Every evidence item is current: nothing it shows has changed since its capture.',
     ]);
   });
+});
+
+describe('a crop the narration points at', () => {
+  it('is looked for beside the deck page, as the page loads it', async () => {
+    const deckDir = mkdtempSync(join(tmpdir(), 'ptah-deck-'));
+    try {
+      mkdirSync(join(deckDir, 'crops'));
+      writeFileSync(join(deckDir, 'crops', 'card.png'), 'png');
+      assert.equal(await findMediaProblem('crops/card.png', deckDir), null);
+      assert.equal(
+        await findMediaProblem('crops/other.png', deckDir),
+        `is not in ${deckDir}`,
+      );
+    } finally {
+      rmSync(deckDir, { recursive: true });
+    }
+  });
+});
+
+describe('what the draft tells the presenter', () => {
+  const SCREENSHOTS_SCENE = 'pr-screenshots-nodes-sample-node';
+
+  it('names each picture too small to read, with the field its crop goes in', () => {
+    const lines = describePicturesToCrop(buildStoryboard(buildCropInputs()));
+    assert.equal(lines.length, 3);
+    assert.match(
+      lines[1],
+      /^ {2}pr-screenshots-nodes-sample-node: the desktop screenshot, drawn at 44% of its size at most\. Set content\.focus, from https:/,
+    );
+    assert.match(
+      lines[2],
+      /^ {2}agent-update: the terminal recording, drawn at 52% of its size at most\. Set content\.picture, from https:/,
+    );
+  });
+
+  it('stops naming a picture once its slide points at a crop', () => {
+    const storyboard = buildStoryboard(buildCropInputs());
+    findSceneById(storyboard, SCREENSHOTS_SCENE).content.focus = {
+      url: 'crops/card.png',
+    };
+    findSceneById(storyboard, 'agent-update').content.picture =
+      'crops/session.png';
+    assert.deepEqual(describePicturesToCrop(storyboard), []);
+  });
+
+  it('names a check that was not run, and says it is not shown as verified', () => {
+    assert.deepEqual(
+      describeNotRun({ notRun: ['The host tests were not run.'] }),
+      [
+        'Not shown as verified, since the PR body says it was not run: The host tests were not run.',
+      ],
+    );
+  });
+
+  it('names a bench run that states no result, with the form to write', () => {
+    assert.deepEqual(
+      describeUncountedBenchRuns({
+        uncountedBenchRuns: [
+          {
+            benchRun: 'Bench run on host-four: pending.',
+            host: 'host-four',
+            hasFailed: false,
+          },
+        ],
+      }),
+      [
+        'Not counted as proof of a safety item, since it does not open with **Bench run on host-four: passed.** or **Bench run on host-four: failed.**, followed by what was seen: Bench run on host-four: pending.',
+      ],
+    );
+  });
+
+  it('names a bench run that failed, and what it blocks', () => {
+    assert.deepEqual(
+      describeUncountedBenchRuns({
+        uncountedBenchRuns: [
+          {
+            benchRun: 'Bench run on host-four: failed. The line stayed high.',
+            host: 'host-four',
+            hasFailed: true,
+          },
+        ],
+      }),
+      [
+        'A bench run failed, so no bench run on host-four proves a safety item: Bench run on host-four: failed. The line stayed high.',
+      ],
+    );
+  });
+
+  it('asks the presenter to judge a check that may not have run', () => {
+    assert.deepEqual(
+      describeUnclearChecks({ unclearChecks: ['The migration was not run.'] }),
+      [
+        'Shown as verified, but it may say a check was not run, so judge it yourself: The migration was not run.',
+      ],
+    );
+  });
+
+  function buildCropInputs() {
+    const inputs = buildInputs();
+    return {
+      ...inputs,
+      evidence: [
+        ...readEvidenceFromComments(inputs.comments),
+        {
+          id: 'agent-update',
+          kind: 'terminal',
+          commit: HEAD,
+          files: {
+            mp4: `${MEDIA}/terminal.mp4`,
+            poster: `${MEDIA}/terminal.png`,
+          },
+        },
+      ],
+    };
+  }
+
+  function findSceneById(storyboard, id) {
+    return storyboard.scenes.find((scene) => scene.id === id);
+  }
 });

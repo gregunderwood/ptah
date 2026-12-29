@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { BENCH_RESULTS, describeBenchLead } from './bench-runs.mjs';
 import { findClosedIssue, readCapturePlan } from './capture-plan.mjs';
 import {
   KINDS_OF_WORK,
@@ -10,7 +11,12 @@ import {
   findReviewRoundCap,
   isDocsOnly,
 } from './showcase-plan.mjs';
-import { listDeckMedia, renderDeck } from './deck.mjs';
+import {
+  CROPS_FOLDER,
+  listDeckMedia,
+  listPicturesToCrop,
+  renderDeck,
+} from './deck.mjs';
 import { DECK_PAGE_FILE } from './deck-player.mjs';
 import {
   combineEvidence,
@@ -43,7 +49,6 @@ const EVIDENCE_DATA_FILES = ['data', 'chapters'];
 const FRESH_OPTION = '--fresh';
 const DRAFT_OPTION = '--draft';
 const PLAN_OPTION = '--plan';
-const CROPS_FOLDER = 'crops';
 const SUCCESS = 'success';
 const COMPLETED = 'completed';
 
@@ -222,7 +227,7 @@ export function renderPresentationComment(storyboard, deckUrl) {
   if (storyboard.leftOut.length > 0) {
     lines.push(
       '',
-      `Planned but not in the deck, since nothing captured it: ${storyboard.leftOut.map((item) => `\`${item.id}\` (${item.reason})`).join(', ')}.`,
+      `Not in the deck: ${storyboard.leftOut.map((item) => `\`${item.id}\` (${item.reason})`).join(', ')}.`,
     );
   }
   return lines.join('\n') + '\n';
@@ -281,7 +286,7 @@ async function gatherAndRender(
   const storyboard = warnOfOrphanedEdits(
     applyNarration(draftStoryboard, readNarration(paths.narration)),
   );
-  await warnOfUnreachableMedia(listDeckMedia(storyboard));
+  await warnOfUnreachableMedia(listDeckMedia(storyboard), paths.deckDir);
   writeDeckFiles(storyboard, paths, config.narration);
   reportGathered(storyboard, paths);
 }
@@ -515,15 +520,24 @@ async function fetchEvidenceData(evidence) {
   return evidenceData;
 }
 
-async function warnOfUnreachableMedia(media) {
+async function warnOfUnreachableMedia(media, deckDir) {
   for (const medium of media) {
-    const response = await fetch(medium.url, { method: 'HEAD' });
-    if (!response.ok) {
+    const problem = await findMediaProblem(medium.url, deckDir);
+    if (problem) {
       console.warn(
-        `warning: ${medium.url} answered ${response.status}, so its slide will show a broken ${medium.role}`,
+        `warning: ${medium.url} ${problem}, so its slide will show a broken ${medium.role}`,
       );
     }
   }
+}
+
+// A crop is a file beside the deck page, named the way the page loads it, and is uploaded with it.
+export async function findMediaProblem(url, deckDir) {
+  if (!WEB_ADDRESS.test(url)) {
+    return existsSync(resolve(deckDir, url)) ? null : `is not in ${deckDir}`;
+  }
+  const response = await fetch(url, { method: 'HEAD' });
+  return response.ok ? null : `answered ${response.status}`;
 }
 
 // To try an adapter or the tools, a stub stands in for the PR, its comments and its manifest, and relative media paths are read as the deck page loads them.
@@ -593,6 +607,12 @@ function reportGathered(storyboard, paths) {
     ...describeEvidenceFreshness(storyboard),
     ...describeLeftOut(storyboard),
   ]);
+  printLines([
+    ...describeNotRun(storyboard),
+    ...describeUnclearChecks(storyboard),
+    ...describeUncountedBenchRuns(storyboard),
+    ...describePicturesToCrop(storyboard),
+  ]);
   console.log(
     `\nWrite the narration in ${paths.narration}, by scene id, then ptah present publish --local ${storyboard.pullRequest} to look at it, and ptah present publish ${storyboard.pullRequest} to upload it.`,
   );
@@ -624,6 +644,49 @@ export function describeLeftOut(storyboard) {
     (item) =>
       `Left out, never faked: ${item.id} (${item.kind}): ${item.reason}.`,
   );
+}
+
+export function describeUncountedBenchRuns(storyboard) {
+  return (storyboard.uncountedBenchRuns ?? []).map((run) =>
+    run.hasFailed ? describeFailedBenchRun(run) : describeUnstatedResult(run),
+  );
+}
+
+function describeFailedBenchRun({ benchRun, host }) {
+  return `A bench run failed, so no bench run on ${host} proves a safety item: ${benchRun}`;
+}
+
+function describeUnstatedResult({ benchRun, host }) {
+  const leads = Object.values(BENCH_RESULTS)
+    .map((result) => describeBenchLead(host, result))
+    .join(' or ');
+  return `Not counted as proof of a safety item, since it does not open with ${leads}, followed by what was seen: ${benchRun}`;
+}
+
+export function describeUnclearChecks(storyboard) {
+  return (storyboard.unclearChecks ?? []).map(
+    (check) =>
+      `Shown as verified, but it may say a check was not run, so judge it yourself: ${check}`,
+  );
+}
+
+export function describeNotRun(storyboard) {
+  return (storyboard.notRun ?? []).map(
+    (check) =>
+      `Not shown as verified, since the PR body says it was not run: ${check}`,
+  );
+}
+
+export function describePicturesToCrop(storyboard) {
+  const pictures = listPicturesToCrop(storyboard);
+  if (pictures.length === 0) return [];
+  return [
+    `\nToo small to read on a slide: save a crop of the part that matters in ${CROPS_FOLDER}/, beside the deck page, and name it in ${NARRATION_FILE}:`,
+    ...pictures.map(
+      (picture) =>
+        `  ${picture.sceneId}: ${picture.name}, drawn at ${picture.drawnPercent}% of its size at most. Set content.${picture.cropField}, from ${picture.url}`,
+    ),
+  ];
 }
 
 function printLines(lines) {
