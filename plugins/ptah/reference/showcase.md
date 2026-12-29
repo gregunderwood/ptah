@@ -324,7 +324,10 @@ config>` with the app started by the config's `webServer` or by the project's ow
   listed name, as mDNS gives it; the list itself names each box without it, and never by
   number. The demo's Playwright config can check again before a browser opens:
   `await requireDevBox(process.env.PTAH_BOX_URL)` from `ptah/showcase/dev-box-rule.mjs` returns
-  the address or throws the refusal. The fixture's
+  the address or throws the refusal. A config Playwright loads as CommonJS, as it does a `.ts` one
+  in a project without `"type": "module"`, cannot await, so it calls `requireDevBoxSync` instead,
+  which needs Node 22.12 or later.
+  The fixture's
   [demos](https://github.com/gregunderwood/ptah/tree/main/fixture/demos) record against
   `localhost`, a dev box it lists beside `bench-box`, with the fixture app started by hand.
 - **The adapter's `video.record` records the specs** with `PTAH_VIDEOS_FOLDER` set, writing each

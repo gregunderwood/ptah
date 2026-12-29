@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findProjectRoot, findRepositoryName } from './project-root.mjs';
@@ -137,7 +137,22 @@ const LOOPBACK_NAMES = [
 
 export async function loadProjectConfig(projectRoot = findProjectRoot()) {
   const configFile = findConfigFile(projectRoot);
-  const rawConfig = await readConfigFile(configFile);
+  const rawConfig = isModule(configFile)
+    ? (await import(pathToFileURL(configFile).href)).default
+    : readJsonConfig(configFile);
+  return completeConfig(rawConfig, { configFile, projectRoot });
+}
+
+// For a caller that cannot wait, such as a Playwright config loaded as CommonJS.
+export function loadProjectConfigSync(projectRoot = findProjectRoot()) {
+  const configFile = findConfigFile(projectRoot);
+  const rawConfig = isModule(configFile)
+    ? requireModuleConfig(configFile)
+    : readJsonConfig(configFile);
+  return completeConfig(rawConfig, { configFile, projectRoot });
+}
+
+function completeConfig(rawConfig, { configFile, projectRoot }) {
   const problems = validateProjectConfig(rawConfig);
   if (problems.length > 0) {
     throw new Error(
@@ -162,12 +177,24 @@ export function findConfigFile(projectRoot) {
   return configFile;
 }
 
-async function readConfigFile(configFile) {
-  if (configFile.endsWith('.mjs')) {
-    return (await import(pathToFileURL(configFile).href)).default;
-  }
+function isModule(configFile) {
+  return configFile.endsWith('.mjs');
+}
+
+// Node loads a module without waiting only from 22.12, and never one with a top-level await.
+function requireModuleConfig(configFile) {
   try {
-    return JSON.parse(await readFile(configFile, 'utf8'));
+    return createRequire(configFile)(configFile).default;
+  } catch (error) {
+    throw new Error(
+      `cannot load ${configFile} without waiting for it: ${error.message}`,
+    );
+  }
+}
+
+function readJsonConfig(configFile) {
+  try {
+    return JSON.parse(readFileSync(configFile, 'utf8'));
   } catch (error) {
     throw new Error(`cannot read ${configFile} as JSON: ${error.message}`);
   }
