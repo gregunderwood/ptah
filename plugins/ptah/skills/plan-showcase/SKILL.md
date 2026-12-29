@@ -50,8 +50,9 @@ read that doc first.
 
 ## 4. Decide whether there is a showcase
 
-Docs-only and refactor-only work has **no showcase**: there is nothing to see beyond the diff and
-the gate. Set `"noShowcase": true` with an empty `evidence` list, size the cycle in step 5, write
+Docs-only, refactor-only and CI-only work has **no showcase**: there is nothing to see beyond the
+diff and the checks. CI-only means a change to workflows or test tooling that nobody using the product
+would notice; its PR links the CI run that proves it under Verified locally. Set `"noShowcase": true` with an empty `evidence` list, size the cycle in step 5, write
 the story in step 6, and go to step 9. A refactor that changes what a page shows or what an
 endpoint answers is not refactor-only.
 
@@ -61,8 +62,8 @@ The plan decides how much cycle the change needs, in two fields `ptah plan check
 
 - **`kindOfWork`**: `docs-only` when only docs, plans or process text change, even a doc that
   cites code; otherwise `code`. A docs-only change has no showcase, no presentation and at most 2
-  review rounds: once round 2's findings are fixed, the PR is ready to merge. Code keeps the full
-  cycle, up to 3 rounds and a deck.
+  review rounds: once round 2's findings are fixed, the PR is ready to merge. Code has up to 3
+  rounds, and a deck unless step 4 found no showcase.
 - **`models`**: a `builder` and a `reviewer`, each `{ "model": "sonnet" | "opus", "reason": "…" }`,
   the reason one line naming what decided it. Choose by how deep into code the work must dig:
   - **Sonnet** for docs, plans and process text, and for small changes contained in one place.

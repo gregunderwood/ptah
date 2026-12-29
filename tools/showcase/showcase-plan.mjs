@@ -84,10 +84,6 @@ const KIND_OF_WORK_LABELS = {
   [KINDS_OF_WORK.docsOnly]: 'Docs-only',
   [KINDS_OF_WORK.code]: 'Code',
 };
-const PRESENTATION_LABELS = {
-  [KINDS_OF_WORK.docsOnly]: 'No presentation',
-  [KINDS_OF_WORK.code]: 'A presentation once review ends',
-};
 const EVIDENCE_ITEM_KEYS = [
   'id',
   'kind',
@@ -477,7 +473,7 @@ function renderNoShowcase(plan) {
 
 function renderCycle(plan) {
   const summary = [
-    PRESENTATION_LABELS[plan.kindOfWork],
+    plan.noShowcase ? 'No presentation' : 'A presentation once review ends',
     `at most ${findReviewRoundCap(plan)} review rounds`,
     `reviewers on ${MODEL_LABELS[plan.models.reviewer.model]}`,
   ].join(', ');

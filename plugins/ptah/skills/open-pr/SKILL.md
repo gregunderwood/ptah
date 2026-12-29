@@ -58,6 +58,9 @@ because the host is then running code `main` does not have. Write a bench run as
 opens `**Bench run on <host>:**`. That lead is the only way `present` counts a bench run as the
 proof of a planned safety item.
 
+If the branch was reviewed before the PR opened, copy those rounds from the issue to the PR now, as
+the `ptah:review-round` skill says under Post the round.
+
 ## 4. Capture what the showcase plan lists
 
 Read the plan on the issue the PR closes:

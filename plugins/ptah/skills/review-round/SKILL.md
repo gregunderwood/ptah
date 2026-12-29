@@ -22,9 +22,18 @@ set and the change touches anything its `safety.triggers` name, read that doc fi
   stacked PR is another PR's branch. A finding about that lower PR goes on the lower PR: in its next
   round, or in a plain comment if its review has ended.
 - **Round 1 reviews the whole PR**, its evidence included.
-- **Rounds 2 and 3 review only what changed since the previous round.** Review the commits
-  pushed after the previous `Review round` comment, with any evidence captured again, and rule on
-  each blocking and important finding's answer:
+- **Every round names the commit it reviewed.** If the head moves before you post, review the new
+  commits too and name the last one.
+- **Rounds 2 and 3 review only what changed since the previous round**: the commits after the one it
+  names, and any evidence captured again. This lists them, leaves out what a merge from the base
+  brought in, and shows how that merge's conflicts were resolved:
+
+  ```bash
+  git log -p --remerge-diff <previous round's commit>..HEAD --not origin/<base>
+  ```
+
+- **Rounds 2 and 3 also rule on each blocking and important finding's answer**, in plain sentences
+  above the new findings. A nit's answer needs no ruling. For the rest:
   - **`**Fixed.**`**: check that it is fixed. If it is not, raise it again at its rating.
   - **`**Partly fixed.**`, `**Declined.**` or `**Left.**`**: accept the reason and drop the
     finding, or raise it again at its rating, saying why the reason does not hold.
@@ -45,10 +54,18 @@ Every planned item should have its comment on the PR, captured as the `ptah:open
 step 4 says, or be named under the PR body's `## Not captured` with a reason. Look at each piece:
 compare screenshots before with after, watch each walkthrough and terminal session, read the API
 examples and the red-green proof. A safety item is proven by the red-green spec it names or by a
-Verified locally bullet that opens `**Bench run on <host>:**`.
+Verified locally bullet that opens `**Bench run on <host>:**`. An ordinary spec or a CI job proves
+one too, once you have seen it pass at the commit you review and fail with the invariant broken on
+purpose, but the deck still calls that proof planned.
 
 - **Planned evidence that is missing**, with no sound reason under Not captured, is **important**.
 - **Evidence that shows wrong behaviour** is **blocking**, as the behaviour itself would be.
+- **Stale evidence** is a **nit** if capturing it again would show the same thing, and **important**
+  if it would not.
+- **A red-green proof that fails at the base only because the code did not exist yet** shows that the
+  behaviour is new, not that the spec catches a fault. Accept it for new behaviour if the author says
+  under Verified locally that the spec fails with that behaviour broken on purpose. For a bug fix it
+  is **important**: the spec must load at the base and fail there on the bug.
 
 If the change needs evidence the plan lacks, add it to the plan, then rate its absence important.
 Change the plan through its file, never by editing the comment, since both halves of the comment
@@ -68,7 +85,7 @@ If the issue has no plan, check instead for screenshots if the PR changes what a
 video if it is about interaction or adds or changes an end-to-end spec.
 
 If the PR adds or changes an end-to-end spec the gate does not run, run it the way the project's
-docs say.
+docs say. A CI run at the commit you review counts instead, if its log shows that spec ran and passed.
 
 ### Rate each finding
 
@@ -80,6 +97,9 @@ docs say.
 
 `dir` is an accepted abbreviation: never raise it as a finding.
 
+**A contradiction whose fix belongs in another repo** is not a finding here. Open an issue there and
+link it in a sentence above the findings. If it also makes this PR wrong, rate that as usual.
+
 ### Post the round
 
 Post **one** PR comment in this shape. `present` reads these comments to decide whether review has
@@ -88,6 +108,8 @@ ended and to show what review hardened, so keep to it:
 ```markdown
 ## Review round N
 
+Reviewed at `<commit>`. Round 1's findings 1 and 3 are fixed, and the reason for leaving 2 holds.
+
 1. **blocking**: **What is wrong, in one sentence.** `path/to/file.ts:42`, and why it matters.
 2. **important**: **What is wrong.** Where, and why.
 3. **nit**: **What could be better.** Where.
@@ -95,11 +117,27 @@ ended and to show what review hardened, so keep to it:
 Count: 1 blocking, 1 important, 1 nit.
 ```
 
+- **The first line names the commit**, then come the rulings on the previous round, from round 2 on.
+  Never put a rating in bold there: `present` would take it for a finding it cannot read.
+- **A finding raised again** is a new numbered item that names its old round and number.
 - **One numbered item per finding**, numbered straight through the round, never restarting for each
   rating. The rating comes first, in bold, then a bold one-sentence summary, then the file and line.
 - **The `Count:` line comes last**, with every rating in this order, zeros included. `present`
   refuses a round whose blocking or important count does not match the findings it reads.
 - **A round with no findings** says so in a sentence, then `Count: 0 blocking, 0 important, 0 nits.`
+
+**A finding that must stay off the PR**, such as an exposed secret or a security hole that is still
+open, goes to the user at once, in the session. Hold its place in the round, so that it is counted and
+answered, and keep the detail out of the answer too:
+
+```markdown
+1. **blocking**: **A finding sent to the user privately.**
+```
+
+**A round done before the PR opens** goes on the issue, in the same shapes, and so does its answer.
+Once the PR is open, its author copies each one to the PR, unchanged and oldest first, since
+`present` reads only the PR. These rounds count toward the cap. When the plan lists evidence, keep a
+round for the PR, because evidence is captured only there.
 
 ## As the author, after a round with blocking or important findings
 
@@ -158,13 +196,12 @@ The PR is then ready to merge. Merging is the user's call: never merge your own 
 
 ## Present the PR
 
-A docs-only PR has no presentation: once its loop ends it is ready to merge, and `ptah present`
-refuses it, saying whether review has ended.
+A PR whose plan says `"noShowcase": true`, as every docs-only plan does, has no presentation: once
+its loop ends it is ready to merge.
 
 Once the loop has ended for any other PR, with a round that found nothing, a `Nits addressed`, or
 an answered round 3, build the deck with the `ptah:present` skill. One with a round-3 finding
-declined at the cap goes to merge without a deck. A plan with no showcase still gives the story;
-with no plan, the deck tells it from the PR body. Either way it shows the checks and what review
-hardened. If `ptah present` says review has not ended, it names the round and why: fix the
+declined at the cap goes to merge without a deck. With no plan, the deck tells the story from the PR
+body. If `ptah present` says review has not ended, it names the round and why: fix the
 comment's format or finish the loop, never present around it. Then, if a reel is wanted, make it
 with `ptah reel`, as that skill's last step says.

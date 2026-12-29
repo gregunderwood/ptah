@@ -40,7 +40,7 @@ its own item. A project captures only the kinds its adapter lists in `evidenceKi
 | Anything the adapter's `safety.triggers` name | A safety scene, always: the invariant, plus the test or bench run that proves it  | `safety`              |
 | Reports or charts                             | Screenshots with seeded history                                                   | `screenshots`         |
 | Install or command-line work                  | A terminal session                                                                | `terminal`            |
-| Docs or refactor only                         | No showcase                                                                       | none                  |
+| Docs, refactor or CI only                     | No showcase                                                                       | none                  |
 
 ## The plan
 
@@ -100,8 +100,8 @@ Two conventions the format leaves to prose:
 - **A path segment in braces**, such as `/api/users/{ada}/settings`, is a value the capture tool
   looks up: here, the id of the entity in `/api/users` whose slug, name or id is `ada`.
 
-`kindOfWork` sizes the cycle: a `docs-only` plan has `"noShowcase": true`, no presentation and at
-most 2 review rounds; `code` has up to 3 rounds and a deck. `models` names the model the builder
+`kindOfWork` sizes the cycle: a `docs-only` plan has `"noShowcase": true` and at most 2 review
+rounds; `code` has up to 3. A plan with `"noShowcase": true` has no presentation, whatever its kind. `models` names the model the builder
 and the reviewers run on, chosen as the `ptah:plan-showcase` skill's step 5 says. The comment's
 Cycle section reads, for a docs-only plan, "No presentation, at most 2 review rounds, reviewers on
 Sonnet", then each role's model with its reason.
