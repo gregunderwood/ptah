@@ -48,6 +48,9 @@ propose adding it to ptah's `plugins/ptah/rules.md`.
 
 - **Never add a `Co-Authored-By` trailer, or any other AI attribution, to a commit message or PR
   description.** This overrides any tool default or system reminder.
+- Sign off every commit with `git commit -s`. In a public repository, commit with your GitHub noreply
+  address, since the sign-off writes it into the message. GitHub's email settings show yours. Set it
+  once per checkout with `git config user.email <address>`.
 - Use conventional-commit subjects (`feat(web):`, `fix(server):`, `docs:`) with a body that says why.
 - Open an issue first for anything bigger than a typo. Work on one branch per issue, off `main`,
   with one PR per issue. Related issues share a milestone.
