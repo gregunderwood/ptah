@@ -37,6 +37,16 @@ const RECORDINGS = [
   { item: TERMINAL_ITEM, file: 'terminal', isSpoken: false },
 ];
 const SLIDE_IDS = RECORDINGS.map(({ item }) => item.id);
+const [SPOKEN_SLIDE_ID, SILENT_SLIDE_ID] = SLIDE_IDS;
+const BROKEN_DECK_PAGE = 'broken.html';
+const BROKEN_DECK_SLIDES = [
+  { id: 'missing-first', hasClip: false },
+  { id: 'heard-after-missing', hasClip: true },
+  { id: 'missing-before-video', hasClip: false },
+  { id: SPOKEN_SLIDE_ID, hasClip: true },
+  { id: SILENT_SLIDE_ID, hasClip: false, isVideoMissing: true },
+  { id: 'heard-last', hasClip: true },
+];
 
 describe(
   'a deck of videos, played in a browser',
@@ -49,6 +59,7 @@ describe(
       deckDir = mkdtempSync(join(tmpdir(), 'spoken-deck-'));
       for (const recording of RECORDINGS) await makeRecording(recording);
       writeDeck();
+      writeBrokenDeck();
       browser = await chromium.launch({ channel: 'chrome' });
     });
 
@@ -80,18 +91,7 @@ describe(
       for (const slideId of SLIDE_IDS) {
         makeTone(join(deckDir, describeClip(slideId)), INTRODUCTION_SECONDS);
       }
-      const inputs = buildInputs();
-      const storyboard = buildStoryboard({
-        ...inputs,
-        plan: { ...PLAN, evidence: [...PLAN.evidence, TERMINAL_PLAN_ITEM] },
-        evidence: RECORDINGS.map(({ item, file, isSpoken }) => ({
-          ...item,
-          commit: HEAD,
-          ...(isSpoken ? { isSpoken: true } : {}),
-          files: { mp4: `${file}/${file}.mp4`, poster: `${file}/poster-1.png` },
-        })),
-        comments: [],
-      });
+      const storyboard = buildVideoStoryboard();
       const videoSlidesOnly = {
         ...storyboard,
         scenes: storyboard.scenes.filter((scene) =>
@@ -108,16 +108,65 @@ describe(
       }
     }
 
+    function buildVideoStoryboard() {
+      const inputs = buildInputs();
+      return buildStoryboard({
+        ...inputs,
+        plan: { ...PLAN, evidence: [...PLAN.evidence, TERMINAL_PLAN_ITEM] },
+        evidence: RECORDINGS.map(({ item, file, isSpoken }) => ({
+          ...item,
+          commit: HEAD,
+          ...(isSpoken ? { isSpoken: true } : {}),
+          files: { mp4: `${file}/${file}.mp4`, poster: `${file}/poster-1.png` },
+        })),
+        comments: [],
+      });
+    }
+
+    // Missing clips beside good ones, in a page of its own beside the whole deck.
+    function writeBrokenDeck() {
+      const storyboard = buildVideoStoryboard();
+      const plainScene = storyboard.scenes.find(
+        (scene) => !SLIDE_IDS.includes(scene.id),
+      );
+      const scenes = BROKEN_DECK_SLIDES.map(({ id }) => ({
+        ...(storyboard.scenes.find((scene) => scene.id === id) ?? plainScene),
+        id,
+      }));
+      const deckFiles = renderDeck(
+        { ...storyboard, scenes },
+        {
+          narrationClips: Object.fromEntries(
+            BROKEN_DECK_SLIDES.map(({ id, hasClip }) => [
+              id,
+              describeClip(hasClip ? SPOKEN_SLIDE_ID : `${id}-missing`),
+            ]),
+          ),
+        },
+      );
+      const missingVideos = BROKEN_DECK_SLIDES.filter(
+        (slide) => slide.isVideoMissing,
+      ).map(({ id }) => RECORDINGS.find(({ item }) => item.id === id).file);
+      const page = missingVideos.reduce(
+        (html, file) => html.replaceAll(`${file}/${file}.mp4`, 'missing.mp4'),
+        deckFiles['index.html'],
+      );
+      writeFileSync(join(deckDir, BROKEN_DECK_PAGE), page);
+    }
+
     function describeClip(slideId) {
       return `narration/${slideId}.mp3`;
     }
 
-    async function openDeckAt(slideId, openedIn = browser) {
+    async function openDeckAt(
+      slideId,
+      openedIn = browser,
+      pageFile = 'index.html',
+    ) {
       const page = await openedIn.newPage();
-      await page.goto(
-        `${pathToFileURL(join(deckDir, 'index.html'))}#${slideId}`,
-        { waitUntil: 'domcontentloaded' },
-      );
+      await page.goto(`${pathToFileURL(join(deckDir, pageFile))}#${slideId}`, {
+        waitUntil: 'domcontentloaded',
+      });
       await page.evaluate(watchMedia);
       return page;
     }
@@ -185,6 +234,30 @@ describe(
       assert.deepEqual(
         await page.evaluate(() => window.happened),
         SLIDE_IDS.flatMap(describeWholeSlide),
+      );
+      assert.equal(await page.evaluate(() => window.playedTogether), false);
+      await page.close();
+    });
+
+    it('plays all past missing clips and videos, hearing every good clip whole and never two at once', async () => {
+      const page = await openDeckAt(
+        BROKEN_DECK_SLIDES[0].id,
+        browser,
+        BROKEN_DECK_PAGE,
+      );
+      await page.click('[data-action="play-all"]');
+      await waitUntilReleased(page, 'play-all');
+      const happened = await page.evaluate(() => window.happened);
+      const goodSlides = BROKEN_DECK_SLIDES.filter((slide) => slide.hasClip);
+      const isOnGoodSlide = (moment) =>
+        goodSlides.some(({ id }) => moment.startsWith(`${id}: `));
+      assert.deepEqual(
+        happened.filter(isOnGoodSlide),
+        goodSlides.flatMap(({ id }) =>
+          id === SPOKEN_SLIDE_ID
+            ? describeWholeSlide(id)
+            : describeWholeSlide(id).slice(0, 2),
+        ),
       );
       assert.equal(await page.evaluate(() => window.playedTogether), false);
       await page.close();

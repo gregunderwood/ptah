@@ -330,6 +330,7 @@ export function runDeckPlayer(
   let stalledMediaTimer = null;
   let hasUnlockedSound = false;
   let playingMedia = null;
+  let playingTurn = 0;
   let mediaToPlayNext = [];
 
   function findSlideIndex(slideId) {
@@ -402,6 +403,7 @@ export function runDeckPlayer(
 
   function markPlaying(media) {
     playingMedia = media;
+    playingTurn += 1;
     setPressed(listenButton, media !== null);
     hideSoundOffer();
     watchForStall();
@@ -483,12 +485,17 @@ export function runDeckPlayer(
     else if (isPlayingAll) moveOnWhilePlayingAll();
   }
 
+  // Every introduction shares one player, and a clip that does not load fails twice, so a refusal counts only in the turn it was for.
   function playMedia(media) {
+    const turn = playingTurn;
+    const isStillItsTurn = () => turn === playingTurn;
     Promise.resolve()
       .then(() => {
-        if (media === playingMedia) return media.play();
+        if (isStillItsTurn()) return media.play();
       })
-      .catch((error) => handleRefusedMedia(media, error));
+      .catch((error) => {
+        if (isStillItsTurn()) handleRefusedMedia(media, error);
+      });
   }
 
   function isAudioBlocked(error) {
@@ -500,7 +507,7 @@ export function runDeckPlayer(
   }
 
   function handleRefusedMedia(media, error) {
-    if (isInterrupted(error) || media !== playingMedia) return;
+    if (isInterrupted(error)) return;
     if (!isAudioBlocked(error)) {
       skipBrokenMedia(media);
       return;
