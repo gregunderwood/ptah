@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import {
   PRESENTATION_MARKER,
   describeDocsOnlyRefusal,
-  describeDoubtedBenchRuns,
   describeEvidenceFreshness,
   describeGateProblem,
   describeLeftOut,
@@ -15,6 +14,8 @@ import {
   describePresentPaths,
   describeHeadProblem,
   describeStoryboardProblem,
+  describeUnclearChecks,
+  describeUncountedBenchRuns,
   findGateRun,
   findMediaProblem,
   mediaFileName,
@@ -539,13 +540,45 @@ describe('what the draft tells the presenter', () => {
     );
   });
 
-  it('names a bench run that proves nothing, and says why', () => {
+  it('names a bench run that states no result, with the form to write', () => {
     assert.deepEqual(
-      describeDoubtedBenchRuns({
-        doubtedBenchRuns: ['Bench run on host-four: pending.'],
+      describeUncountedBenchRuns({
+        uncountedBenchRuns: [
+          {
+            benchRun: 'Bench run on host-four: pending.',
+            host: 'host-four',
+            hasFailed: false,
+          },
+        ],
       }),
       [
-        'Not counted as proof of a safety item, since it mentions something that failed, is pending or was not run: Bench run on host-four: pending.',
+        'Not counted as proof of a safety item, since it does not open with **Bench run on host-four: passed.** or **Bench run on host-four: failed.**, followed by what was seen: Bench run on host-four: pending.',
+      ],
+    );
+  });
+
+  it('names a bench run that failed, and what it blocks', () => {
+    assert.deepEqual(
+      describeUncountedBenchRuns({
+        uncountedBenchRuns: [
+          {
+            benchRun: 'Bench run on host-four: failed. The line stayed high.',
+            host: 'host-four',
+            hasFailed: true,
+          },
+        ],
+      }),
+      [
+        'A bench run failed, so no bench run on host-four proves a safety item: Bench run on host-four: failed. The line stayed high.',
+      ],
+    );
+  });
+
+  it('asks the presenter to judge a check that may not have run', () => {
+    assert.deepEqual(
+      describeUnclearChecks({ unclearChecks: ['The migration was not run.'] }),
+      [
+        'Shown as verified, but it may say a check was not run, so judge it yourself: The migration was not run.',
       ],
     );
   });

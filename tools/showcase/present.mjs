@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { BENCH_RESULTS, describeBenchLead } from './bench-runs.mjs';
 import { findClosedIssue, readCapturePlan } from './capture-plan.mjs';
 import {
   KINDS_OF_WORK,
@@ -608,7 +609,8 @@ function reportGathered(storyboard, paths) {
   ]);
   printLines([
     ...describeNotRun(storyboard),
-    ...describeDoubtedBenchRuns(storyboard),
+    ...describeUnclearChecks(storyboard),
+    ...describeUncountedBenchRuns(storyboard),
     ...describePicturesToCrop(storyboard),
   ]);
   console.log(
@@ -644,10 +646,27 @@ export function describeLeftOut(storyboard) {
   );
 }
 
-export function describeDoubtedBenchRuns(storyboard) {
-  return (storyboard.doubtedBenchRuns ?? []).map(
-    (benchRun) =>
-      `Not counted as proof of a safety item, since it mentions something that failed, is pending or was not run: ${benchRun}`,
+export function describeUncountedBenchRuns(storyboard) {
+  return (storyboard.uncountedBenchRuns ?? []).map((run) =>
+    run.hasFailed ? describeFailedBenchRun(run) : describeUnstatedResult(run),
+  );
+}
+
+function describeFailedBenchRun({ benchRun, host }) {
+  return `A bench run failed, so no bench run on ${host} proves a safety item: ${benchRun}`;
+}
+
+function describeUnstatedResult({ benchRun, host }) {
+  const leads = Object.values(BENCH_RESULTS)
+    .map((result) => describeBenchLead(host, result))
+    .join(' or ');
+  return `Not counted as proof of a safety item, since it does not open with ${leads}, followed by what was seen: ${benchRun}`;
+}
+
+export function describeUnclearChecks(storyboard) {
+  return (storyboard.unclearChecks ?? []).map(
+    (check) =>
+      `Shown as verified, but it may say a check was not run, so judge it yourself: ${check}`,
   );
 }
 

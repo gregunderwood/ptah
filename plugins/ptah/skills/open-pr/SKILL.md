@@ -53,9 +53,19 @@ Closes #N.
 ```
 
 If the branch has been deployed to a real host for a bench test, say so under Verified locally,
-because the host is then running code `main` does not have. Write a bench run as a bullet that
-opens `**Bench run on <host>:**`. That lead is the only way `present` counts a bench run as the
-proof of a planned safety item.
+because the host is then running code `main` does not have. A bench run proves a planned safety item
+only when its bullet opens with the host and then its result, `passed` or `failed` and no other
+word, in exactly this form, followed by what was seen:
+
+```markdown
+- **Bench run on <host>: passed.** Cut the power twice, and both lines held their level.
+- **Bench run on <host>: failed.** The third line stayed on after the restart.
+```
+
+`present` reads nothing else in the bullet, so write `passed` only when the whole run did. One
+`failed` bullet stops every bench run on that host from proving anything. Once the fault is fixed
+and the run repeated, replace that bullet with the new result. A bullet in any other form proves
+nothing, and the draft names it.
 
 ## 4. Capture what the showcase plan lists
 
@@ -78,7 +88,7 @@ tool.
 | `api-examples`        | `ptah api-examples <pr>`: every `api-examples` item.                                                                                                    |
 | `red-green`           | `ptah red-green <pr>`: every `red-green` item.                                                                                                          |
 | `scenario-comparison` | The adapter's `scenarios.capture` command, given `<pr>`. Slow: run it in the background, and keep the time each side took in the PR body.               |
-| `safety`              | No tool. Its proof is the red-green spec it names, or a `**Bench run on <host>:**` bullet under Verified locally.                                       |
+| `safety`              | No tool. Its proof is the red-green spec it names, or a `**Bench run on <host>: passed.**` bullet under Verified locally.                               |
 | `terminal`            | `ptah terminal <pr> <id> -- <command>`, once per item, with the command its `setup` names. A credential goes in as `env NAME=value` before the command. |
 | `event-timeline`      | No tool yet. Name the item under Not captured, and put anything checked by hand under Verified locally.                                                 |
 
@@ -112,8 +122,8 @@ Capture walkthroughs again all together, since they share one comment and a run 
   environment or as `env NAME=value sh -c '... $NAME ...'`, never typed inside a script, which is
   refused.
 - **A `"capture": "now"` item** was taken before any code changed, so no tool posts it on the PR.
-  Put what it showed under Verified locally, as a `**Bench run on <host>:**` bullet for hardware,
-  or name it under Not captured.
+  Put what it showed under Verified locally in a plain bullet, or name it under Not captured. It
+  shows the state before the change, so it never takes the form that counts as a bench proof.
 - **What each tool does** is in [the showcase reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md).
 
 **If the issue has no plan**, as for one started before plans, post screenshots before and after

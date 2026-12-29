@@ -2,11 +2,13 @@ import { isAsExpected } from './api-examples.mjs';
 import { findClosedIssue } from './capture-plan.mjs';
 import { findReviewRoundCap } from './showcase-plan.mjs';
 import { VERDICTS, describeRun } from './red-green-proof.mjs';
+import { CHECK_READINGS, readCheck } from './not-run-checks.mjs';
 import {
-  describeCheckBriefly,
-  isCompletedRun,
-  isNotRunCheck,
-} from './not-run-checks.mjs';
+  BENCH_RESULTS,
+  findProvingHost,
+  namesHost,
+  readBenchRun,
+} from './bench-runs.mjs';
 import { listMaskedCredentials } from './terminal-session.mjs';
 import {
   capitalize,
@@ -56,7 +58,7 @@ const NEXT_STEP_WORDS_AT_MOST = 24;
 const SPEAKER_NOTES_LENGTH_AT_MOST = 4000;
 const SLIDE_ID_LENGTH_AT_MOST = 64;
 const RESERVED_SLIDE_IDS = ['cover'];
-const BENCH_LEAD = /^(?:\*\*)?Bench run on ([A-Za-z0-9_-]+)(?::\*\*|\*\*:|:)/;
+const CHECK_WORDS_AT_MOST = 30;
 const CONVENTIONAL_PREFIX = /^\w+(\([^)]*\))?!?:\s*/;
 const CLOSING_KEYWORD =
   /^\s*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#\d+\.?\s*$/i;
@@ -171,8 +173,9 @@ export function buildStoryboard(inputs) {
     recaptureCommands: [...new Set(stale.map((item) => item.command))],
     captured: (inputs.evidence ?? []).map((item) => item.id),
     leftOut: listLeftOutEvidence(context, scenes),
-    notRun: listNotRunChecks(context),
-    doubtedBenchRuns: listDoubtedBenchRuns(context),
+    notRun: listChecksRead(context, CHECK_READINGS.notMade),
+    unclearChecks: listChecksRead(context, CHECK_READINGS.unclear),
+    uncountedBenchRuns: listUncountedBenchRuns(context),
   };
 }
 
@@ -1089,7 +1092,7 @@ function buildSafetyScenes(context) {
 function findProofShown(context, proof) {
   const redGreenRun = findCurrentRedGreenRun(context, proof);
   if (redGreenRun) return redGreenRun;
-  const benchHost = findBenchHostNamed(context, proof);
+  const benchHost = findProvingHost(listBenchRuns(context), proof);
   if (benchHost) return `the bench run on ${benchHost} in Verified locally`;
   return null;
 }
@@ -1120,30 +1123,31 @@ function isSameSpec(specPath, proof) {
   return proof.replaceAll('`', '').trim() === specPath;
 }
 
-function findBenchHostNamed(context, proof) {
-  return (
-    listBenchHosts(context).find((host) =>
-      new RegExp(`\\b${host}\\b`, 'i').test(proof),
-    ) ?? null
+// Only a run some safety proof counts on is worth telling the author about.
+function listUncountedBenchRuns(context) {
+  const proofs = listPlanItemsOfKind(context, 'safety').flatMap(
+    (planItem) => planItem.details.provenBy,
   );
+  return listBenchRuns(context)
+    .filter(
+      ({ host, result }) =>
+        result !== BENCH_RESULTS.passed &&
+        proofs.some((proof) => namesHost(proof, host)),
+    )
+    .map(({ bullet, host, result }) => ({
+      benchRun: describeCheckBriefly(bullet),
+      host,
+      hasFailed: result === BENCH_RESULTS.failed,
+    }));
 }
 
-function listBenchHosts(context) {
-  return listBenchBullets(context)
-    .filter(isCompletedRun)
-    .map((bullet) => BENCH_LEAD.exec(bullet)[1]);
-}
-
-function listDoubtedBenchRuns(context) {
-  return listBenchBullets(context)
-    .filter((bullet) => !isCompletedRun(bullet))
-    .map(describeCheckBriefly);
-}
-
-function listBenchBullets(context) {
+function listBenchRuns(context) {
   return readBullets(
     readSection(context.pullRequest.body, 'Verified locally'),
-  ).filter((bullet) => BENCH_LEAD.test(bullet));
+  ).flatMap((bullet) => {
+    const benchRun = readBenchRun(bullet);
+    return benchRun ? [{ bullet, ...benchRun }] : [];
+  });
 }
 
 function narrateProofs(proofs) {
@@ -1170,7 +1174,10 @@ function readCheckBullets(context) {
 // The gate is shown from GitHub's check at head, never from the body's prose, which may describe an older commit.
 function buildVerifiedScenes(context) {
   const checks = readCheckBullets(context)
-    .filter((bullet) => !isGateCheck(bullet) && !isNotRunCheck(bullet))
+    .filter(
+      (bullet) =>
+        !isGateCheck(bullet) && readCheck(bullet) !== CHECK_READINGS.notMade,
+    )
     .map(describeCheck);
   const gate = context.gate ? describeGatePassed(context.gate) : null;
   const roundCap = findReviewRoundCap(context.plan);
@@ -1235,10 +1242,14 @@ function isCheckBullet(bullet) {
   return CHECK_START.test(readBoldLead(bullet) ?? bullet);
 }
 
-function listNotRunChecks(context) {
+function listChecksRead(context, reading) {
   return readCheckBullets(context)
-    .filter(isNotRunCheck)
+    .filter((bullet) => readCheck(bullet) === reading)
     .map(describeCheckBriefly);
+}
+
+function describeCheckBriefly(bullet) {
+  return limitWords(toPlainText(bullet), CHECK_WORDS_AT_MOST);
 }
 
 function isGateCheck(bullet) {
@@ -1251,7 +1262,7 @@ function describeCheck(bullet) {
   return {
     lead: toPlainText(lead ?? readFirstSentence(bullet)).replace(/[.:]$/, ''),
     detail: lead ? readFirstSentence(rest.split('\n')[0]) : '',
-    isBench: BENCH_LEAD.test(bullet),
+    isBench: readBenchRun(bullet) !== null,
   };
 }
 

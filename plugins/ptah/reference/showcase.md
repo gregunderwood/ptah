@@ -573,13 +573,17 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
   ("After merge").
 - **A scene with no evidence is left out, never faked.** Planned items nothing captured, and
   captures no slide could be made from, are listed as left out, each with why.
-- **A Verified locally bullet that opens by saying its check was not run is never shown as
-  verified**, such as one that starts `**Not run on a real host:**`, `` `lint` was not run: `` or
-  `I could not test on hardware`. It is printed instead. A bullet whose check ran stays, even if it
-  goes on to mention one that did not.
-- **A bench bullet proves a safety item only when nothing in it casts doubt**: any mention that
-  something failed, is pending or away, or was not run or tested, and it proves nothing. The draft
-  prints each such bullet. Put a run that passed in a bullet of its own.
+- **A Verified locally bullet that opens by saying its check was not made is never shown as
+  verified**, such as "Not run on a real host", "The phone layout was not checked" or "I could not
+  test on hardware". It is printed instead. A bullet whose check ran stays, even if it goes on to
+  mention one that did not. One that could be either, such as "A cancelled job was not run", stays
+  and is named for the presenter to judge.
+- **A bench run proves a safety item only from one exact form**, under "Verified locally":
+  `**Bench run on <host>: passed.**`, followed by what was seen. The only results are `passed` and
+  `failed`, and no other word in the bullet is read. One `failed` run on a host stops every bench
+  run there from proving anything. A bullet in another form, such as the older
+  `**Bench run on <host>:**`, neither proves nor blocks. The draft names each failed bullet, and
+  each one in another form with the form to write.
 - **Every full-page screenshot and terminal recording is listed as too small to read** until
   `narration.json` points its slide at a crop in the deck's `crops/` folder: `content.focus` for a
   screenshot, `content.picture` for a recording.
