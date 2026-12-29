@@ -91,7 +91,7 @@ holding:
 | `safety`              | `{ "invariant": "…", "provenBy": ["spec or bench run"] }`                                                                         |
 | `scenario-comparison` | `{ "scenarios": ["cold-start"] }`, names of files in the adapter's `scenarios.folder`                                             |
 | `event-timeline`      | `{}` for now, described in `proves` and `setup`                                                                                   |
-| `terminal`            | `{}`; `setup` names the command, run by `ptah terminal <pr> <id> -- <command>`                                                    |
+| `terminal`            | `{}` for a typed session, or `{ "steps": ["say …", "timelapse …"] }` for a plain command's lines; `setup` names the command       |
 
 Two conventions the format leaves to prose:
 
@@ -335,8 +335,8 @@ config>` with the app started by the config's `webServer` or by the project's ow
 ### Videos that speak their captions
 
 A walkthrough or terminal video on a PR speaks its own captions, in the adapter's `narration` voice,
-as each step happens. The words come from a walkthrough's `caption` verbs and a typed session's
-`say` steps.
+as each step happens. The words come from a walkthrough's `caption` verbs, a typed session's `say`
+steps, and [the lines given to a plain command](#lines-for-a-plain-command).
 
 - **A step is held until its line has been said**, as in `ptah demo`: the frame stops while the
   caption is still shown, so no line is cut or runs into the next. A sped-up wait stays sped up,
@@ -345,6 +345,10 @@ as each step happens. The words come from a walkthrough's `caption` verbs and a 
   A clip is named by a hash of its words and voice and kept in
   `dist/showcase/<pr>/spoken-captions/`, so a recapture during review voices only captions whose
   words changed.
+- **A capture speaks only in a voice somebody chose.** With neither the adapter's
+  `narration.provider` nor `PTAH_NARRATION_PROVIDER` set, the video is silent and the run says which
+  to set, since the default voice is paid. A deck, a reel and a demo still use that default.
+- **A video with no lines warns**, saying where to add them.
 - **A capture never fails for want of a voice.** When any caption cannot be voiced, as with an
   expired AWS sign-in, the run warns and posts the video silent, with its captions. Run it again
   once a voice can run; `ptah voice check` says what can.
@@ -400,9 +404,10 @@ to it. ptah checks the plan's scenario names against `scenarios.folder` and list
 ```bash
 ptah terminal <pr> <id> -- <command>...                    # posts it on the PR
 ptah terminal --plan <file> <pr> <id> -- <command>...      # for a PR that says "Part of #N"
+ptah terminal --steps <file> <pr> <id> -- <command>...     # with lines for a plain command, instead of the plan's
 ptah terminal --local <id> -- <command>...                 # into dist/showcase/local/terminal/<id>/
 ptah terminal --local --voiced <id> -- <command>...        # the same, speaking its captions
-ptah terminal --local --replace-steps <id> <steps file>    # a typed session's captions placed again
+ptah terminal --local --replace-steps <id> <steps file>    # the captions placed again
 ```
 
 - **script(1) from util-linux records it**, in a pty sized 100 × 28, and ptah turns its logs into
@@ -435,6 +440,32 @@ ptah terminal --local --replace-steps <id> <steps file>    # a typed session's c
 - **The comment**, marked `<!-- showcase-terminal:<id> -->`, one per item, gives the plan's proof,
   the command, how long it ran and how it exited, what was masked, the GIF, the player, the mp4,
   the asciicast and the transcript's end.
+
+### Lines for a plain command
+
+A command that runs by itself takes lines too, each tied to a mark in its output, never to a clock
+time. Give them in the plan item's `details.steps`, or in a file with `--steps <file>`, which wins
+over the plan's:
+
+```json
+"details": {
+  "steps": [
+    "say The server is packaged for production, which takes about two minutes.",
+    "timelapse Bundle written",
+    "say Its production dependencies are installed.",
+    "wait Package ready",
+    "say The package is ready."
+  ]
+}
+```
+
+They are a typed session's `say`, `wait`, `timelapse` and `pause` steps, as the table below
+describes. The first `say` shows from the start, and each later one from where the text before it was
+printed. `timelapse` speeds up a long stretch while the line before it is on screen and spoken, so
+every long wait needs a `say` ahead of it. A step that types is refused before anything runs. When a
+text is not in the output the recording is kept without its lines, saying which was missing, so try
+them first on a `--local` recording with `--replace-steps`, which runs nothing. A typed session
+takes none of these: its lines are in its own steps file.
 
 ### Typed sessions
 
@@ -598,6 +629,10 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
 - **The introduction always comes first, with the video still**, so two voices never overlap. A
   video started by hand cuts it short. A video with no voice plays after it too, with its captions.
 - **The introduction says what to watch for, not what happens**: the video says that itself.
+- **The first press readies every video's sound**, since Safari wants a press for each. Where a browser
+  still blocks a video's sound, the video plays muted with its captions and a **Tap for sound** button.
+- **A video that is missing, or makes no progress for 15 seconds, is skipped with a message**, so Play
+  all never waits on it for ever. One paused by hand is left alone.
 
 ### Spoken narration
 
@@ -622,8 +657,8 @@ system ffmpeg and ffprobe, and refuses a storyboard not built at the PR's head.
 
 ## Voices
 
-The deck, the reel and `ptah demo` voice their narration through one choice, the adapter's
-`narration.provider`:
+The deck, the reel, `ptah demo` and the videos captured for a PR are voiced through one choice, the
+adapter's `narration.provider`. Left unset, captures stay silent, while the rest use Polly:
 
 | `provider`     | The voice                                                                                              | Cost                                                              |
 | -------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |

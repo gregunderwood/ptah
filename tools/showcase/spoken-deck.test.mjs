@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { renderDeck } from './deck.mjs';
-import { voiceNarrationAsConfigured } from './narration-audio.mjs';
 import { speakRecording } from './spoken-recording.mjs';
 import {
   NARRATION,
@@ -72,8 +71,7 @@ describe(
         folder,
         clipsDir,
         narration: NARRATION,
-        voiceLines: (request) =>
-          voiceNarrationAsConfigured({ ...request, machine }),
+        machine,
       });
     }
 
@@ -114,8 +112,8 @@ describe(
       return `narration/${slideId}.mp3`;
     }
 
-    async function openDeckAt(slideId) {
-      const page = await browser.newPage();
+    async function openDeckAt(slideId, openedIn = browser) {
+      const page = await openedIn.newPage();
       await page.goto(
         `${pathToFileURL(join(deckDir, 'index.html'))}#${slideId}`,
         { waitUntil: 'domcontentloaded' },
@@ -154,6 +152,11 @@ describe(
         },
         true,
       );
+    }
+
+    // Runs in the page: Chrome lets a press count for five seconds, so the introduction is slowed to end after that.
+    function outlastPress() {
+      document.querySelector('.narration-audio').defaultPlaybackRate = 0.1;
     }
 
     async function waitUntilReleased(page, action) {
@@ -202,6 +205,30 @@ describe(
         slideId,
       );
       await page.close();
+    });
+
+    it('sounds its video with no press of its own, in a browser that wants a press for each player as Safari does', async () => {
+      const strictBrowser = await chromium.launch({
+        channel: 'chrome',
+        args: ['--autoplay-policy=user-gesture-required'],
+      });
+      try {
+        const [slideId] = SLIDE_IDS;
+        const page = await openDeckAt(slideId, strictBrowser);
+        await page.evaluate(outlastPress);
+        await page.click('[data-action="listen"]');
+        await waitUntilReleased(page, 'listen');
+        assert.deepEqual(
+          await page.evaluate(() => window.happened),
+          describeWholeSlide(slideId),
+        );
+        const isMuted = await page.evaluate(
+          () => document.querySelector('section.is-current video').muted,
+        );
+        assert.equal(isMuted, false);
+      } finally {
+        await strictBrowser.close();
+      }
     });
 
     it('never talks over a video started by hand', async () => {

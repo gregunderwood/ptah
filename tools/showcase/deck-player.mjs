@@ -6,6 +6,8 @@ export const SLIDE_WIDTH = 1920;
 export const SLIDE_HEIGHT = 1080;
 // Play all holds a slide with nothing to play this long, so the cover and any muted slide can still be read.
 export const SILENT_SLIDE_MILLISECONDS = 4000;
+// A video or clip that makes no progress for this long is skipped, so Play all never waits on it for ever.
+export const STALLED_MEDIA_MILLISECONDS = 15_000;
 export const NARROW_SCREEN_PIXELS = 480;
 
 // Inter and JetBrains Mono are the reel player's faces; Space Grotesk is the deck's headline face.
@@ -124,6 +126,31 @@ section > aside {
   font-variant-numeric: tabular-nums;
 }
 
+.sound-button {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-height: 56px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--player-accent);
+  color: var(--player-ink);
+  font: 600 20px 'Inter', system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sound-button[hidden] {
+  display: none;
+}
+
+.sound-button:focus-visible {
+  outline: 3px solid var(--player-text);
+  outline-offset: 2px;
+}
+
 .audio-status {
   margin: 0;
   color: var(--player-muted);
@@ -198,6 +225,7 @@ section > aside {
   }
 
   .controls,
+  .sound-button,
   .audio-status,
   .notes,
   .keys {
@@ -212,6 +240,9 @@ const NARRATION_CONTROLS = `<span class="narration-controls" role="group" aria-l
 </span>
 `;
 
+const SOUND_BUTTON = `<button type="button" class="sound-button" hidden>Tap for sound</button>
+`;
+
 const NARRATION_ELEMENTS = `<audio class="narration-audio" preload="none"></audio>
 <p class="audio-status" role="status" hidden></p>
 `;
@@ -221,6 +252,7 @@ export function renderDeckPage({
   slides,
   isNarrated = false,
   silentSlideMilliseconds = SILENT_SLIDE_MILLISECONDS,
+  stalledMediaMilliseconds = STALLED_MEDIA_MILLISECONDS,
 }) {
   const keysHelp = isNarrated
     ? 'Arrow keys or a swipe move between slides; Listen reads this slide aloud, then plays its video, and Play all does so for the whole deck; N shows the speaker notes; print to save a PDF.'
@@ -240,7 +272,7 @@ ${PLAYER_CSS}</style>
 <body>
 <main class="player">
 <div class="stage" aria-roledescription="slide deck" aria-live="polite">
-${slides.join('')}</div>
+${slides.join('')}${isNarrated ? SOUND_BUTTON : ''}</div>
 <nav class="controls" aria-label="Slides">
 <button type="button" data-action="previous" aria-label="Previous slide">←</button>
 <span class="position" aria-live="polite"></span>
@@ -251,7 +283,7 @@ ${isNarrated ? NARRATION_ELEMENTS : ''}<div class="notes" hidden></div>
 <p class="keys">${keysHelp}</p>
 </main>
 <script>
-(${runDeckPlayer.toString()})(${SLIDE_WIDTH}, ${SLIDE_HEIGHT}, ${silentSlideMilliseconds});
+(${runDeckPlayer.toString()})(${SLIDE_WIDTH}, ${SLIDE_HEIGHT}, ${silentSlideMilliseconds}, ${stalledMediaMilliseconds});
 </script>
 </body>
 </html>
@@ -263,6 +295,7 @@ export function runDeckPlayer(
   slideWidth,
   slideHeight,
   silentSlideMilliseconds,
+  stalledMediaMilliseconds,
 ) {
   const SWIPE_PIXELS_AT_LEAST = 50;
   const NEXT_KEYS = ['ArrowRight', 'ArrowDown', 'PageDown', ' '];
@@ -278,17 +311,24 @@ export function runDeckPlayer(
   const listenButton = document.querySelector('[data-action="listen"]');
   const playAllButton = document.querySelector('[data-action="play-all"]');
   const audioStatus = document.querySelector('.audio-status');
+  const soundButton = document.querySelector('.sound-button');
   const AUDIO_BLOCKED_MESSAGE =
     'This browser blocked the sound, so the words are in the notes: press N.';
   const CLIP_MISSING_MESSAGE =
     'This slide’s narration did not load; its words are in the notes.';
   const VIDEO_MUTED_MESSAGE =
-    'This browser blocked the video’s sound: turn it on with the video’s own speaker button.';
+    'This browser blocked the video’s sound: press Tap for sound on the video.';
+  const VIDEO_MISSING_MESSAGE = 'The video did not load, so it was skipped.';
+  const MEDIA_STALLED_MESSAGE =
+    'The sound or video stopped loading, so the rest of it was skipped.';
+  const videosMutedHere = new Set();
   let currentIndex = findSlideIndex(window.location.hash.slice(1));
   let swipeStartX = null;
   let isPlayingAll = false;
   let slidesToPlay = [];
   let silentSlideTimer = null;
+  let stalledMediaTimer = null;
+  let hasUnlockedSound = false;
   let playingMedia = null;
   let mediaToPlayNext = [];
 
@@ -362,6 +402,44 @@ export function runDeckPlayer(
   function markPlaying(media) {
     playingMedia = media;
     setPressed(listenButton, media !== null);
+    soundButton.hidden = true;
+    watchForStall();
+  }
+
+  function watchForStall() {
+    clearTimeout(stalledMediaTimer);
+    if (!playingMedia) return;
+    stalledMediaTimer = setTimeout(skipStalledMedia, stalledMediaMilliseconds);
+  }
+
+  function skipStalledMedia() {
+    showAudioStatus(MEDIA_STALLED_MESSAGE);
+    const stalledMedia = playingMedia;
+    playNextMedia();
+    stalledMedia.pause();
+  }
+
+  // Safari sounds a player only once it was loaded or played inside a press, so the first press loads every one.
+  function unlockSound() {
+    if (hasUnlockedSound) return;
+    hasUnlockedSound = true;
+    listAllMedia().forEach((media) => media.load());
+  }
+
+  function listAllMedia() {
+    return [narrationAudio, ...stage.querySelectorAll('video')];
+  }
+
+  // One paused by hand is waiting for its viewer, not stalled.
+  function watchProgress(media) {
+    const watchWhilePlaying = () => {
+      if (media === playingMedia) watchForStall();
+    };
+    media.addEventListener('play', watchWhilePlaying);
+    media.addEventListener('timeupdate', watchWhilePlaying);
+    media.addEventListener('pause', () => {
+      if (media === playingMedia) clearTimeout(stalledMediaTimer);
+    });
   }
 
   // In the order they play: the introduction first, then each video from its start, so two voices never overlap.
@@ -371,6 +449,7 @@ export function runDeckPlayer(
     videos.forEach((video) => {
       video.currentTime = 0;
       video.preload = 'auto';
+      if (videosMutedHere.delete(video)) video.muted = false;
     });
     if (!hasNarration(slide)) return videos;
     narrationAudio.src = slide.dataset.narration;
@@ -415,7 +494,7 @@ export function runDeckPlayer(
   function handleRefusedMedia(media, error) {
     if (isInterrupted(error) || media !== playingMedia) return;
     if (!isAudioBlocked(error)) {
-      finishMedia(media);
+      skipBrokenMedia(media);
       return;
     }
     if (media === narrationAudio) {
@@ -426,6 +505,14 @@ export function runDeckPlayer(
     playMuted(media);
   }
 
+  function skipBrokenMedia(media) {
+    if (media !== playingMedia) return;
+    showAudioStatus(
+      media === narrationAudio ? CLIP_MISSING_MESSAGE : VIDEO_MISSING_MESSAGE,
+    );
+    finishMedia(media);
+  }
+
   // A silent video may play where one with sound may not, and its captions still show.
   function playMuted(video) {
     if (video.muted) {
@@ -433,7 +520,18 @@ export function runDeckPlayer(
       return;
     }
     video.muted = true;
+    videosMutedHere.add(video);
     showAudioStatus(VIDEO_MUTED_MESSAGE);
+    soundButton.hidden = false;
+    playMedia(video);
+  }
+
+  function turnSoundOn() {
+    const video = playingMedia;
+    soundButton.hidden = true;
+    audioStatus.hidden = true;
+    videosMutedHere.delete(video);
+    video.muted = false;
     playMedia(video);
   }
 
@@ -455,6 +553,7 @@ export function runDeckPlayer(
       return;
     }
     audioStatus.hidden = true;
+    unlockSound();
     playCurrentSlide();
   }
 
@@ -468,6 +567,7 @@ export function runDeckPlayer(
 
   function startPlayingAll(chosenSlides) {
     stopMedia();
+    unlockSound();
     slidesToPlay = chosenSlides;
     isPlayingAll = true;
     setPressed(playAllButton, true);
@@ -495,8 +595,11 @@ export function runDeckPlayer(
     });
     stage.querySelectorAll('video').forEach((video) => {
       video.addEventListener('ended', () => finishMedia(video));
+      video.addEventListener('error', () => skipBrokenMedia(video));
       video.addEventListener('play', () => handleVideoStarted(video));
     });
+    listAllMedia().forEach(watchProgress);
+    soundButton.addEventListener('click', turnSoundOn);
   }
 
   function toggleNotes() {

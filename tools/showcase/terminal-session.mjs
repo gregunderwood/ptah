@@ -89,7 +89,7 @@ const CREDENTIAL_PATTERNS = [
 const USAGE = `Usage, from ptah terminal:
   terminal-session.mjs check [--local] -- <command>...
   terminal-session.mjs masked-variables -- <command>...
-  terminal-session.mjs plan-item (--pull-request <pr> | --plan <file>) --id <id> --out <item.json>
+  terminal-session.mjs plan-item (--pull-request <pr> | --plan <file>) --id <id> --out <item.json> --steps-out <steps file>
   terminal-session.mjs convert --timing <file> --io <file> --id <id> --out-dir <dir> -- <command>...
   terminal-session.mjs report --item <item.json> --out-dir <dir> --pull-request <pr> --commit <sha> --media-url <url>`;
 
@@ -464,7 +464,7 @@ export function buildSession({
   const outputEvents = shortenPauses(recording.events);
   const commandShown = findTypedSession(commandWords)
     ? []
-    : [{ seconds: 0, type: 'o', text: `${PROMPT}${commandLine}${LINE_END}` }];
+    : [{ seconds: 0, type: 'o', text: showCommand(commandLine) }];
   const outputStartsAt = commandShown.length > 0 ? PROMPT_SECONDS : 0;
   const maskedOutput = maskSecrets(
     outputEvents.map((event) => event.text),
@@ -499,6 +499,14 @@ export function buildSession({
     events,
     transcript: readTranscript(events),
   };
+}
+
+function showCommand(commandLine) {
+  return `${PROMPT}${commandLine}${LINE_END}`;
+}
+
+export function isOpeningWithCommand({ commandLine, events }) {
+  return events[0]?.text === showCommand(commandLine);
 }
 
 function combineMasked(maskedCommand, maskedOutput, field) {
@@ -776,6 +784,12 @@ async function writePlanItem(options) {
     proves: planItem.proves,
     issue: plan.issue,
   });
+  if (planItem.details.steps) {
+    writeFileSync(
+      options['steps-out'],
+      `${planItem.details.steps.join('\n')}\n`,
+    );
+  }
 }
 
 function convertRecording(options, commandWords) {
@@ -846,6 +860,7 @@ const OPTIONS = {
   plan: { type: 'string' },
   id: { type: 'string' },
   out: { type: 'string' },
+  'steps-out': { type: 'string' },
   timing: { type: 'string' },
   io: { type: 'string' },
   'out-dir': { type: 'string' },

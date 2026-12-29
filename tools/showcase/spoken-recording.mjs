@@ -32,7 +32,8 @@ import {
   runFfmpeg,
   writeJson,
 } from './video-assembly.mjs';
-import { findVoiceProvider } from './voices/voice-providers.mjs';
+import { PROVIDER_OVERRIDE_VARIABLE, readMachine } from './voices/machine.mjs';
+import { findVoiceProvider, isVoiceChosen } from './voices/voice-providers.mjs';
 import {
   RECORDING_FILES,
   findFinalVideo,
@@ -52,10 +53,13 @@ const RECORDING_KINDS = {
         readRecordingJson(folder, RECORDING_FILES.walkthrough).name,
       ),
     retimeCompanions: retimeWalkthroughFiles,
+    howToAddLines: "Add caption steps to the walkthrough's script",
   },
   terminal: {
     findVideo: (folder) => join(folder, SESSION_FILES.mp4),
     retimeCompanions: () => {},
+    howToAddLines:
+      "Add say steps to the typed session or, for any other command, give say, wait and timelapse lines in the plan item's details.steps or in a file with --steps",
   },
 };
 
@@ -68,19 +72,27 @@ export async function speakRecording({
   folder,
   clipsDir,
   narration,
+  machine = readMachine(),
   voiceLines = voiceNarrationAsConfigured,
 }) {
   const kind = RECORDING_KINDS[kindName];
   const video = kind.findVideo(folder);
   const captions = readClipCaptions(video);
   if (captions.length === 0) {
-    console.log('  It has no captions, so its video is silent.');
+    warnOfSilence(`it has no lines to speak. ${kind.howToAddLines}`);
+    return null;
+  }
+  if (!isVoiceChosen(narration, machine)) {
+    warnOfUnspokenCaptions(
+      `no voice is named, and the default one costs money. Set narration.provider in ptah.config, or ${PROVIDER_OVERRIDE_VARIABLE} for one run`,
+    );
     return null;
   }
   const voicing = await voiceCaptions({
     captions,
     clipsDir,
     narration,
+    machine,
     voiceLines,
   });
   if (!voicing) return null;
@@ -108,7 +120,13 @@ function countPlayedSeconds(recordedSeconds, holds) {
 }
 
 // All the lines or none: a video whose voice stops half way reads as broken.
-async function voiceCaptions({ captions, clipsDir, narration, voiceLines }) {
+async function voiceCaptions({
+  captions,
+  clipsDir,
+  narration,
+  machine,
+  voiceLines,
+}) {
   const spokenParts = {
     scenes: captions.map((caption, index) => ({
       id: nameCaption(index),
@@ -119,11 +137,12 @@ async function voiceCaptions({ captions, clipsDir, narration, voiceLines }) {
     storyboard: spokenParts,
     deckDir: clipsDir,
     narration,
+    machine,
     isSilenceAllowed: true,
   });
   console.log(describeVoicing(outcome));
   if (outcome.unvoiced.length > 0) {
-    warnOfSilence(
+    warnOfUnspokenCaptions(
       `${outcome.unvoiced.length} of its ${captions.length} captions could not be voiced`,
     );
     return null;
@@ -208,10 +227,14 @@ function reportSpoken({ recordedSeconds, playedSeconds, lines }, timing) {
   }
 }
 
-function warnOfSilence(reason) {
-  console.warn(
-    `warning: the video is silent, with its captions still shown: ${reason}. ptah voice check says what can speak here.`,
+function warnOfUnspokenCaptions(reason) {
+  warnOfSilence(
+    `its captions are shown but not spoken: ${reason}. ptah voice check says what can speak here`,
   );
+}
+
+function warnOfSilence(reason) {
+  console.warn(`warning: the video is silent: ${reason}.`);
 }
 
 async function main() {
@@ -224,7 +247,7 @@ async function main() {
     const { narration } = await loadProjectConfig();
     await speakRecording({ kindName, folder, clipsDir, narration });
   } catch (error) {
-    warnOfSilence(error.message);
+    warnOfUnspokenCaptions(error.message);
   }
 }
 

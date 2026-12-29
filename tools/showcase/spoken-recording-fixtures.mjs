@@ -10,7 +10,7 @@ import { buildVoice } from './voices/voice-providers.mjs';
 import { toOutputMilliseconds } from './walkthrough-timeline.mjs';
 import { finishWalkthrough } from '../walkthrough/finishing.mjs';
 
-export const NARRATION = { provider: 'chatterbox' };
+export const NARRATION = { provider: 'chatterbox', isProviderNamed: true };
 
 const CHROME = '/opt/google/chrome/chrome';
 const SILENCE_THRESHOLD = '-40dB';

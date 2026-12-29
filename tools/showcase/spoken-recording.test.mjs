@@ -13,7 +13,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseCaptionsVtt } from './clip-captions.mjs';
-import { voiceNarrationAsConfigured } from './narration-audio.mjs';
 import {
   delayPastHolds,
   retimeCaptionsVtt,
@@ -34,10 +33,19 @@ import {
   removeFolder,
   writeTerminalSession,
 } from './spoken-recording-fixtures.mjs';
+import { placeSteps } from './terminal-marks.mjs';
+import { buildSession } from './terminal-session.mjs';
+import { parseCommandLines } from './typed-steps.mjs';
 import { measureMediaSeconds } from './video-assembly.mjs';
 
 const TERMINAL_RENDERER = fileURLToPath(
   new URL('./terminal-render.mjs', import.meta.url),
+);
+const PACKAGE_COMMAND = fileURLToPath(
+  new URL('../../fixture/stand-ins/package-server.sh', import.meta.url),
+);
+const PACKAGE_STEPS = fileURLToPath(
+  new URL('../../fixture/stand-ins/package-server.steps', import.meta.url),
 );
 const WALKTHROUGH_NAME = 'made-up-tour';
 const TIMING_SLACK_SECONDS = 0.15;
@@ -177,14 +185,14 @@ describe(
 
     after(() => removeFolder(scratchDir));
 
-    function speak(kindName, folder, clipsDir) {
+    function speak(kindName, folder, clipsDir, options = {}) {
       return speakRecording({
         kindName,
         folder,
         clipsDir,
         narration: NARRATION,
-        voiceLines: (request) =>
-          voiceNarrationAsConfigured({ ...request, machine }),
+        machine,
+        ...options,
       });
     }
 
@@ -267,17 +275,98 @@ describe(
 
         assertHeardOnTheirSteps(
           listHeardStretches(join(folder, 'terminal.mp4')),
-          placeRecordedSteps(describeMarkedTimeline(), spoken.holds),
+          placeRecordedSteps(
+            describeMarkedTimeline(TERMINAL_SESSION, TERMINAL_MARKS),
+            spoken.holds,
+          ),
           TERMINAL_LINE_SECONDS,
         );
       },
     );
 
+    it(
+      'is heard at its marks in a plain command that ran for over two minutes, each long stretch sped up under its line',
+      { skip: !canPlayInChrome() },
+      async () => {
+        const folder = join(scratchDir, 'plain-command');
+        const clipsDir = join(scratchDir, 'plain-command-clips');
+        const session = buildPlainSession();
+        const steps = parseCommandLines(readFileSync(PACKAGE_STEPS, 'utf8'));
+        const marks = placeSteps(session, steps);
+        writeTerminalSession(folder, { ...session, marks });
+        execFileSync('node', [TERMINAL_RENDERER, folder]);
+        const lineSeconds = marks.captions.map(() => LONG_LINE_SECONDS);
+        for (const caption of marks.captions) {
+          keepVoicedClip(clipsDir, caption.text, LONG_LINE_SECONDS, machine);
+        }
+
+        const spoken = await speak('terminal', folder, clipsDir);
+
+        assert.ok(session.seconds > 120, `it ran for ${session.seconds} s`);
+        assert.equal(marks.timelapses.length, 3);
+        assert.ok(spoken.playedSeconds < 30);
+        assertHeardOnTheirSteps(
+          listHeardStretches(join(folder, 'terminal.mp4')),
+          placeRecordedSteps(
+            describeMarkedTimeline(session, marks),
+            spoken.holds,
+          ),
+          lineSeconds,
+        );
+      },
+    );
+
+    // What the stand-in prints, at the second it prints it, without waiting for it.
+    function buildPlainSession() {
+      const printedLines = execFileSync(PACKAGE_COMMAND, {
+        encoding: 'utf8',
+        env: { ...process.env, SECONDS_A_LINE: '0' },
+      })
+        .trimEnd()
+        .split('\n');
+      return buildSession({
+        id: 'package-server',
+        commandWords: ['npm', 'run', 'package'],
+        recording: {
+          exitCode: 0,
+          events: printedLines.map((line, index) => ({
+            seconds: index,
+            type: 'o',
+            text: `${line}\r\n`,
+          })),
+        },
+        environment: {},
+        startedAt: '2026-01-01T00:00:00.000Z',
+      });
+    }
+
+    it('never voices in the paid default when nobody named a voice, and says which setting to add', async (test) => {
+      const warn = test.mock.method(console, 'warn', () => {});
+      const folder = join(scratchDir, 'unnamed');
+      await makeWalkthroughRecording(
+        folder,
+        WALKTHROUGH_NAME,
+        WALKTHROUGH_STEPS,
+      );
+      const voiceLines = test.mock.fn();
+
+      const spoken = await speak('walkthrough', folder, scratchDir, {
+        narration: { provider: 'polly', isProviderNamed: false },
+        voiceLines,
+      });
+
+      assert.equal(spoken, null);
+      assert.equal(voiceLines.mock.callCount(), 0);
+      assert.match(
+        warn.mock.calls[0].arguments[0],
+        /Set narration\.provider in ptah\.config, or PTAH_NARRATION_PROVIDER/,
+      );
+    });
+
     // A say caption lasts until the next one, or until the last screen is no longer held.
-    function describeMarkedTimeline() {
-      const { captions, timelapses } = TERMINAL_MARKS;
+    function describeMarkedTimeline(session, { captions, timelapses }) {
       const lastScreenEnds =
-        TERMINAL_SESSION.seconds * 1000 + LAST_SCREEN_HELD_MILLISECONDS;
+        session.seconds * 1000 + LAST_SCREEN_HELD_MILLISECONDS;
       return {
         timelapses,
         captions: captions.map((caption, index) => ({

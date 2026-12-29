@@ -7,7 +7,8 @@ import {
   placeSteps,
   readPrintedText,
 } from './terminal-marks.mjs';
-import { parseTypedSteps } from './typed-steps.mjs';
+import { buildSession } from './terminal-session.mjs';
+import { parseCommandLines, parseTypedSteps } from './typed-steps.mjs';
 
 function printed(seconds, text) {
   return { seconds, type: 'o', text };
@@ -275,6 +276,37 @@ describe('refusing steps the recording does not match', () => {
     assert.throws(
       () => place('wait Password:\n'),
       /line 1: wait "Password:" is not in the recording from its start/,
+    );
+  });
+});
+
+describe('placing lines on a plain command', () => {
+  it('never takes a word of the command shown above the output for a mark in it', () => {
+    const session = buildSession({
+      id: 'package',
+      commandWords: ['make', 'package'],
+      recording: {
+        exitCode: 0,
+        events: [printed(0.5, 'compiling\r\n'), printed(2, 'package\r\n')],
+      },
+      environment: {},
+      startedAt: '2026-01-01T00:00:00.000Z',
+    });
+    const { steps } = parseTypedSteps(
+      'say It is packaged.\nwait package\nsay Done.\n',
+    );
+    assert.deepEqual(
+      placeSteps(session, steps).captions.map(
+        (caption) => caption.fromMilliseconds,
+      ),
+      [0, 3000],
+    );
+  });
+
+  it('refuses a step that types or presses, naming its line', () => {
+    assert.throws(
+      () => parseCommandLines('say Starts.\ntype ls\n'),
+      /line 2: type is for a typed session/,
     );
   });
 });

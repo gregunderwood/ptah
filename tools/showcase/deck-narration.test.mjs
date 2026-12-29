@@ -17,6 +17,7 @@ import {
 } from './storyboard-fixtures.mjs';
 
 const SILENT_SLIDE_MILLISECONDS = 20;
+const STALLED_MEDIA_MILLISECONDS = 40;
 const PROBLEM_CLIP = 'narration/problem.mp3';
 const WALKTHROUGH_CLIP = 'narration/walkthrough.mp3';
 const LAST_CLIP = 'narration/last.mp3';
@@ -35,15 +36,18 @@ function openDeck({
   isNarrated = true,
   refusePlayWith = null,
   startAt = 'cover',
+  stalledMediaMilliseconds = undefined,
 } = {}) {
   const played = [];
   const paused = [];
+  const loaded = [];
   const dom = new JSDOM(
     renderDeckPage({
       title: 'Deck',
       slides,
       isNarrated,
       silentSlideMilliseconds: SILENT_SLIDE_MILLISECONDS,
+      stalledMediaMilliseconds,
     }),
     {
       url: `https://media.example/pr/301/deck/index.html#${startAt}`,
@@ -56,6 +60,9 @@ function openDeck({
           return Promise.reject(
             new window.DOMException('refused', refusePlayWith),
           );
+        };
+        mediaPrototype.load = function load() {
+          loaded.push(this.getAttribute('src'));
         };
         mediaPrototype.pause = function pause() {
           paused.push(this.getAttribute('src'));
@@ -78,6 +85,7 @@ function openDeck({
     document,
     played,
     paused,
+    loaded,
     currentSlideId: () => document.querySelector('section.is-current').id,
     click: (action) =>
       document.querySelector(`[data-action="${action}"]`).click(),
@@ -390,8 +398,19 @@ describe('with sound blocked', () => {
     assert.deepEqual(deck.played, [WALKTHROUGH_CLIP, 'muted video']);
     assert.match(
       deck.document.querySelector('.audio-status').textContent,
-      /speaker button/,
+      /press Tap for sound/,
     );
+    const soundButton = deck.document.querySelector('.sound-button');
+    assert.equal(soundButton.hidden, false);
+    video.play = () => {
+      deck.played.push('video with sound');
+      return Promise.resolve();
+    };
+    soundButton.click();
+    await settle();
+    assert.equal(video.muted, false);
+    assert.equal(soundButton.hidden, true);
+    assert.equal(deck.played.at(-1), 'video with sound');
     deck.endVideo();
     assert.equal(deck.currentSlideId(), 'muted');
   });
@@ -408,6 +427,60 @@ describe('with sound blocked', () => {
     assert.match(
       deck.document.querySelector('.audio-status').textContent,
       /did not load/,
+    );
+  });
+});
+
+describe('a video that stops loading', () => {
+  function waitForStall() {
+    return new Promise((resolve) =>
+      setTimeout(resolve, STALLED_MEDIA_MILLISECONDS * 2),
+    );
+  }
+
+  async function playToTheVideo() {
+    const deck = openDeck({
+      startAt: 'walkthrough',
+      stalledMediaMilliseconds: STALLED_MEDIA_MILLISECONDS,
+    });
+    deck.click('play-all');
+    await settle();
+    deck.endNarration();
+    await settle();
+    return deck;
+  }
+
+  function tellVideo(deck, eventName) {
+    deck.document
+      .querySelector('section.is-current video')
+      .dispatchEvent(new deck.window.Event(eventName));
+  }
+
+  it('is skipped by Play all after a while, saying so', async () => {
+    const deck = await playToTheVideo();
+    await waitForStall();
+    assert.notEqual(deck.currentSlideId(), 'walkthrough');
+    assert.ok(deck.paused.includes('walkthrough.mp4'));
+    assert.match(
+      deck.document.querySelector('.audio-status').textContent,
+      /stopped loading/,
+    );
+  });
+
+  it('is told apart from one paused by hand', async () => {
+    const deck = await playToTheVideo();
+    tellVideo(deck, 'pause');
+    await waitForStall();
+    assert.equal(deck.currentSlideId(), 'walkthrough');
+  });
+
+  it('is skipped at once when it cannot be read, saying so', async () => {
+    const deck = await playToTheVideo();
+    tellVideo(deck, 'error');
+    assert.equal(deck.currentSlideId(), 'muted');
+    assert.match(
+      deck.document.querySelector('.audio-status').textContent,
+      /video did not load/,
     );
   });
 });

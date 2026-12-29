@@ -125,6 +125,89 @@ describe('a whole local terminal recording', { skip: !canRecord }, () => {
     );
   });
 
+  it('shows a plain command’s lines at their marks, from a file beside it', () => {
+    writeFileSync(
+      join(projectRoot, 'plain.steps'),
+      'say Two words are printed.\nwait first\nsay Then the last.\n',
+    );
+    runTerminal(
+      [
+        '--local',
+        '--steps',
+        join(projectRoot, 'plain.steps'),
+        'plain',
+        '--',
+        'printf',
+        'first\\nlast\\n',
+      ],
+      {},
+    );
+    assert.match(
+      readRecordedFile('plain', 'captions.vtt'),
+      /Two words are printed\.[^]*Then the last\./,
+    );
+  });
+
+  it('refuses lines a plain command cannot take before running it', () => {
+    writeFileSync(join(projectRoot, 'typing.steps'), 'type ls\n');
+    const run = spawnSync(
+      PTAH,
+      [
+        'terminal',
+        '--local',
+        '--steps',
+        join(projectRoot, 'typing.steps'),
+        'typing',
+        '--',
+        'touch',
+        'was-run',
+      ],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, PTAH_PROJECT_ROOT: projectRoot },
+      },
+    );
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /line 1: type is for a typed session/);
+    assert.equal(existsSync(join(projectRoot, 'was-run')), false);
+  });
+
+  it('warns that a command with no lines is silent, and says how to add them', () => {
+    const run = runTerminal(
+      ['--local', '--voiced', 'no-lines', '--', 'echo', 'printed'],
+      {},
+    );
+    assert.match(
+      run.stderr,
+      /warning: the video is silent: it has no lines to speak\. Add .*details\.steps .*--steps/,
+    );
+  });
+
+  it('keeps the clips of a recording and of its steps placed again in one folder', () => {
+    runTerminal(['--local', 'replaced', '--', ...TYPED_SESSION], {});
+    runTerminal(
+      [
+        '--local',
+        '--voiced',
+        '--replace-steps',
+        'replaced',
+        join(projectRoot, 'captioned.steps'),
+      ],
+      {
+        PTAH_NARRATION_PROVIDER: 'chatterbox',
+        XDG_DATA_HOME: join(projectRoot, 'no-voices'),
+      },
+    );
+    const clipsFolder = 'spoken-captions/terminal-replaced';
+    assert.ok(
+      existsSync(join(projectRoot, 'dist/showcase/local', clipsFolder)),
+    );
+    assert.equal(
+      existsSync(join(projectRoot, 'dist/showcase', clipsFolder)),
+      false,
+    );
+  });
+
   it('voices no local recording unless asked, since a demo speaks it itself', () => {
     const run = runTerminal(['--local', 'unasked', '--', ...TYPED_SESSION], {
       PTAH_NARRATION_PROVIDER: 'no-such-voice',

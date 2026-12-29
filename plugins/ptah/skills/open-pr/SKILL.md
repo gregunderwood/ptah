@@ -96,9 +96,9 @@ Every `ptah` command here takes `--plan <file>` before `<pr>` when the body says
 capture one screenshots item again, `ptah screenshots --item <id> <pr>` takes just that item.
 Capture walkthroughs again all together, since they share one comment and a run posts only its own.
 
-- **A walkthrough or typed session speaks its captions in its video**, in the adapter's voice. If the
-  run warns that the video is silent, the voice could not run: sign in or see `ptah voice check`,
-  then capture it again, or name it under Not captured as silent.
+- **A walkthrough or terminal recording speaks its captions in its video**, in the adapter's voice. If
+  the run warns that the video is silent, do what it says: add lines, name a voice in
+  `narration.provider`, or sign in. Then capture it again, or name it under Not captured as silent.
 - **An item that names an `app` is captured by the same command.** Each tool starts that app's
   stack, with its own start command and ports, or runs that app's walkthrough recorder, one app
   after another, so a plan with items from two apps needs nothing more. Pages or walkthroughs
