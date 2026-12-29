@@ -367,22 +367,27 @@ describe('marks printed together', () => {
     );
   });
 
-  it('waits for the rest of a line written in pieces, so none is shown half finished', () => {
+  it('finishes a line written in pieces when it was printed, before holding anything back', () => {
+    const events = [
+      printed(1, 'one'),
+      printed(1.1, ' ok'),
+      printed(1.2, '\r\n'),
+      printed(1.205, 'two: 403\r\n'),
+    ];
+    const { outputDelays } = place(
+      'wait one\nsay One.\nwait two\nsay Two.\n',
+      events,
+    );
     assert.deepEqual(
-      listOutputUnderEachCaption(
-        [
-          printed(1, 'one'),
-          printed(1.1, ' ok'),
-          printed(1.2, '\r\n'),
-          printed(1.205, 'two: 403\r\n'),
-          printed(1.206, 'three: 410\r\n'),
-        ],
-        BURST_STEPS,
-      ),
+      delayOutput(events, outputDelays).map(({ seconds, text }) => [
+        seconds,
+        text,
+      ]),
       [
-        'one ok\r\n',
-        'one ok\r\ntwo: 403\r\n',
-        'one ok\r\ntwo: 403\r\nthree: 410\r\n',
+        [1, 'one'],
+        [1.1, ' ok'],
+        [1.2, '\r\n'],
+        [2, 'two: 403\r\n'],
       ],
     );
   });
