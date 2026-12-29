@@ -1,65 +1,86 @@
-// Reads whether a Verified locally bullet says its check was not run, so a deck never shows it as verified or as proof.
+// Reads whether a Verified locally bullet says its check was not run, so a deck never shows it as verified.
 
-import { limitWords, toPlainText } from './markdown-text.mjs';
+import { splitSentences } from './markdown-text.mjs';
 
-const DESCRIPTION_WORDS_AT_MOST = 30;
+export const CHECK_READINGS = {
+  made: 'made',
+  notMade: 'not-made',
+  unclear: 'unclear',
+};
+
 const BOLD_MARK = /\*\*/g;
+const CODE_SPAN = /`[^`]+`/g;
+const CODE_STAND_IN = '`code`';
 
-const NOT = `(?:not|never)`;
-const FAILED_TO = `(?:(?:was|were|has|have|had|could|did) ${NOT}|(?:was|were|has|have|had|could|did)n['’]t)`;
 const DELAYING_WORDS = '(?: (?:yet|been|be|actually|locally|here))*';
-const CHECKED =
-  '(?:\\w+-)?(?:run|ran|test(?:ed)?|check(?:ed)?|verif(?:y|ied|iable)|tr(?:y|ied)|exercised?|measured?|played?|done)\\b';
-// "Not run twice" is what a check proved, not a check that did not run.
+const PAST_NOT = `(?:(?:was|were|has|have|had|could|did) (?:not|never)|(?:was|were|has|have|had|could|did)n['’]t)`;
+const CANNOT = `(?:cannot|can not|can['’]t)`;
+const UNABLE = `(?:(?:(?:was|were|am|are) )?(?:unable|not able))`;
+// "Not run twice" is what a check proved, not a check that was not made.
 const NOT_REPEATED = '(?! (?:twice|again|more than)\\b)';
-const NOT_CHECKED = `${NOT}${DELAYING_WORDS} ${CHECKED}${NOT_REPEATED}`;
-const FAILED_TO_CHECK = `${FAILED_TO}${DELAYING_WORDS} ${CHECKED}${NOT_REPEATED}`;
+const LOOKED_AT =
+  '(?:(?:\\w+-)?(?:test(?:ed)?|check(?:ed)?|verif(?:y|ied|iable)|tr(?:y|ied)|exercised?|measured?)\\b|(?:opened|viewed|seen)(?= (?:in|on)\\b))';
+const RAN = '(?:run|ran|done|played?)\\b';
+const MADE = `(?:${LOOKED_AT}|${RAN})${NOT_REPEATED}`;
+const NOT_MADE = `(?:not|never)${DELAYING_WORDS} ${MADE}`;
+const WAS_NOT_MADE = `(?:${PAST_NOT}${DELAYING_WORDS} ${MADE}|${CANNOT}(?: be)? ${MADE}|${UNABLE} to (?:be )?${MADE})`;
 
-const CODE_SPAN = '`[^`]+`';
 const CHECK_NOUN =
   '(?:checks?|tests?|specs?|suites?|comparisons?|scenarios?|gate|lint(?:er)?|typecheck|build|sandbox|walkthrough|shellcheck|cypress|playwright|vitest)';
-const NAMED_CHECK = `(?:the )?(?:${CODE_SPAN}|(?:(?!an? )[\\w-]+ ){0,3}${CHECK_NOUN}\\b)`;
-const NAMED_CHECKS = `${NAMED_CHECK}(?:(?:, and|,| and) ${NAMED_CHECK})*(?: itself)?`;
-const ASIDE = '(?:, which [^,]*,)?';
-const ENDS_THERE =
-  '(?: (?:here|locally|yet|at all|on this machine))*(?=\\s*(?:[.,:;(–—-]|$)|\\s+(?:since|because)\\b)';
-const SHORT_LEAD = '[^:.]{1,80}:';
+const SPECIFIC = '(?!(?:an?|any|every|each) )';
+const PLACE = '(?: (?:on|of|for|in|against|with|from|at) [^,.;:]{1,50}?)?';
+const NAMED_CHECK = `(?:the )?(?:${CODE_STAND_IN}|${SPECIFIC}(?:[\\w-]+ ){0,3}${CHECK_NOUN}\\b)`;
+const NAMED_CHECKS = `${NAMED_CHECK}(?:(?:, and|,| and) ${NAMED_CHECK})*(?: itself)?${PLACE}(?:, which [^,]*,)?`;
+const PLAIN_SUBJECT = `${SPECIFIC}(?:(?!(?:that|which|whose|and|but|when|if) )[\\w\`’'/-]+ ){0,7}?[\\w\`’'/-]+`;
+const ENDS_THERE = `(?: (?:here|locally|yet|at all|by hand))*${PLACE}(?=\\s*(?:[.,:;(–—-]|$)|\\s+(?:since|because)\\b)`;
+const REAL_PLACE =
+  '(?:here|locally|(?:on|in|against) (?:(?:the|any|a|an) )?(?:real|live|actual|hardware|phone|browser|box|device)\\b)';
 
-const OPENS_AS_NOT_RUN = new RegExp(
-  `^(?:${[
-    NOT_CHECKED,
-    `(?:untested|unverified|skipped)${ENDS_THERE}`,
-    `(?:(?:I|we) )?${FAILED_TO_CHECK}`,
-    `(?:nothing(?: here)?|no part of (?:it|this)) (?:was|has(?: been)?) ${CHECKED}${NOT_REPEATED}`,
-    `${NAMED_CHECKS}${ASIDE} (?:${NOT_CHECKED}|${FAILED_TO_CHECK})${ENDS_THERE}`,
-    `${SHORT_LEAD} (?:${NOT_CHECKED}|${FAILED_TO_CHECK})`,
-  ].join('|')})`,
+const OPENS_AS_NOT_MADE = opensWith([
+  NOT_MADE,
+  `(?:untested|unverified|skipped)${ENDS_THERE}`,
+  `(?:(?:I|we) )?${WAS_NOT_MADE}`,
+  `(?:nothing(?: here)?|no part of (?:it|this)) (?:was|has(?: been)?) ${MADE}`,
+  `nothing(?: here)? ran ${REAL_PLACE}`,
+]);
+const NAMES_CHECK_NOT_MADE = opensWith([
+  `${NAMED_CHECKS} (?:${NOT_MADE}|${WAS_NOT_MADE})${ENDS_THERE}`,
+  `${PLAIN_SUBJECT} ${PAST_NOT}${DELAYING_WORDS} ${LOOKED_AT}${NOT_REPEATED}${ENDS_THERE}`,
+  `[^:.]{1,80}: (?:${NOT_MADE}|${WAS_NOT_MADE})`,
+]);
+// These describe what the product did, so a sentence with one may report a check that passed.
+const PRODUCT_BEHAVIOUR =
+  /\b(?:cancell?ed|stale|expired|duplicate|disabled|refused|second|draft|dropped|unsigned)\b/i;
+const MADE_AFTER_ALL =
+  /\b(?:now|since then|later|afterwards)\b[^.]{0,60}\b(?:ran|run|pass(?:ed|es)?|checked|tested|verified)\b/i;
+const MENTIONS_NOT_MADE = new RegExp(
+  `\\b(?:${NOT_MADE}|${WAS_NOT_MADE}|(?:is|are)(?: not|n['’]t)${DELAYING_WORDS} ${MADE}|nothing(?: here)? ran\\b|no \\w+ (?:was|were) (?:made|run)\\b|not yet\\b)`,
   'i',
 );
 
-const LEAVES_DOUBT = new RegExp(
-  [
-    `\\b${NOT_CHECKED}`,
-    `\\b${FAILED_TO_CHECK}`,
-    "\\b(?:cannot|can[’']t|could not|couldn[’']t|unable to) (?:be )?(?:run|test|check|verif|reach)",
-    '\\b(?:untested|unverified|skipped|pending|postponed|unreachable|unavailable)\\b',
-    '(?<!right |straight )\\baway\\b',
-    '\\bfail(?:ed|s|ing|ure|ures)?\\b(?!-safe)',
-    '\\bstill to (?:do|run|come)\\b',
-  ].join('|'),
-  'i',
-);
-
-// Narrow, since a check that ran must stay on its slide even when it mentions something that did not.
-export function isNotRunCheck(bullet) {
-  return OPENS_AS_NOT_RUN.test(bullet.replace(BOLD_MARK, '').trim());
+function opensWith(patterns) {
+  return new RegExp(`^(?:${patterns.join('|')})`, 'i');
 }
 
-// Strict, since a safety item is proven only by a run nothing casts doubt on.
-export function isCompletedRun(bullet) {
-  return !LEAVES_DOUBT.test(toPlainText(bullet));
+export function readCheck(bullet) {
+  const text = bullet
+    .replace(BOLD_MARK, '')
+    .replace(CODE_SPAN, CODE_STAND_IN)
+    .trim();
+  const [firstSentence = '', ...rest] = splitSentences(text);
+  if (saysNotMade(firstSentence)) {
+    return MADE_AFTER_ALL.test(rest.join(' '))
+      ? CHECK_READINGS.unclear
+      : CHECK_READINGS.notMade;
+  }
+  return MENTIONS_NOT_MADE.test(firstSentence)
+    ? CHECK_READINGS.unclear
+    : CHECK_READINGS.made;
 }
 
-export function describeCheckBriefly(bullet) {
-  return limitWords(toPlainText(bullet), DESCRIPTION_WORDS_AT_MOST);
+function saysNotMade(sentence) {
+  return (
+    OPENS_AS_NOT_MADE.test(sentence) ||
+    (NAMES_CHECK_NOT_MADE.test(sentence) && !PRODUCT_BEHAVIOUR.test(sentence))
+  );
 }

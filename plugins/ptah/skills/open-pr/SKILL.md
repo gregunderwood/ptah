@@ -61,6 +61,15 @@ because the host is then running code `main` does not have. Write a bench run as
 opens `**Bench run on <host>:**`. That lead is the only way `present` counts a bench run as the
 proof of a planned safety item.
 
+Say in the bullet how the run ended, in plain words such as passed, held, worked, `exited 0`,
+`5 of 5` or `as it should`: with no such words it proves nothing. Anything in the bullet that failed,
+was not run or is still to do stops it being proof, so put that in a bullet of its own:
+
+```markdown
+- **Bench run on <host>:** cut the power twice; both lines held their level, and 5 of 5 checks passed.
+- The third line was not tested: it has no load yet.
+```
+
 ## 4. Capture what the showcase plan lists
 
 Read the plan on the issue the PR closes:

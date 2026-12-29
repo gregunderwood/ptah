@@ -15,7 +15,6 @@ import {
   PRESENTATION_MARKER,
   PRESENTATION_POINTER,
   describeDocsOnlyRefusal,
-  describeDoubtedBenchRuns,
   describeEvidenceFreshness,
   describeGateProblem,
   describeLeftOut,
@@ -24,6 +23,8 @@ import {
   describePresentPaths,
   describeHeadProblem,
   describeStoryboardProblem,
+  describeUnclearChecks,
+  describeUncountedBenchRuns,
   findGateRun,
   findMediaProblem,
   mediaFileName,
@@ -659,11 +660,25 @@ describe('what the draft tells the presenter', () => {
 
   it('names a bench run that proves nothing, and says why', () => {
     assert.deepEqual(
-      describeDoubtedBenchRuns({
-        doubtedBenchRuns: ['Bench run on host-four: pending.'],
+      describeUncountedBenchRuns({
+        uncountedBenchRuns: [
+          {
+            benchRun: 'Bench run on host-four: pending.',
+            problem: 'it says "host-four: pending"',
+          },
+        ],
       }),
       [
-        'Not counted as proof of a safety item, since it mentions something that failed, is pending or was not run: Bench run on host-four: pending.',
+        'Not counted as proof of a safety item, since it says "host-four: pending". Say how the run ended, in a bullet with no doubt in it: Bench run on host-four: pending.',
+      ],
+    );
+  });
+
+  it('asks the presenter to judge a check that may not have run', () => {
+    assert.deepEqual(
+      describeUnclearChecks({ unclearChecks: ['The migration was not run.'] }),
+      [
+        'Shown as verified, but it may say a check was not run, so judge it yourself: The migration was not run.',
       ],
     );
   });
