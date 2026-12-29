@@ -338,7 +338,9 @@ bin/ptah present offline fixture/showcase/stub-pull-request.json
 captions and a `timelapse` over a slow check, which `--replace-steps` places again on the recording
 without running it, answer a menu, sign in
 with a masked password, and open on `bench-box`, the fixture's dev box, or `production-box`, its
-refused host, which are refused as the showcase reference describes.
+refused host, which are refused as the showcase reference describes. `on-numbered-host` opens on
+a box given by number, which is refused everywhere, and
+`fixture/stand-ins/try-numbered-hosts.sh refused` tries more of those in both recording modes.
 
 Adding four notes repeats one action, so its repeats can play fast. The `adding-notes` walkthrough
 marks them in the script, with `scene(title, description, steps, { fast: true })`; the
