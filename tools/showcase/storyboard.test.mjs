@@ -10,6 +10,7 @@ import {
   isCapturedAt,
 } from './storyboard.mjs';
 import { countWords } from './markdown-text.mjs';
+import { placePresentationSection } from './presentation-section.mjs';
 import {
   combineEvidence,
   readEvidenceFromComments,
@@ -585,6 +586,25 @@ describe('screenshots no plan lists', () => {
     assert.equal(
       storyboard.stale[0].command,
       'ptah screenshots 270 nodes/sample-node',
+    );
+  });
+});
+
+describe('a story told from the description', () => {
+  it('never takes the Presentation section for the reason', () => {
+    const inputs = buildInputs({ plan: null });
+    const { description } = placePresentationSection(
+      'Closes #244.',
+      '## Presentation\n\n**[Open the presentation](https://media.example/deck)**: 9 slides.',
+    );
+    const pullRequest = {
+      ...inputs.pullRequest,
+      body: `${description}\n\nNodes were configured by hand.\n`,
+    };
+    const storyboard = buildStoryboard({ ...inputs, pullRequest });
+    assert.equal(
+      findScene(storyboard, 'problem').narration,
+      'Nodes were configured by hand.',
     );
   });
 });

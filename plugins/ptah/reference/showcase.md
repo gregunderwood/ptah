@@ -532,7 +532,7 @@ address. Nothing is committed to git.
 ```bash
 ptah present <pr> [--fresh]          # checks, then writes the storyboard and the deck page
 ptah present publish --local <pr>    # voices and renders the deck page again; uploads nothing
-ptah present publish <pr>            # voices, renders, uploads to the PR's deck/ folder and posts the Presentation comment
+ptah present publish <pr>            # voices, renders, uploads to the PR's deck/ folder and puts it in the PR's description
 ptah present stale <pr>              # lists stale evidence with the commands that capture it again
 ptah present offline <stub.json>     # builds the storyboard and deck from a stub PR and manifest, touching neither GitHub nor S3
 ```
@@ -557,6 +557,10 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
 - **`offline`** takes a JSON file naming `pullRequest` (number, title, body, headSha, headBranch,
   url), `plan` and `manifest` (files beside it), and `comments`. A relative media path in the
   manifest is read from the deck's folder, as the page loads it.
+- **The deck is linked from the PR's description**, in a `## Presentation` section between
+  `<!-- showcase-presentation:start -->` and `<!-- showcase-presentation:end -->`, before
+  `## What changed`. With no such heading it goes before the first heading, and with none at the end.
+  A rerun replaces the section where it is and nothing else.
 
 ### Spoken narration
 

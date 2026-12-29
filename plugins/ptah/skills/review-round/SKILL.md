@@ -165,3 +165,6 @@ with no plan, the deck tells it from the PR body. Either way it shows the checks
 hardened. If `ptah present` says review has not ended, it names the round and why: fix the
 comment's format or finish the loop, never present around it. Then, if a reel is wanted, make it
 with `ptah reel`, as that skill's last step says.
+
+The deck's link goes in the PR's description, under `## Presentation`. If a commit follows it, even a
+merge of the base branch, present again so the section names the current head.

@@ -17,6 +17,7 @@ import {
   splitSentences,
   toPlainText,
 } from './markdown-text.mjs';
+import { dropPresentationSection } from './presentation-section.mjs';
 import {
   ANSWER_LABELS,
   OUTCOMES,
@@ -768,7 +769,9 @@ function buildProblemFromPullRequest(context) {
 }
 
 function readWhyParagraph(body) {
-  const paragraphs = (body ?? '').split(/\n\s*\n/).map((text) => text.trim());
+  const paragraphs = dropPresentationSection(body)
+    .split(/\n\s*\n/)
+    .map((text) => text.trim());
   const firstProse = paragraphs.find(
     (paragraph) =>
       paragraph !== '' &&

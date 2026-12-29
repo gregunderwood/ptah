@@ -52,6 +52,10 @@ Closes #N.
 <Deploys and hardware steps still to do. Say what is deliberately left out and which issue tracks it.>
 ```
 
+Leave out `## Presentation`: `ptah present publish` adds it above What changed once review ends. When
+you rewrite the body of a PR that has one, start from the body as it is now and keep that section
+with its two marker comments.
+
 If the branch has been deployed to a real host for a bench test, say so under Verified locally,
 because the host is then running code `main` does not have. Write a bench run as a bullet that
 opens `**Bench run on <host>:**`. That lead is the only way `present` counts a bench run as the

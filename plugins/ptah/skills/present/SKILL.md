@@ -1,6 +1,6 @@
 ---
 name: present
-description: Build a deck that tells a PR's story from its showcase plan and evidence, once review has ended, publish it to the PR's media folder and post its link on the PR. Covers the storyboard, recapturing stale evidence, the narration, previewing and publishing the deck page, and the Presentation comment. Use after "Nits addressed", or when asked to present a PR or refresh its deck.
+description: Build a deck that tells a PR's story from its showcase plan and evidence, once review has ended, publish it to the PR's media folder and put its link in the PR's description. Covers the storyboard, recapturing stale evidence, the narration, previewing and publishing the deck page, and the PR's Presentation section. Use after "Nits addressed", or when asked to present a PR or refresh its deck.
 ---
 
 # Present a PR
@@ -129,11 +129,16 @@ ptah present publish <pr>
 It refuses a storyboard built before the PR's head. It voices any slide whose words have no clip
 yet, reusing the clips already published, renders the page again, uploads `index.html`,
 `deck.css`, any crops in `crops/` and the clips in `narration/` to the PR's `deck/` folder under
-the adapter's media prefix, and posts, or updates, the comment marked
-`<!-- showcase-presentation -->` with the deck's link and the stale and left-out evidence. A rerun
-replaces the deck under the same URL and updates the same comment.
+the adapter's media prefix. A rerun replaces the deck under the same URL.
 
-Open the link from the comment to check the published deck: every picture shows, the walkthrough
+It then puts a `## Presentation` section in the PR's description, after the opening text and before
+`## What changed`: the deck's link, its slides, the commit it was built at and when, and the stale
+and left-out evidence. The section sits between two marker comments, so a rerun replaces it alone
+and leaves every other word as it is. A `## Presentation` section somebody wrote by hand is replaced
+too, so move anything worth keeping out of it first. An older Presentation comment becomes a pointer
+to the description.
+
+Open the link from the description to check the published deck: every picture shows, the walkthrough
 slide plays its video, and Play all reads the deck through. Anyone who can read the PR can open it.
 
 ### The narration's voice and cost
