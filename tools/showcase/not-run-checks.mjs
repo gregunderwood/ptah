@@ -50,7 +50,7 @@ const NAMES_CHECK_NOT_MADE = opensWith([
 ]);
 // These describe what the product did, so a sentence with one may report a check that passed.
 const PRODUCT_BEHAVIOUR =
-  /\b(?:cancell?ed|stale|expired|duplicate|disabled|refused|second|draft|dropped|unsigned)\b/i;
+  /\b(?:cancell?ed|stale|expired|duplicate|disabled|refused|second|draft|dropped|unsigned|passwords?|tokens?|signatures?|certificates?|credentials?|permissions?)\b/i;
 const MADE_AFTER_ALL =
   /\b(?:now|since then|later|afterwards)\b[^.]{0,60}\b(?:ran|run|pass(?:ed|es)?|checked|tested|verified)\b/i;
 const MENTIONS_NOT_MADE = new RegExp(
