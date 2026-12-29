@@ -133,10 +133,18 @@ the adapter's media prefix. A rerun replaces the deck under the same URL.
 
 It then puts a `## Presentation` section in the PR's description, after the opening text and before
 `## What changed`: the deck's link, its slides, the commit it was built at and when, and the stale
-and left-out evidence. The section sits between two marker comments, so a rerun replaces it alone
-and leaves every other word as it is. A `## Presentation` section somebody wrote by hand is replaced
-too, so move anything worth keeping out of it first. An older Presentation comment becomes a pointer
-to the description.
+and left-out evidence. An older Presentation comment becomes a pointer to the description.
+
+Publishing never removes text ptah did not write. The section sits between two marker comments, and
+a rerun replaces it alone:
+
+- **Write nothing between the markers.** Text there, or a marker that is missing, doubled or out of
+  order, stops the publish with a failure. The deck is published by then and the message gives its
+  link, but the description is left as it was. Make the repair the message names in the description,
+  then run `ptah present publish <pr>` again.
+- **A `## Presentation` section somebody wrote by hand is replaced only when it links to one of this
+  project's decks.** The heading and the line with the link go, and are printed. Anything else in it
+  stays, below the new section.
 
 Open the link from the description to check the published deck: every picture shows, the walkthrough
 slide plays its video, and Play all reads the deck through. Anyone who can read the PR can open it.

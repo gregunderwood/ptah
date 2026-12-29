@@ -26,7 +26,13 @@ import {
   gitHubDescriptions,
   gitHubIssueComments,
 } from './plan-comment.mjs';
-import { placePresentationSection } from './presentation-section.mjs';
+import {
+  DamagedSectionError,
+  HOW_TO_WATCH,
+  LEFT_OUT_LEAD,
+  STALE_LEAD,
+  placePresentationSection,
+} from './presentation-section.mjs';
 import { describeReviewState } from './review-rounds.mjs';
 import {
   NARRATION_FILE,
@@ -69,6 +75,7 @@ const USAGE = `Usage, from ptah present:
 
 const GATHER_COMMAND = 'gather';
 const OFFLINE_COMMAND = 'offline';
+const OWN_DECK_PATH = /\d+\/deck\/index\.html$/;
 const WEB_ADDRESS = /^https?:\/\//;
 const COMMANDS = {
   [GATHER_COMMAND]: {
@@ -215,18 +222,18 @@ export function renderPresentationSection(storyboard, deckUrl) {
   const lines = [
     '## Presentation',
     '',
-    `**[Open the presentation](${deckUrl})**: ${storyboard.scenes.length + 1} slides, built at \`${shortenCommit(storyboard.head)}\` on ${describeBuildTime(storyboard.builtAt)}. Play all reads it aloud, the arrow keys or a swipe move between slides, and N shows the speaker notes.`,
+    `**[Open the presentation](${deckUrl})**: ${storyboard.scenes.length + 1} slides, built at \`${shortenCommit(storyboard.head)}\` on ${describeBuildTime(storyboard.builtAt)}. ${HOW_TO_WATCH}`,
   ];
   if (storyboard.stale.length > 0) {
     lines.push(
       '',
-      `Changed since capture and not recaptured: ${storyboard.stale.map((item) => `\`${item.id}\` at \`${shortenCommit(item.commit ?? 'unknown')}\``).join(', ')}.`,
+      `${STALE_LEAD} ${storyboard.stale.map((item) => `\`${item.id}\` at \`${shortenCommit(item.commit ?? 'unknown')}\``).join(', ')}.`,
     );
   }
   if (storyboard.leftOut.length > 0) {
     lines.push(
       '',
-      `Not in the deck: ${storyboard.leftOut.map((item) => `\`${item.id}\` (${item.reason})`).join(', ')}.`,
+      `${LEFT_OUT_LEAD} ${storyboard.leftOut.map((item) => `\`${item.id}\` (${item.reason})`).join(', ')}.`,
     );
   }
   return lines.join('\n');
@@ -248,19 +255,37 @@ export function describeDocsOnlyRefusal(reviewState) {
 export async function publishPresentation(
   pullRequest,
   section,
+  deckUrl,
   descriptions,
   issueComments,
 ) {
   const currentDescription = await descriptions.read(pullRequest);
-  const { description, placement } = placePresentationSection(
+  const placed = placeOrExplain(
+    pullRequest,
     currentDescription,
     section,
+    deckUrl,
   );
-  if (description !== currentDescription) {
-    await descriptions.write(pullRequest, description);
+  if (placed.description !== currentDescription) {
+    await descriptions.write(pullRequest, placed.description);
   }
   await pointOldCommentsAtDescription(pullRequest, issueComments);
-  return placement;
+  return placed;
+}
+
+function placeOrExplain(pullRequest, description, section, deckUrl) {
+  try {
+    return placePresentationSection(
+      description,
+      section,
+      deckUrl.replace(OWN_DECK_PATH, ''),
+    );
+  } catch (error) {
+    if (!(error instanceof DamagedSectionError)) throw error;
+    throw new Error(
+      `the deck is published, at ${deckUrl}, but the description of #${pullRequest} was left as it is. In its Presentation section, ${error.message}, then run ptah present publish ${pullRequest} again.`,
+    );
+  }
 }
 
 // Decks were linked from a comment before, and one left as it was would show an old commit.
@@ -719,15 +744,17 @@ function renderFromStoryboard(pullRequestNumber, { config }) {
 async function describeDeckOnPullRequest(pullRequestNumber, deckUrl) {
   const paths = describePresentPaths(pullRequestNumber);
   const { storyboard } = readNarratedStoryboard(paths);
-  const placement = await publishPresentation(
+  const { placement, removedText } = await publishPresentation(
     pullRequestNumber,
     renderPresentationSection(storyboard, deckUrl),
+    deckUrl,
     gitHubDescriptions,
     gitHubIssueComments,
   );
   console.log(
     `The Presentation section of #${pullRequestNumber}'s description was ${placement}.`,
   );
+  if (removedText) console.log(`It took the place of:\n${removedText}`);
 }
 
 function runGit(gitArguments) {

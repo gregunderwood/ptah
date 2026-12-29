@@ -213,6 +213,7 @@ describe('the Presentation section', () => {
 describe('publishing the presentation', () => {
   const DESCRIPTION =
     'Closes #1.\n\nWhy.\n\n## What changed\n\n- **A list.**\n';
+  const DECK_URL = 'https://media.example/pr/notes/270/deck/index.html';
 
   function buildGitHub(description, comments = []) {
     const gitHub = { description, writes: 0, comments };
@@ -235,29 +236,70 @@ describe('publishing the presentation', () => {
   }
 
   function publish({ descriptions, issueComments }, section) {
-    return publishPresentation(270, section, descriptions, issueComments);
+    return publishPresentation(
+      270,
+      section,
+      DECK_URL,
+      descriptions,
+      issueComments,
+    );
+  }
+
+  function renderSectionAt(head) {
+    return renderPresentationSection(
+      { ...buildStoryboard(buildInputs()), head },
+      DECK_URL,
+    );
   }
 
   it('leaves one section after two runs, keeps an edit made between them, and posts no comment', async () => {
     const stub = buildGitHub(DESCRIPTION);
-    assert.equal(await publish(stub, 'built at `aaa`'), 'added');
+    const first = await publish(stub, renderSectionAt('aaaaaaa'));
+    assert.equal(first.placement, 'added');
     stub.gitHub.description = stub.gitHub.description.replace(
       'Why.',
       'Why, said better.',
     );
-    assert.equal(await publish(stub, 'built at `bbb`'), 'updated');
+    const second = await publish(stub, renderSectionAt('bbbbbbb'));
+    assert.equal(second.placement, 'updated');
     assert.equal(
       stub.gitHub.description,
-      `Closes #1.\n\nWhy, said better.\n\n${SECTION_START}\nbuilt at \`bbb\`\n${SECTION_END}\n\n## What changed\n\n- **A list.**\n`,
+      `Closes #1.\n\nWhy, said better.\n\n${SECTION_START}\n${renderSectionAt('bbbbbbb')}\n${SECTION_END}\n\n## What changed\n\n- **A list.**\n`,
     );
     assert.deepEqual(stub.gitHub.comments, []);
   });
 
   it('writes nothing when the section already says the same', async () => {
     const stub = buildGitHub(DESCRIPTION);
-    await publish(stub, 'the same');
-    await publish(stub, 'the same');
+    await publish(stub, renderSectionAt('aaaaaaa'));
+    await publish(stub, renderSectionAt('aaaaaaa'));
     assert.equal(stub.gitHub.writes, 1);
+  });
+
+  it('writes nothing over a damaged section, and says how to repair it and where the deck is', async () => {
+    const comment = { id: 7, body: `${PRESENTATION_MARKER}\nold link` };
+    const stub = buildGitHub(`${SECTION_START}\n\n${DESCRIPTION}`, [comment]);
+    await assert.rejects(
+      publish(stub, renderSectionAt('aaaaaaa')),
+      (error) =>
+        error.message.includes(`the deck is published, at ${DECK_URL}`) &&
+        error.message.includes('on line 1') &&
+        error.message.includes('Delete every one of them') &&
+        error.message.includes('run ptah present publish 270 again'),
+    );
+    assert.equal(stub.gitHub.writes, 0);
+    assert.match(comment.body, /old link/);
+  });
+
+  it('takes the place of a hand-written section that links to a deck of this project, and hands back what it removed', async () => {
+    const written = `## Presentation\n\n**[Open the presentation](${DECK_URL})**: 19 slides, built at \`aaaaaaa\`, this PR's current head. Play all reads it aloud.`;
+    const stub = buildGitHub(`Why.\n\n${written}\n\n## What changed\n`);
+    const { removedText } = await publish(stub, renderSectionAt('bbbbbbb'));
+    assert.equal(removedText, written.replace('\n\n', '\n'));
+    assert.equal(
+      stub.gitHub.description,
+      `Why.\n\n${SECTION_START}\n${renderSectionAt('bbbbbbb')}\n${SECTION_END}\n\n## What changed\n`,
+    );
   });
 
   it('turns an older Presentation comment into a pointer, and touches no other', async () => {
@@ -265,7 +307,7 @@ describe('publishing the presentation', () => {
       { id: 7, body: `${PRESENTATION_MARKER}\n## Presentation\n\nold link` },
       { id: 8, body: '## Review round 1' },
     ]);
-    await publish(stub, 'the deck');
+    await publish(stub, renderSectionAt('aaaaaaa'));
     assert.deepEqual(stub.gitHub.comments, [
       { id: 7, body: PRESENTATION_POINTER },
       { id: 8, body: '## Review round 1' },
