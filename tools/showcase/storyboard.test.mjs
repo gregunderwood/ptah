@@ -1871,9 +1871,9 @@ describe('a check the PR body says was not run', () => {
       },
     });
     return {
-      shown: findScene(storyboard, 'verified').content.checks.map(
-        (check) => check.lead,
-      ),
+      shown: storyboard.scenes
+        .filter((scene) => scene.layout === 'verified')
+        .flatMap((scene) => scene.content.checks.map((check) => check.lead)),
       notRun: storyboard.notRun,
       storyboard,
     };
@@ -1889,11 +1889,28 @@ describe('a check the PR body says was not run', () => {
     '**The source check**, which needs a mirror, was not run locally.',
     '**The source check**: not run, for lack of a mirror.',
     '**No part of it has run on a real box.** Only in a container.',
+    '`round-trip` not run: this change touches no migration or server code.',
+    '`round-trip` was not run here, since nothing in this change touches the schema.',
+    '`npm run lint:shell` could not run here: shellcheck is not installed on this machine.',
+    '`lint` and `synth` were not run, and CI ran no task for them.',
+    'The host tests, `lint:shell` and `synth` were not run locally: CI runs them.',
+    'Cypress itself was not run.',
+    'The gate was not run: only one workflow condition changes.',
+    'Not done: shellcheck is not installed here, so there is no shellcheck target.',
+    '**Not done here:** no snapshot was taken.',
+    'Not verifiable here: real hardware. This is tools only, with no app code.',
+    'I could not test on hardware: there is none here.',
+    'I did not run the full sandbox, because its ports may be in use.',
+    '**Not hardware-tested.** The change is covered by its unit tests only.',
+    'Not tested against a real broker or agents.',
+    'Nothing was run against the real settings file.',
+    'Phone layout: not tested, for lack of a phone.',
+    'Bench run on host-four: not run.',
   ]) {
     it(`is never shown as verified: ${bullet}`, () => {
       const { shown, notRun } = buildVerified([bullet, '**The form works.**']);
       assert.deepEqual(shown, ['The form works']);
-      assert.deepEqual(notRun, [bullet.replaceAll('**', '')]);
+      assert.deepEqual(notRun, [bullet.replaceAll(/\*\*|`/g, '')]);
     });
   }
 
@@ -1903,18 +1920,53 @@ describe('a check the PR body says was not run', () => {
       '**The job does not run twice.** A second start is refused.',
       '**The form keeps its values.** The phone layout was not checked.',
       'The site check: 3 passed, 1 skipped.',
+      'The remote migration check, with stubbed `sudo`: a clean run gives 0; killed by signal 3, did not run with a stale status 3, gives 1.',
+      '**A cancelled job was not run.** The spec shows the queue drops it.',
+      '**The migration was not run twice.** The second start found it done.',
+      '**Skipped specs are named.** Each with its reason.',
+      '`lint:shell` passes from its container, since it is not installed locally.',
+      '**An unsigned release** could not be verified once downloaded, and was refused.',
+      '**No request left the site’s own origin** while the pages loaded.',
     ];
     const { shown, notRun } = buildVerified(bullets);
     assert.equal(shown.length, bullets.length);
     assert.deepEqual(notRun, []);
   });
 
-  it('proves nothing, though it names the bench', () => {
-    const { storyboard } = buildVerified([
-      '**Bench run on host-four:** not run, since the host is away.',
-      '**The form works.**',
-    ]);
-    const safety = findScene(storyboard, 'nothing-sent-unseen');
-    assert.ok(safety.content.proofs.every((proof) => proof.shownBy === null));
+  function listProvenByBench(bullet) {
+    const { storyboard } = buildVerified([bullet, '**The form works.**']);
+    return findScene(storyboard, 'nothing-sent-unseen').content.proofs.filter(
+      (proof) => proof.shownBy !== null,
+    );
+  }
+
+  for (const doubt of [
+    'Bench run on host-four: not run.',
+    '**Bench run on host-four:** not run, since the host is away.',
+    '**Bench run on host-four:** not done, the host is away.',
+    '**Bench run on host-four:** the host was away, so it was not run.',
+    '**Bench run on host-four:** pending.',
+    '**Bench run on host-four:** could not be tested without a load.',
+    '**Bench run on host-four:** couldn’t reach it.',
+    '**Bench run on host-four:** failed midway, with nothing left on.',
+    '**Bench run on host-four:** The agent restarted. The cut-off was not tested.',
+    '**Bench run on host-four:** Two steps:\n  - the restart passed;\n  - the cut-off has not yet run.',
+  ]) {
+    it(`proves no safety item, though it names the bench: ${doubt}`, () => {
+      assert.deepEqual(listProvenByBench(doubt), []);
+      assert.equal(
+        buildVerified([doubt]).storyboard.doubtedBenchRuns.length,
+        1,
+      );
+    });
+  }
+
+  it('is told from a bench run that was made, with a bold lead or not', () => {
+    for (const bullet of [
+      '**Bench run on host-four:** Stopped the agent, and each line went to its fail-safe level right away.',
+      'Bench run on host-four: each line fell, and nothing else changed.',
+    ]) {
+      assert.equal(listProvenByBench(bullet).length, 1, bullet);
+    }
   });
 });
