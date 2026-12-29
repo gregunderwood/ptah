@@ -97,9 +97,9 @@ the verified slide, which come straight from the PR body's bold leads. A lead th
 check guards against ("A spec that proves nothing") reads like a defect on screen; say what was
 checked instead. Keep `onScreen` to 12 words; the render refuses more. Never add a claim the
 evidence does not show: a safety proof marked not shown stays planned. A bench proof counts only
-from a "Verified locally" bullet that opens `Bench run on <host>:` (bold allowed) for a proof
-naming that host, and a spec proof only from the red-green spec at exactly its path; ask the
-author to add the lead rather than reading a proof from prose.
+from a "Verified locally" bullet that opens `**Bench run on <host>: passed.**` for a proof naming
+that host, with no bench run on it that `failed`, and a spec proof only from the red-green spec at
+exactly its path; ask the author to write that form rather than reading a proof from prose.
 
 Step 1 names each picture that is too small to read on its slide. Crop it: download the shot from
 its url, save the crop in `dist/showcase/<pr>/deck/crops/`, and set the scene's `content.focus` to

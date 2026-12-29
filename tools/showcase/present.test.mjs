@@ -658,18 +658,36 @@ describe('what the draft tells the presenter', () => {
     );
   });
 
-  it('names a bench run that proves nothing, and says why', () => {
+  it('names a bench run that states no result, with the form to write', () => {
     assert.deepEqual(
       describeUncountedBenchRuns({
         uncountedBenchRuns: [
           {
             benchRun: 'Bench run on host-four: pending.',
-            problem: 'it says "host-four: pending"',
+            host: 'host-four',
+            hasFailed: false,
           },
         ],
       }),
       [
-        'Not counted as proof of a safety item, since it says "host-four: pending". Say how the run ended, in a bullet with no doubt in it: Bench run on host-four: pending.',
+        'Not counted as proof of a safety item, since it does not open with **Bench run on host-four: passed.** or **Bench run on host-four: failed.**, followed by what was seen: Bench run on host-four: pending.',
+      ],
+    );
+  });
+
+  it('names a bench run that failed, and what it blocks', () => {
+    assert.deepEqual(
+      describeUncountedBenchRuns({
+        uncountedBenchRuns: [
+          {
+            benchRun: 'Bench run on host-four: failed. The line stayed high.',
+            host: 'host-four',
+            hasFailed: true,
+          },
+        ],
+      }),
+      [
+        'A bench run failed, so no bench run on host-four proves a safety item: Bench run on host-four: failed. The line stayed high.',
       ],
     );
   });

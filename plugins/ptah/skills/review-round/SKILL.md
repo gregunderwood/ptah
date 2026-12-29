@@ -42,7 +42,10 @@ Every planned item should have its comment on the PR, captured as the `ptah:open
 step 4 says, or be named under the PR body's `## Not captured` with a reason. Look at each piece:
 compare screenshots before with after, watch each walkthrough and terminal session, read the API
 examples and the red-green proof. A safety item is proven by the red-green spec it names or by a
-Verified locally bullet that opens `**Bench run on <host>:**`.
+Verified locally bullet that opens `**Bench run on <host>: passed.**`, then says what was seen. One
+that opens `**Bench run on <host>: failed.**` outweighs every pass on that host. The tools read only
+that result, so check that what the bullet says was seen agrees with it: a `passed` that the rest
+of the bullet contradicts is **blocking**.
 
 - **Planned evidence that is missing**, with no sound reason under Not captured, is **important**.
 - **Evidence that shows wrong behaviour** is **blocking**, as the behaviour itself would be.

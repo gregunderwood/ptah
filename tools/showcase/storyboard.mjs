@@ -3,7 +3,12 @@ import { findClosedIssue } from './capture-plan.mjs';
 import { findReviewRoundCap } from './showcase-plan.mjs';
 import { VERDICTS, describeRun } from './red-green-proof.mjs';
 import { CHECK_READINGS, readCheck } from './not-run-checks.mjs';
-import { findBenchRunProblem } from './bench-outcomes.mjs';
+import {
+  BENCH_RESULTS,
+  findProvingHost,
+  namesHost,
+  readBenchRun,
+} from './bench-runs.mjs';
 import { listMaskedCredentials } from './terminal-session.mjs';
 import {
   capitalize,
@@ -55,7 +60,6 @@ const SPEAKER_NOTES_LENGTH_AT_MOST = 4000;
 const SLIDE_ID_LENGTH_AT_MOST = 64;
 const RESERVED_SLIDE_IDS = ['cover'];
 const CHECK_WORDS_AT_MOST = 30;
-const BENCH_LEAD = /^(?:\*\*)?Bench run on ([A-Za-z0-9_-]+)(?::\*\*|\*\*:|:)/;
 const CONVENTIONAL_PREFIX = /^\w+(\([^)]*\))?!?:\s*/;
 const CLOSING_KEYWORD =
   /^\s*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#\d+\.?\s*$/i;
@@ -1078,7 +1082,7 @@ function buildSafetyScenes(context) {
 function findProofShown(context, proof) {
   const redGreenRun = findCurrentRedGreenRun(context, proof);
   if (redGreenRun) return redGreenRun;
-  const benchHost = findBenchHostNamed(context, proof);
+  const benchHost = findProvingHost(listBenchRuns(context), proof);
   if (benchHost) return `the bench run on ${benchHost} in Verified locally`;
   return null;
 }
@@ -1109,17 +1113,6 @@ function isSameSpec(specPath, proof) {
   return proof.replaceAll('`', '').trim() === specPath;
 }
 
-function findBenchHostNamed(context, proof) {
-  const benchRun = listBenchRuns(context).find(
-    ({ host, problem }) => problem === null && namesHost(proof, host),
-  );
-  return benchRun?.host ?? null;
-}
-
-function namesHost(proof, host) {
-  return new RegExp(`\\b${host}\\b`, 'i').test(proof);
-}
-
 // Only a run some safety proof counts on is worth telling the author about.
 function listUncountedBenchRuns(context) {
   const proofs = listPlanItemsOfKind(context, 'safety').flatMap(
@@ -1127,23 +1120,24 @@ function listUncountedBenchRuns(context) {
   );
   return listBenchRuns(context)
     .filter(
-      ({ host, problem }) =>
-        problem !== null && proofs.some((proof) => namesHost(proof, host)),
+      ({ host, result }) =>
+        result !== BENCH_RESULTS.passed &&
+        proofs.some((proof) => namesHost(proof, host)),
     )
-    .map(({ bullet, problem }) => ({
+    .map(({ bullet, host, result }) => ({
       benchRun: describeCheckBriefly(bullet),
-      problem,
+      host,
+      hasFailed: result === BENCH_RESULTS.failed,
     }));
 }
 
 function listBenchRuns(context) {
-  return readBullets(readSection(context.pullRequest.body, 'Verified locally'))
-    .filter((bullet) => BENCH_LEAD.test(bullet))
-    .map((bullet) => ({
-      bullet,
-      host: BENCH_LEAD.exec(bullet)[1],
-      problem: findBenchRunProblem(bullet),
-    }));
+  return readBullets(
+    readSection(context.pullRequest.body, 'Verified locally'),
+  ).flatMap((bullet) => {
+    const benchRun = readBenchRun(bullet);
+    return benchRun ? [{ bullet, ...benchRun }] : [];
+  });
 }
 
 function narrateProofs(proofs) {
@@ -1258,7 +1252,7 @@ function describeCheck(bullet) {
   return {
     lead: toPlainText(lead ?? readFirstSentence(bullet)).replace(/[.:]$/, ''),
     detail: lead ? readFirstSentence(rest.split('\n')[0]) : '',
-    isBench: BENCH_LEAD.test(bullet),
+    isBench: readBenchRun(bullet) !== null,
   };
 }
 
