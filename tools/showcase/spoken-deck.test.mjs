@@ -135,9 +135,11 @@ describe(
         medium.tagName === 'AUDIO'
           ? 'introduction'
           : `${medium.closest('section').id} video`;
-      for (const moment of ['playing', 'ended']) {
+      // Not 'playing', which a browser fires again whenever a slow machine makes it rebuffer.
+      const moments = { play: 'started', ended: 'ended' };
+      for (const [eventName, moment] of Object.entries(moments)) {
         document.addEventListener(
-          moment,
+          eventName,
           ({ target }) =>
             window.happened.push(
               `${document.querySelector('section.is-current').id}: ${describeMedium(target)} ${moment}`,
@@ -166,9 +168,9 @@ describe(
 
     function describeWholeSlide(slideId) {
       return [
-        `${slideId}: introduction playing`,
+        `${slideId}: introduction started`,
         `${slideId}: introduction ended`,
-        `${slideId}: ${slideId} video playing`,
+        `${slideId}: ${slideId} video started`,
         `${slideId}: ${slideId} video ended`,
       ];
     }
@@ -206,14 +208,16 @@ describe(
       const [slideId] = SLIDE_IDS;
       const page = await openDeckAt(slideId);
       await page.click('[data-action="listen"]');
-      await page.waitForFunction(() => window.happened.length === 1);
+      await page.waitForFunction(
+        () => document.querySelector('.narration-audio').currentTime > 0,
+      );
       await page.evaluate(() =>
         document.querySelector('section.is-current video').play(),
       );
       await waitUntilReleased(page, 'listen');
       assert.deepEqual(await page.evaluate(() => window.happened), [
-        `${slideId}: introduction playing`,
-        `${slideId}: ${slideId} video playing`,
+        `${slideId}: introduction started`,
+        `${slideId}: ${slideId} video started`,
         `${slideId}: ${slideId} video ended`,
       ]);
       assert.equal(await page.evaluate(() => window.playedTogether), false);
