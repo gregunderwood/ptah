@@ -14,8 +14,13 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { escapeHtml } from './deck.mjs';
 import { delayOutput } from './terminal-marks.mjs';
-import { SESSION_FILES, roundToMilliseconds } from './terminal-session.mjs';
+import {
+  SESSION_FILES,
+  formatSeconds,
+  roundToMilliseconds,
+} from './terminal-session.mjs';
 import { ANSI_COLOURS, TerminalScreen } from './terminal-screen.mjs';
+import { measureMediaSeconds } from './video-assembly.mjs';
 import {
   renderCaptionsVtt,
   toOutputMilliseconds,
@@ -338,7 +343,16 @@ async function renderSession(sessionDir) {
     join(sessionDir, SESSION_FILES.poster),
   );
   writeCaptions(sessionDir, recordedFrames, marks);
-  console.log(`  ${frames.length} frames drawn, ${session.seconds} s recorded`);
+  const silentVideoSeconds = measureMediaSeconds(
+    join(sessionDir, SESSION_FILES.mp4),
+  );
+  writeFileSync(
+    join(sessionDir, SESSION_FILES.data),
+    `${JSON.stringify({ ...session, silentVideoSeconds }, null, 2)}\n`,
+  );
+  console.log(
+    `  ${frames.length} frames drawn: ${formatSeconds(session.seconds)} recorded, ${formatSeconds(silentVideoSeconds)} of video`,
+  );
 }
 
 // A recording placed again without captions keeps no captions file from before.

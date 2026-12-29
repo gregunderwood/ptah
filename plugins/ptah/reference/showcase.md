@@ -353,9 +353,10 @@ steps, and [the lines given to a plain command](#lines-for-a-plain-command).
   expired AWS sign-in, the run warns and posts the video silent, with its captions. Run it again
   once a voice can run; `ptah voice check` says what can.
 - **`spoken-captions.json` beside the video** gives each line's step, when it is spoken, and how
-  long its step was held.
-- **The inline GIF is silent** and keeps the recording's own pace, and the comment says the player
-  and the mp4 have sound.
+  long its step was held, with the length of the silent video, of the spoken one and, for a terminal
+  recording, of the session itself.
+- **The inline GIF is silent** and holds no step for its line, so it may be shorter than the mp4. The
+  comment says the player and the mp4 have sound.
 - **A `--local` recording is silent unless given `--voiced`**, since `ptah demo` speaks its clips
   itself. A demo on a box takes no `--voiced`.
 
@@ -469,7 +470,8 @@ takes none of these: its lines are in its own steps file.
 
 Marks printed close together, as a script prints in bursts, are pulled apart in the video, for a
 typed session too: each caption is up for at least a second, and spoken, before the output after its
-line appears. The asciicast and the transcript keep the session as it was recorded.
+line appears. The asciicast and the transcript keep the session as it was recorded. The comment gives
+the session's own length, how long output was held back, and how long the video runs.
 
 ### Typed sessions
 

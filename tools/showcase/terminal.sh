@@ -44,6 +44,7 @@ MASKED_VARIABLES_FILE=""
 WORK_DIR=""
 SESSION_DIR=""
 FFMPEG_PATH=""
+FFPROBE_PATH=""
 COMMAND_STATUS=0
 ARE_LINES_PLACED=true
 
@@ -60,6 +61,7 @@ main() {
     require_media_storage
   fi
   FFMPEG_PATH="$(find_ffmpeg)"
+  FFPROBE_PATH="$(find_ffprobe "$FFMPEG_PATH")"
   WORK_DIR="$(mktemp -d -t terminal.XXXXXX)"
   SESSION_DIR="$WORK_DIR/session"
   mkdir -p "$SESSION_DIR"
@@ -125,6 +127,7 @@ replace_steps() {
   [[ -f "$recording_dir/terminal.json" ]] ||
     fail "there is no local recording $ITEM_ID at $recording_dir. Record it first with ptah terminal --local $ITEM_ID -- <command>."
   FFMPEG_PATH="$(find_ffmpeg)"
+  FFPROBE_PATH="$(find_ffprobe "$FFMPEG_PATH")"
   WORK_DIR="$(mktemp -d -t terminal.XXXXXX)"
   SESSION_DIR="$WORK_DIR/session"
   mkdir -p "$SESSION_DIR"
@@ -194,10 +197,10 @@ place_recorded_steps() {
 
 render_video() {
   say "Rendering the session to an mp4 and a GIF"
-  FFMPEG="$FFMPEG_PATH" node "$RENDER_SCRIPT" "$SESSION_DIR"
+  FFMPEG="$FFMPEG_PATH" FFPROBE="$FFPROBE_PATH" node "$RENDER_SCRIPT" "$SESSION_DIR"
   "$FFMPEG_PATH" -v error -y -i "$SESSION_DIR/terminal.mp4" -vf "$SHOWCASE_GIF_FILTER" "$SESSION_DIR/terminal.gif"
   cp "$PLAYER_TEMPLATE" "$SESSION_DIR/index.html"
-  # Last, so the silent GIF keeps the recording's own pace.
+  # Last, so the silent GIF holds no step for its line.
   if is_recording_spoken && $ARE_LINES_PLACED; then speak_recording terminal "$ITEM_ID" "$SESSION_DIR"; fi
 }
 

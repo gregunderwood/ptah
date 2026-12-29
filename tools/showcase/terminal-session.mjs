@@ -570,9 +570,10 @@ export function renderTerminalComment({
   planItem,
   commit,
   mediaUrl,
-  isSpoken = false,
+  spokenVideoSeconds = null,
 }) {
   const files = describeMediaFiles(mediaUrl);
+  const isSpoken = spokenVideoSeconds !== null;
   return [
     describeTerminalMarker(session.id),
     `## Terminal: \`${session.id}\``,
@@ -581,7 +582,7 @@ export function renderTerminalComment({
     '',
     fence('console', `$ ${session.commandLine}`),
     '',
-    `Recorded at \`${commit}\` by \`ptah terminal\`: ${describeRun(session)} ${describeMasking(session)}`,
+    `Recorded at \`${commit}\` by \`ptah terminal\`: ${describeRun(session, spokenVideoSeconds)} ${describeMasking(session)}`,
     '',
     `<img src="${files.gif}" width="${GIF_WIDTH}">`,
     '',
@@ -595,17 +596,44 @@ export function renderTerminalComment({
   ].join('\n');
 }
 
-export function describeRun(session) {
+export function describeRun(session, spokenVideoSeconds = null) {
   const exit =
     session.exitCode === null
       ? 'its exit code was not recorded'
       : `exited ${session.exitCode}`;
-  const pauseCut = `A pause longer than ${PAUSE_SECONDS_AT_MOST} s is cut to ${PAUSE_SECONDS_AT_MOST} s`;
-  const timelapses = session.marks?.timelapses ?? [];
-  if (timelapses.length === 0) {
-    return `it ran for ${formatSeconds(session.seconds)} as shown and ${exit}. ${pauseCut}.`;
+  return [
+    `it ran for ${formatSeconds(session.seconds)} as recorded and ${exit}.`,
+    `${describeRetiming(session.marks)}.`,
+    describeVideoLength(session.silentVideoSeconds, spokenVideoSeconds),
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+// Everything that makes the video's time differ from the session's own.
+function describeRetiming({ timelapses = [], outputDelays = [] } = {}) {
+  return [
+    `A pause longer than ${PAUSE_SECONDS_AT_MOST} s is cut to ${PAUSE_SECONDS_AT_MOST} s`,
+    ...(timelapses.length > 0 ? [describeSqueezedStretches(timelapses)] : []),
+    ...(outputDelays.length > 0 ? [describeHeldBackOutput(outputDelays)] : []),
+  ].join(', and ');
+}
+
+function describeHeldBackOutput(outputDelays) {
+  const heldBackMilliseconds = outputDelays.reduce(
+    (sum, delay) => sum + delay.milliseconds,
+    0,
+  );
+  return `output printed close together is held back, ${formatSeconds(heldBackMilliseconds / MILLISECONDS_PER_SECOND)} in all, so each caption can be read`;
+}
+
+function describeVideoLength(silentVideoSeconds, spokenVideoSeconds) {
+  if (!silentVideoSeconds) return '';
+  const silentLength = formatSeconds(silentVideoSeconds);
+  if (spokenVideoSeconds === null) {
+    return `The video runs for ${silentLength}, resting on its last frame.`;
   }
-  return `it ran for ${formatSeconds(session.seconds)} as recorded and ${exit}. ${pauseCut}, ${describeSqueezedStretches(timelapses)}.`;
+  return `The GIF runs for ${silentLength}, resting on its last frame, and the video for ${formatSeconds(spokenVideoSeconds)}, holding each step until its line is said.`;
 }
 
 // The mp4 plays each timelapse's stretch at its speed, so it is shown shorter than it ran.
@@ -625,7 +653,7 @@ function describeSqueezedStretches(timelapses) {
     timelapses.length === 1
       ? 'a timelapse squeezes'
       : `${timelapses.length} timelapses squeeze`;
-  return `and ${stretches} ${formatSeconds(ranMilliseconds / MILLISECONDS_PER_SECOND)} of it into ${formatSeconds(shownMilliseconds / MILLISECONDS_PER_SECOND)}, labelled in the video`;
+  return `${stretches} ${formatSeconds(ranMilliseconds / MILLISECONDS_PER_SECOND)} of it into ${formatSeconds(shownMilliseconds / MILLISECONDS_PER_SECOND)}, labelled in the video`;
 }
 
 export function describeMasking(session) {
@@ -822,10 +850,17 @@ function writeReport(options) {
   const planItem = readJson(options.item);
   const commit = options.commit.slice(0, 7);
   const mediaUrl = options['media-url'];
-  const isSpoken = existsSync(join(outDir, SPOKEN_CAPTIONS_FILE));
+  const spokenVideoSeconds = readSpokenVideoSeconds(outDir);
+  const isSpoken = spokenVideoSeconds !== null;
   writeFileSync(
     join(outDir, 'comment.md'),
-    renderTerminalComment({ session, planItem, commit, mediaUrl, isSpoken }),
+    renderTerminalComment({
+      session,
+      planItem,
+      commit,
+      mediaUrl,
+      spokenVideoSeconds,
+    }),
   );
   writeJson(join(outDir, 'manifest-items.json'), [
     buildTerminalManifestItem({
@@ -845,6 +880,12 @@ function writeReport(options) {
       isSpoken,
     }),
   );
+}
+
+function readSpokenVideoSeconds(outDir) {
+  const spokenCaptionsFile = join(outDir, SPOKEN_CAPTIONS_FILE);
+  if (!existsSync(spokenCaptionsFile)) return null;
+  return readJson(spokenCaptionsFile).playedSeconds;
 }
 
 const COMMANDS = {

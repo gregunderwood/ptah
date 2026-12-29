@@ -307,6 +307,7 @@ describe(
         assert.ok(session.seconds > 120, `it ran for ${session.seconds} s`);
         assert.equal(marks.timelapses.length, 3);
         assert.ok(spoken.playedSeconds < 30);
+        assert.equal(spoken.recordedSeconds, session.seconds);
         assertHeardOnTheirSteps(
           listHeardStretches(join(folder, 'terminal.mp4')),
           placeRecordedSteps(
@@ -329,6 +330,12 @@ describe(
         [1.001, 'a second use: 403\r\n'],
         [1.003, 'cancelled: 404\r\n'],
         [1.004, 'expired: 410\r\n'],
+      ],
+      'marks on lines written in pieces': [
+        [1, 'the helper is back'],
+        [1.1, ': 200\r\n'],
+        [1.105, 'a second use'],
+        [1.2, ': 403\r\n'],
       ],
       'four marks in one write': [
         [
@@ -366,8 +373,9 @@ describe(
             keepVoicedClip(clipsDir, caption.text, LONG_LINE_SECONDS, machine);
           }
 
-          await speak('terminal', folder, clipsDir);
+          const spoken = await speak('terminal', folder, clipsDir);
 
+          assertLengthsAreTold(session, folder, spoken);
           const video = join(folder, 'terminal.mp4');
           const heardStretches = listHeardStretches(video);
           assertHeardOnTheirSteps(
@@ -379,6 +387,27 @@ describe(
           );
           assertEachHeardUnderOneCaption(video, heardStretches);
         },
+      );
+    }
+
+    // The session's own length, the silent video's and the spoken one's are three different numbers, each as measured.
+    function assertLengthsAreTold(session, folder, spoken) {
+      const { silentVideoSeconds, seconds } = JSON.parse(
+        readFileSync(join(folder, 'terminal.json'), 'utf8'),
+      );
+      const spokenVideoSeconds = measureMediaSeconds(
+        join(folder, 'terminal.mp4'),
+      );
+      assert.equal(seconds, session.seconds);
+      assert.equal(spoken.recordedSeconds, session.seconds);
+      assertAboutEqual(silentVideoSeconds, spoken.silentSeconds);
+      assertAboutEqual(spokenVideoSeconds, spoken.playedSeconds);
+    }
+
+    function assertAboutEqual(seconds, expectedSeconds) {
+      assert.ok(
+        Math.abs(seconds - expectedSeconds) <= TIMING_SLACK_SECONDS,
+        `${seconds} s is not ${expectedSeconds} s`,
       );
     }
 

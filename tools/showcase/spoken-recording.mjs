@@ -25,7 +25,7 @@ import {
   retimeCaptionsVtt,
   retimeChapters,
 } from './spoken-captions.mjs';
-import { SESSION_FILES } from './terminal-session.mjs';
+import { SESSION_FILES, formatSeconds } from './terminal-session.mjs';
 import {
   measureMediaSeconds,
   readJson,
@@ -53,11 +53,15 @@ const RECORDING_KINDS = {
         readRecordingJson(folder, RECORDING_FILES.walkthrough).name,
       ),
     retimeCompanions: retimeWalkthroughFiles,
+    readSessionLength: () => ({}),
     howToAddLines: "Add caption steps to the walkthrough's script",
   },
   terminal: {
     findVideo: (folder) => join(folder, SESSION_FILES.mp4),
     retimeCompanions: () => {},
+    readSessionLength: (folder) => ({
+      recordedSeconds: readJson(join(folder, SESSION_FILES.data)).seconds,
+    }),
     howToAddLines:
       "Add say steps to the typed session or, for any other command, give say, wait and timelapse lines in the plan item's details.steps or in a file with --steps",
   },
@@ -96,15 +100,16 @@ export async function speakRecording({
     voiceLines,
   });
   if (!voicing) return null;
-  const recordedSeconds = measureMediaSeconds(video);
-  const timing = holdForSpokenCaptions(voicing.voicedCaptions, recordedSeconds);
-  const playedSeconds = countPlayedSeconds(recordedSeconds, timing.holds);
-  renderSpokenVideo({ folder, video, recordedSeconds, playedSeconds, timing });
+  const silentSeconds = measureMediaSeconds(video);
+  const timing = holdForSpokenCaptions(voicing.voicedCaptions, silentSeconds);
+  const playedSeconds = countPlayedSeconds(silentSeconds, timing.holds);
+  renderSpokenVideo({ folder, video, silentSeconds, playedSeconds, timing });
   retimeCaptions(folder, timing.holds);
   kind.retimeCompanions(folder, timing.holds, playedSeconds);
   const spoken = {
     voice: voicing.voiceName,
-    recordedSeconds,
+    ...kind.readSessionLength(folder),
+    silentSeconds,
     playedSeconds,
     holds: timing.holds,
     lines: describeSpokenLines(captions, timing),
@@ -114,9 +119,9 @@ export async function speakRecording({
   return spoken;
 }
 
-function countPlayedSeconds(recordedSeconds, holds) {
+function countPlayedSeconds(silentSeconds, holds) {
   const heldSeconds = holds.reduce((sum, hold) => sum + hold.seconds, 0);
-  return roundUpToTenth(recordedSeconds + heldSeconds);
+  return roundUpToTenth(silentSeconds + heldSeconds);
 }
 
 // All the lines or none: a video whose voice stops half way reads as broken.
@@ -170,7 +175,7 @@ function nameCaption(index) {
 function renderSpokenVideo({
   folder,
   video,
-  recordedSeconds,
+  silentSeconds,
   playedSeconds,
   timing,
 }) {
@@ -180,7 +185,7 @@ function renderSpokenVideo({
     runFfmpeg(
       buildHeldVideoArguments({
         video,
-        recordedSeconds,
+        recordedSeconds: silentSeconds,
         seconds: playedSeconds,
         holds: timing.holds,
         output: heldVideo,
@@ -218,9 +223,19 @@ function retimeWalkthroughFiles(folder, holds, playedSeconds) {
   });
 }
 
-function reportSpoken({ recordedSeconds, playedSeconds, lines }, timing) {
+function reportSpoken(
+  { recordedSeconds, silentSeconds, playedSeconds, lines },
+  timing,
+) {
+  const lengths = [
+    ...(recordedSeconds === undefined
+      ? []
+      : [`${formatSeconds(recordedSeconds)} recorded`]),
+    `${formatSeconds(silentSeconds)} of silent video`,
+    `${formatSeconds(playedSeconds)} with the steps held for them`,
+  ];
   console.log(
-    `  ${lines.length} captions spoken, each as its step shows: ${recordedSeconds.toFixed(1)} s recorded, ${playedSeconds.toFixed(1)} s with the steps held for them.`,
+    `  ${lines.length} captions spoken, each as its step shows: ${lengths.join(', ')}.`,
   );
   for (const spokenCaption of timing.spokenCaptions) {
     console.log(describeSpokenCaption(VIDEO_START, spokenCaption));
