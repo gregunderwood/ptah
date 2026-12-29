@@ -546,8 +546,14 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
   sessions), Under the hood (API examples), Proof (red-green, the safety invariant, the gate and the
   other checks under "Verified locally", bench runs marked), Hardened in review, and What's next
   ("After merge").
-- **A scene with no evidence is left out, never faked.** Planned items nothing captured are listed
-  as left out.
+- **A scene with no evidence is left out, never faked.** Planned items nothing captured, and
+  captures no slide could be made from, are listed as left out, each with why.
+- **A Verified locally bullet that says something was not run is never shown as verified**, such as
+  `**Not run on a real host:**` or `The host tests were not run locally.` It is printed instead,
+  and a bench bullet that says so proves nothing.
+- **Every full-page screenshot and terminal recording is listed as too small to read** until
+  `narration.json` points its slide at a crop in the deck's `crops/` folder: `content.focus` for a
+  screenshot, `content.picture` for a recording.
 - **`offline`** takes a JSON file naming `pullRequest` (number, title, body, headSha, headBranch,
   url), `plan` and `manifest` (files beside it), and `comments`. A relative media path in the
   manifest is read from the deck's folder, as the page loads it.

@@ -1748,3 +1748,153 @@ describe('staleness in a project with two apps', () => {
     );
   });
 });
+
+describe('a screenshots item for the home page', () => {
+  const HOME_PLAN_ITEM = {
+    id: 'home-page',
+    kind: 'screenshots',
+    proves: 'The home page lists the latest work.',
+    setup: '',
+    capture: 'pre-review',
+    details: { pages: ['/', 'about'], mode: 'before-after', history: false },
+  };
+  const HOME_ITEM = {
+    id: 'home-page',
+    kind: 'screenshots',
+    commit: HEAD,
+    pages: ['/', 'about'],
+    files: {
+      '-desktop-before': `${MEDIA}/home-page/-desktop-before.png`,
+      '-desktop-after': `${MEDIA}/home-page/-desktop-after.png`,
+      '-phone-after': `${MEDIA}/home-page/-phone-after.png`,
+      'about-desktop-after': `${MEDIA}/home-page/about-desktop-after.png`,
+    },
+  };
+
+  function buildHomeStoryboard(item, plan) {
+    return buildStoryboard(
+      buildInputs({ comments: [], evidence: [item], plan }),
+    );
+  }
+
+  it('gets a slide for the page at /, beside its other pages', () => {
+    const storyboard = buildHomeStoryboard(HOME_ITEM, {
+      ...PLAN,
+      evidence: [HOME_PLAN_ITEM],
+    });
+    const home = findScene(storyboard, 'home-page');
+    assert.equal(home.content.page, '/');
+    assert.equal(home.content.hasBefore, true);
+    assert.equal(home.content.desktop.after, HOME_ITEM.files['-desktop-after']);
+    assert.equal(home.onScreen, 'The home page lists the latest work');
+    assert.equal(
+      findScene(storyboard, 'home-page-about').content.page,
+      '/about',
+    );
+    assert.deepEqual(storyboard.leftOut, []);
+  });
+
+  it('is shot again as /, though its comment names the page by an empty path', () => {
+    const storyboard = buildHomeStoryboard(
+      { ...HOME_ITEM, id: 'pr-screenshots', commit: OLD_COMMIT, pages: [''] },
+      { ...PLAN, evidence: [] },
+    );
+    assert.deepEqual(storyboard.recaptureCommands, [
+      'ptah screenshots 270 / about',
+    ]);
+  });
+});
+
+describe('a capture no slide can be made from', () => {
+  const REASON =
+    'captured, but its picture, video or data could not be read, so it has no slide';
+
+  it('is named as left out when the plan has it', () => {
+    const storyboard = buildStoryboard(
+      buildInputs({ comments: [], evidenceData: {}, evidence: [API_ITEM] }),
+    );
+    assert.deepEqual(
+      storyboard.leftOut.find((item) => item.id === API_ITEM.id),
+      { id: API_ITEM.id, kind: 'api-examples', reason: REASON },
+    );
+  });
+
+  it('is named as left out when the plan does not have it', () => {
+    const storyboard = buildStoryboard(
+      buildInputs({
+        comments: [],
+        plan: { ...PLAN, evidence: [] },
+        evidence: [
+          {
+            id: 'pr-screenshots',
+            kind: 'screenshots',
+            commit: HEAD,
+            files: { 'no-form-factor': `${MEDIA}/no-form-factor.png` },
+          },
+        ],
+      }),
+    );
+    assert.deepEqual(storyboard.leftOut, [
+      { id: 'pr-screenshots', kind: 'screenshots', reason: REASON },
+    ]);
+  });
+});
+
+describe('a check the PR body says was not run', () => {
+  function buildVerified(bullets) {
+    const inputs = buildInputs({ comments: [] });
+    const storyboard = buildStoryboard({
+      ...inputs,
+      pullRequest: {
+        ...inputs.pullRequest,
+        body: `Closes #244.\n\n## Verified locally\n\n${bullets.map((bullet) => `- ${bullet}`).join('\n')}`,
+      },
+    });
+    return {
+      shown: findScene(storyboard, 'verified').content.checks.map(
+        (check) => check.lead,
+      ),
+      notRun: storyboard.notRun,
+      storyboard,
+    };
+  }
+
+  for (const bullet of [
+    '**Not run on a real host:** nothing ran on arm64.',
+    '**Not run:** Cypress locally.',
+    '**Not yet tested here:** the arm64 build.',
+    '**The comparison was not run, and waiving it is the owner’s call.** One word changes.',
+    'The linter could not run here: it is not installed.',
+    'The source check, which needs a mirror, was not run locally. CI runs it.',
+    '**The source check**, which needs a mirror, was not run locally.',
+    '**The source check**: not run, for lack of a mirror.',
+    '**No part of it has run on a real box.** Only in a container.',
+  ]) {
+    it(`is never shown as verified: ${bullet}`, () => {
+      const { shown, notRun } = buildVerified([bullet, '**The form works.**']);
+      assert.deepEqual(shown, ['The form works']);
+      assert.deepEqual(notRun, [bullet.replaceAll('**', '')]);
+    });
+  }
+
+  it('still shows a check that ran and mentions what did not', () => {
+    const bullets = [
+      'The unit tests pass. The host tests were not run locally; CI runs them.',
+      '**The job does not run twice.** A second start is refused.',
+      '**The form keeps its values.** The phone layout was not checked.',
+      'The site check: 3 passed, 1 skipped.',
+    ];
+    const { shown, notRun } = buildVerified(bullets);
+    assert.equal(shown.length, bullets.length);
+    assert.deepEqual(notRun, []);
+  });
+
+  it('proves nothing, though it names the bench', () => {
+    const { storyboard } = buildVerified([
+      '**Bench run on host-four:** not run, since the host is away.',
+      '**The form works.**',
+    ]);
+    const safety = findScene(storyboard, 'nothing-sent-unseen');
+    assert.ok(safety.content.proofs.every((proof) => proof.shownBy === null));
+  });
+});
