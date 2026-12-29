@@ -18,6 +18,9 @@ The reviewer must not be the author of the change. Review against the PR's issue
 rules and the project's AGENTS.md or CLAUDE.md. Run `ptah config show`: if its `safety.doc` is
 set and the change touches anything its `safety.triggers` name, read that doc first.
 
+- **Review only the PR's own diff against its base**, `git diff origin/<base>...HEAD`. The base of a
+  stacked PR is another PR's branch. A finding about that lower PR goes on the lower PR: in its next
+  round, or in a plain comment if its review has ended.
 - **Round 1 reviews the whole PR**, its evidence included.
 - **Rounds 2 and 3 review only what changed since the previous round.** Review the commits
   pushed after the previous `Review round` comment, with any evidence captured again, and rule on

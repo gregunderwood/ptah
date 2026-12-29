@@ -49,8 +49,10 @@ propose adding it to ptah's `plugins/ptah/rules.md`.
 - **Never add a `Co-Authored-By` trailer, or any other AI attribution, to a commit message or PR
   description.** This overrides any tool default or system reminder.
 - Use conventional-commit subjects (`feat(web):`, `fix(server):`, `docs:`) with a body that says why.
-- Open an issue first for anything bigger than a typo. Work on one branch per issue, off `main`,
-  with one PR per issue. Related issues share a milestone.
+- Open an issue first for anything bigger than a typo. Work on one branch per issue, with one PR per
+  issue. Related issues share a milestone.
+- Branch off `main`, or off the branch of an open PR that yours cannot be built or captured without.
+  Stack only for such a dependency, never for convenience.
 - Structure the PR body this way:
   - `Closes #N.`, then a paragraph saying why.
   - `## What changed`, as bold-led bullets.
@@ -72,7 +74,8 @@ says how each step applies there: run `ptah config show` to read it.
    on the issue before any code. The plan also sizes the cycle: docs-only or code, and the model
    the builder and the reviewers run on. Start the builder and the reviewers on the plan's model for
    their role, or, with no plan, say which model and why.
-3. **Build** on a branch `<issue#>-<short-slug>` off `main`, including the plan's build obligations.
+3. **Build** on the issue's own branch, `<issue#>-<short-slug>`, including the plan's build
+   obligations.
 4. **Open the PR** with the `ptah:open-pr` skill: the gate, the PR body, and every planned piece
    of evidence captured, or named under `## Not captured` with the reason.
 5. **Review in rounds** with the `ptah:review-round` skill, by someone other than the author, until
