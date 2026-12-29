@@ -138,7 +138,8 @@ the adapter's media prefix, and posts, or updates, the comment marked
 replaces the deck under the same URL and updates the same comment.
 
 Open the link from the comment to check the published deck: every picture shows, and Play all reads
-each introduction, then plays that slide's video with its own voice, before it turns. Anyone who can read the PR can open it.
+each introduction, then plays that slide's video with its own voice, before it turns. Anyone who can
+read the PR can open it.
 
 ### The narration's voice and cost
 
