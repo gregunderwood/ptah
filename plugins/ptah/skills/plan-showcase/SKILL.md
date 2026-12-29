@@ -110,6 +110,9 @@ These rules are not optional:
   else it picks.
 - **A walkthrough for anything the user does**, when the project captures walkthroughs, with its
   script at `<walkthroughs.folder>/<name><walkthroughs.suffix>` of the item's app.
+- **A `terminal` recording longer than a few seconds is a typed session** whose `say` steps tell
+  each step as it happens, with `timelapse` for a long wait. Those lines are spoken in its video; a
+  plain command has none, so it plays silent.
 - **API examples cover the happy path and each error code** the endpoint can answer. Write a
   value the capture tool looks up in braces, such as `/api/users/{ada}/settings` for that user's
   id. Every path starts with the item's app's `apiPrefix`.

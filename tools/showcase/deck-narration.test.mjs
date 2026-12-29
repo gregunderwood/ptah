@@ -31,6 +31,7 @@ const SLIDES = [
 
 // Opens the page in jsdom, whose media elements cannot play, so play() is stood in for: it resolves, or rejects as a browser blocking sound.
 function openDeck({
+  slides = SLIDES,
   isNarrated = true,
   refusePlayWith = null,
   startAt = 'cover',
@@ -40,7 +41,7 @@ function openDeck({
   const dom = new JSDOM(
     renderDeckPage({
       title: 'Deck',
-      slides: SLIDES,
+      slides,
       isNarrated,
       silentSlideMilliseconds: SILENT_SLIDE_MILLISECONDS,
     }),
@@ -92,6 +93,10 @@ function openDeck({
       document
         .querySelector('section.is-current video')
         .dispatchEvent(new dom.window.Event('ended')),
+    startVideo: () =>
+      document
+        .querySelector('section.is-current video')
+        .dispatchEvent(new dom.window.Event('play')),
     button: (action) => document.querySelector(`[data-action="${action}"]`),
   };
 }
@@ -158,6 +163,20 @@ describe('a voiced deck’s player wiring', () => {
     );
   });
 
+  it('offers Play all for a spoken video even with no slide voiced, and says the video has sound', () => {
+    const inputs = buildInputs();
+    const page = renderDeck(
+      buildStoryboard({
+        ...inputs,
+        evidence: [{ ...WALKTHROUGH_ITEM, isSpoken: true }],
+      }),
+    )['index.html'];
+    const { document } = new JSDOM(page).window;
+    assert.ok(document.querySelector('[data-action="play-all"]'));
+    assert.ok(document.querySelector('video[data-spoken]'));
+    assert.match(page, /Sound on: the video speaks its captions/);
+  });
+
   it('renders a deck with no clips as before: no audio, no play controls', () => {
     const page = renderDeck(buildStoryboardForDeck())['index.html'];
     assert.doesNotMatch(page, /data-narration=/);
@@ -184,6 +203,33 @@ describe('listening to one slide', () => {
   });
 });
 
+describe('listening to a slide with a video', () => {
+  it('plays the video after the introduction, and stays on the slide', async () => {
+    const deck = openDeck({ startAt: 'walkthrough' });
+    deck.click('listen');
+    await settle();
+    assert.deepEqual(deck.played, [WALKTHROUGH_CLIP]);
+    deck.endNarration();
+    await settle();
+    assert.deepEqual(deck.played, [WALKTHROUGH_CLIP, 'walkthrough.mp4']);
+    assert.equal(deck.button('listen').getAttribute('aria-pressed'), 'true');
+    deck.endVideo();
+    assert.equal(deck.button('listen').getAttribute('aria-pressed'), 'false');
+    assert.equal(deck.currentSlideId(), 'walkthrough');
+  });
+
+  it('is offered on a slide with a spoken video and no introduction', () => {
+    const slides = [
+      '<section id="spoken"><video src="spoken.mp4" data-spoken></video></section>',
+      '<section id="silent"><video src="silent.mp4"></video></section>',
+    ];
+    const deck = openDeck({ slides, startAt: 'spoken' });
+    assert.equal(deck.button('listen').hidden, false);
+    deck.pressKey('ArrowRight');
+    assert.equal(deck.button('listen').hidden, true);
+  });
+});
+
 describe('play all', () => {
   it('holds a slide with no clip briefly, then reads each voiced slide and turns when its clip ends', async () => {
     const deck = openDeck();
@@ -197,24 +243,28 @@ describe('play all', () => {
     assert.equal(deck.currentSlideId(), 'walkthrough');
   });
 
-  it('waits on a walkthrough slide for its video when the video ends later', async () => {
+  it('reads a walkthrough slide’s introduction first, then plays its video, and turns when the video ends', async () => {
     const deck = openDeck({ startAt: 'walkthrough' });
     deck.click('play-all');
     await settle();
-    assert.deepEqual(deck.played, [WALKTHROUGH_CLIP, 'walkthrough.mp4']);
+    assert.deepEqual(deck.played, [WALKTHROUGH_CLIP]);
     deck.endNarration();
+    await settle();
+    assert.deepEqual(deck.played, [WALKTHROUGH_CLIP, 'walkthrough.mp4']);
     assert.equal(deck.currentSlideId(), 'walkthrough');
     deck.endVideo();
     assert.equal(deck.currentSlideId(), 'muted');
   });
 
-  it('waits on a walkthrough slide for its clip when the video ends first', async () => {
+  it('cuts the introduction short for a video started by hand, and still turns when it ends', async () => {
     const deck = openDeck({ startAt: 'walkthrough' });
     deck.click('play-all');
     await settle();
-    deck.endVideo();
-    assert.equal(deck.currentSlideId(), 'walkthrough');
+    deck.startVideo();
+    assert.ok(deck.paused.includes(WALKTHROUGH_CLIP));
     deck.endNarration();
+    assert.equal(deck.currentSlideId(), 'walkthrough');
+    deck.endVideo();
     assert.equal(deck.currentSlideId(), 'muted');
   });
 
@@ -258,6 +308,7 @@ describe('play all', () => {
     deck.click('play-all');
     await settle();
     deck.endNarration();
+    await settle();
     deck.click('listen');
     await settle();
     assert.equal(deck.button('play-all').getAttribute('aria-pressed'), 'false');
@@ -271,8 +322,10 @@ describe('play all', () => {
     const deck = openDeck({ startAt: 'walkthrough' });
     deck.click('play-all');
     await settle();
+    deck.endNarration();
+    await settle();
     deck.click('play-all');
-    assert.ok(deck.paused.includes('walkthrough.mp4'));
+    assert.equal(deck.paused.at(-1), 'walkthrough.mp4');
   });
 
   it('reads on from a slide moved to by hand, without skipping it', async () => {
@@ -315,6 +368,32 @@ describe('with sound blocked', () => {
     );
     deck.pressKey('ArrowRight');
     assert.equal(deck.currentSlideId(), 'walkthrough');
+  });
+
+  it('plays a video muted, with its captions, where only its sound is blocked', async () => {
+    const deck = openDeck({ startAt: 'walkthrough' });
+    const video = deck.document.querySelector('video');
+    video.play = () => {
+      if (video.muted) {
+        deck.played.push('muted video');
+        return Promise.resolve();
+      }
+      return Promise.reject(
+        new deck.window.DOMException('refused', 'NotAllowedError'),
+      );
+    };
+    deck.click('play-all');
+    await settle();
+    deck.endNarration();
+    await settle();
+    await settle();
+    assert.deepEqual(deck.played, [WALKTHROUGH_CLIP, 'muted video']);
+    assert.match(
+      deck.document.querySelector('.audio-status').textContent,
+      /speaker button/,
+    );
+    deck.endVideo();
+    assert.equal(deck.currentSlideId(), 'muted');
   });
 
   it('moves on in play all past a clip that did not load', async () => {

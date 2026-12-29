@@ -239,6 +239,7 @@ ptah walkthrough 270                      # the plan's walkthroughs, posted on P
 ptah walkthrough 270 user-settings        # only this one, by file name or plan id
 ptah walkthrough --plan dist/showcase/plans/12.json 140   # a Part of #N PR
 ptah walkthrough --local                  # every walkthrough, recorded with the player, posted nowhere
+ptah walkthrough --local --voiced         # the same, speaking their captions
 ptah walkthrough --local --plan plan.json # the plan's walkthroughs, posted nowhere
 ptah walkthrough --local --app admin      # every walkthrough of a second app, posted nowhere
 ptah walkthrough --local --box http://bench-box:8080 install   # a demo on a dev box, posted nowhere
@@ -331,6 +332,29 @@ config>` with the app started by the config's `webServer` or by the project's ow
   test's webm in run order. `ptah video` joins each spec's tests into one mp4 and posts them with a
   player. It needs ffmpeg: `$FFMPEG`, or `ffmpeg` on the `PATH`.
 
+### Videos that speak their captions
+
+A walkthrough or terminal video on a PR speaks its own captions, in the adapter's `narration` voice,
+as each step happens. The words come from a walkthrough's `caption` verbs and a typed session's
+`say` steps.
+
+- **A step is held until its line has been said**, as in `ptah demo`: the frame stops while the
+  caption is still shown, so no line is cut or runs into the next. A sped-up wait stays sped up,
+  under its line. The captions file, the chapters and the length are moved to match.
+- **The voice is added at capture**, so the player page, the mp4 and the deck all have it.
+  A clip is named by a hash of its words and voice and kept in
+  `dist/showcase/<pr>/spoken-captions/`, so a recapture during review voices only captions whose
+  words changed.
+- **A capture never fails for want of a voice.** When any caption cannot be voiced, as with an
+  expired AWS sign-in, the run warns and posts the video silent, with its captions. Run it again
+  once a voice can run; `ptah voice check` says what can.
+- **`spoken-captions.json` beside the video** gives each line's step, when it is spoken, and how
+  long its step was held.
+- **The inline GIF is silent** and keeps the recording's own pace, and the comment says the player
+  and the mp4 have sound.
+- **A `--local` recording is silent unless given `--voiced`**, since `ptah demo` speaks its clips
+  itself. A demo on a box takes no `--voiced`.
+
 ### API examples
 
 ```bash
@@ -377,6 +401,7 @@ to it. ptah checks the plan's scenario names against `scenarios.folder` and list
 ptah terminal <pr> <id> -- <command>...                    # posts it on the PR
 ptah terminal --plan <file> <pr> <id> -- <command>...      # for a PR that says "Part of #N"
 ptah terminal --local <id> -- <command>...                 # into dist/showcase/local/terminal/<id>/
+ptah terminal --local --voiced <id> -- <command>...        # the same, speaking its captions
 ptah terminal --local --replace-steps <id> <steps file>    # a typed session's captions placed again
 ```
 
@@ -466,7 +491,7 @@ A step script, `<name>.steps`, has one step a line; `#` starts a comment:
 
 - **A `say` caption lasts until the next one or the clip's end.** It is drawn under the terminal,
   which a captioned clip draws smaller to leave room, and written to `captions.vtt` beside
-  `terminal.mp4`, which `ptah demo` speaks. A clip with no `say` steps is drawn as before.
+  `terminal.mp4`, which the PR's video speaks, as does `ptah demo`. A clip with no `say` steps is drawn as before.
 - **A `timelapse` is squeezed as a walkthrough's is**, into about 2 s with a `⏩ N s later` label,
   from the first thing printed after the last key, such as its Enter's new line, until the text
   appears. N counts the recording's own time, after pauses over 2 s were cut, so a wait that prints
@@ -558,6 +583,14 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
   url), `plan` and `manifest` (files beside it), and `comments`. A relative media path in the
   manifest is read from the deck's folder, as the page loads it.
 
+### Listening to a deck
+
+- **Listen** reads the slide's introduction, then plays its video. **Play all** does the same for
+  every slide, and turns a slide only once its video has ended.
+- **The introduction always comes first, with the video still**, so two voices never overlap. A
+  video started by hand cuts it short. A video with no voice plays after it too, with its captions.
+- **The introduction says what to watch for, not what happens**: the video says that itself.
+
 ### Spoken narration
 
 `publish` and `publish --local` voice each scene's narration in the voice the adapter's
@@ -574,7 +607,8 @@ ptah reel --comment-on <other> <pr>   # posts it on another PR
 ```
 
 A 1920 × 1080, 30 fps mp4 of about one to two minutes, made from the storyboard with
-`narration.json` applied and narrated by the deck's clips. It stays under two minutes, keeping the
+`narration.json` applied and narrated by the deck's clips. A video that speaks its own captions is
+heard in its own voice instead. It stays under two minutes, keeping the
 title, the story, the first walkthrough and the end card, then the rest by priority. It needs the
 system ffmpeg and ffprobe, and refuses a storyboard not built at the PR's head.
 

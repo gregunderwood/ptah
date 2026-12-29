@@ -1,0 +1,223 @@
+import { after, before, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright-core';
+import { renderDeck } from './deck.mjs';
+import { voiceNarrationAsConfigured } from './narration-audio.mjs';
+import { speakRecording } from './spoken-recording.mjs';
+import {
+  NARRATION,
+  canPlayInChrome,
+  describeVoicelessMachine,
+  keepVoicedClip,
+  makeTone,
+  makeWalkthroughRecording,
+  removeFolder,
+} from './spoken-recording-fixtures.mjs';
+import { buildStoryboard } from './storyboard.mjs';
+import {
+  HEAD,
+  PLAN,
+  TERMINAL_ITEM,
+  TERMINAL_PLAN_ITEM,
+  WALKTHROUGH_ITEM,
+  buildInputs,
+} from './storyboard-fixtures.mjs';
+
+const INTRODUCTION_SECONDS = 0.8;
+const PLAY_THROUGH_TIMEOUT_MILLISECONDS = 30_000;
+const STEPS = [
+  { colour: 'red', seconds: 0.6, caption: 'First step.' },
+  { colour: 'blue', seconds: 0.6, caption: 'Second step.' },
+];
+const RECORDINGS = [
+  { item: WALKTHROUGH_ITEM, file: 'walkthrough', isSpoken: true },
+  { item: TERMINAL_ITEM, file: 'terminal', isSpoken: false },
+];
+const SLIDE_IDS = RECORDINGS.map(({ item }) => item.id);
+
+describe(
+  'a deck of videos, played in a browser',
+  { skip: !canPlayInChrome() },
+  () => {
+    let deckDir;
+    let browser;
+
+    before(async () => {
+      deckDir = mkdtempSync(join(tmpdir(), 'spoken-deck-'));
+      for (const recording of RECORDINGS) await makeRecording(recording);
+      writeDeck();
+      browser = await chromium.launch({ channel: 'chrome' });
+    });
+
+    after(async () => {
+      await browser?.close();
+      removeFolder(deckDir);
+    });
+
+    async function makeRecording({ file, isSpoken }) {
+      const folder = join(deckDir, file);
+      const clipsDir = join(deckDir, `${file}-clips`);
+      const machine = describeVoicelessMachine(join(deckDir, 'no-voices'));
+      await makeWalkthroughRecording(folder, file, STEPS);
+      if (!isSpoken) return;
+      for (const step of STEPS) {
+        keepVoicedClip(clipsDir, step.caption, 1, machine);
+      }
+      await speakRecording({
+        kindName: 'walkthrough',
+        folder,
+        clipsDir,
+        narration: NARRATION,
+        voiceLines: (request) =>
+          voiceNarrationAsConfigured({ ...request, machine }),
+      });
+    }
+
+    function writeDeck() {
+      mkdirSync(join(deckDir, 'narration'));
+      for (const slideId of SLIDE_IDS) {
+        makeTone(join(deckDir, describeClip(slideId)), INTRODUCTION_SECONDS);
+      }
+      const inputs = buildInputs();
+      const storyboard = buildStoryboard({
+        ...inputs,
+        plan: { ...PLAN, evidence: [...PLAN.evidence, TERMINAL_PLAN_ITEM] },
+        evidence: RECORDINGS.map(({ item, file, isSpoken }) => ({
+          ...item,
+          commit: HEAD,
+          ...(isSpoken ? { isSpoken: true } : {}),
+          files: { mp4: `${file}/${file}.mp4`, poster: `${file}/poster-1.png` },
+        })),
+        comments: [],
+      });
+      const videoSlidesOnly = {
+        ...storyboard,
+        scenes: storyboard.scenes.filter((scene) =>
+          SLIDE_IDS.includes(scene.id),
+        ),
+      };
+      const deckFiles = renderDeck(videoSlidesOnly, {
+        narrationClips: Object.fromEntries(
+          SLIDE_IDS.map((slideId) => [slideId, describeClip(slideId)]),
+        ),
+      });
+      for (const [file, content] of Object.entries(deckFiles)) {
+        writeFileSync(join(deckDir, file), content);
+      }
+    }
+
+    function describeClip(slideId) {
+      return `narration/${slideId}.mp3`;
+    }
+
+    async function openDeckAt(slideId) {
+      const page = await browser.newPage();
+      await page.goto(
+        `${pathToFileURL(join(deckDir, 'index.html'))}#${slideId}`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await page.evaluate(watchMedia);
+      return page;
+    }
+
+    // Runs in the page: what starts, ends or is shown, in the order it happened, and anything ever heard at once.
+    function watchMedia() {
+      window.happened = [];
+      window.playedTogether = false;
+      const media = [...document.querySelectorAll('audio, video')];
+      const isPlaying = (medium) =>
+        !medium.paused && !medium.ended && medium.currentTime > 0;
+      const describeMedium = (medium) =>
+        medium.tagName === 'AUDIO'
+          ? 'introduction'
+          : `${medium.closest('section').id} video`;
+      for (const moment of ['playing', 'ended']) {
+        document.addEventListener(
+          moment,
+          ({ target }) =>
+            window.happened.push(
+              `${document.querySelector('section.is-current').id}: ${describeMedium(target)} ${moment}`,
+            ),
+          true,
+        );
+      }
+      document.addEventListener(
+        'timeupdate',
+        () => {
+          if (media.filter(isPlaying).length > 1) window.playedTogether = true;
+        },
+        true,
+      );
+    }
+
+    async function waitUntilReleased(page, action) {
+      await page.waitForFunction(
+        (selector) =>
+          document.querySelector(selector).getAttribute('aria-pressed') ===
+          'false',
+        `[data-action="${action}"]`,
+        { timeout: PLAY_THROUGH_TIMEOUT_MILLISECONDS },
+      );
+    }
+
+    function describeWholeSlide(slideId) {
+      return [
+        `${slideId}: introduction playing`,
+        `${slideId}: introduction ended`,
+        `${slideId}: ${slideId} video playing`,
+        `${slideId}: ${slideId} video ended`,
+      ];
+    }
+
+    it('plays all: each introduction ends before its video starts, and the slide turns when the video ends, with a silent video too', async () => {
+      const page = await openDeckAt(SLIDE_IDS[0]);
+      await page.click('[data-action="play-all"]');
+      await waitUntilReleased(page, 'play-all');
+      assert.deepEqual(
+        await page.evaluate(() => window.happened),
+        SLIDE_IDS.flatMap(describeWholeSlide),
+      );
+      assert.equal(await page.evaluate(() => window.playedTogether), false);
+      await page.close();
+    });
+
+    it('listens to one slide the same way, and stays on it', async () => {
+      const [slideId] = SLIDE_IDS;
+      const page = await openDeckAt(slideId);
+      await page.click('[data-action="listen"]');
+      await waitUntilReleased(page, 'listen');
+      assert.deepEqual(
+        await page.evaluate(() => window.happened),
+        describeWholeSlide(slideId),
+      );
+      assert.equal(await page.evaluate(() => window.playedTogether), false);
+      assert.equal(
+        await page.locator('section.is-current').getAttribute('id'),
+        slideId,
+      );
+      await page.close();
+    });
+
+    it('never talks over a video started by hand', async () => {
+      const [slideId] = SLIDE_IDS;
+      const page = await openDeckAt(slideId);
+      await page.click('[data-action="listen"]');
+      await page.waitForFunction(() => window.happened.length === 1);
+      await page.evaluate(() =>
+        document.querySelector('section.is-current video').play(),
+      );
+      await waitUntilReleased(page, 'listen');
+      assert.deepEqual(await page.evaluate(() => window.happened), [
+        `${slideId}: introduction playing`,
+        `${slideId}: ${slideId} video playing`,
+        `${slideId}: ${slideId} video ended`,
+      ]);
+      assert.equal(await page.evaluate(() => window.playedTogether), false);
+      await page.close();
+    });
+  },
+);

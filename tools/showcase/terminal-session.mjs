@@ -1,6 +1,6 @@
 // Turns a command recorded by script(1) into a masked asciicast, its transcript, the Terminal comment and the manifest item, for ptah terminal.
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
@@ -13,6 +13,7 @@ import {
 } from './api-examples.mjs';
 import { readCapturePlan, selectEvidence } from './capture-plan.mjs';
 import { capitalize } from './markdown-text.mjs';
+import { SPOKEN_CAPTIONS_FILE, SPOKEN_VIDEO_NOTE } from './spoken-captions.mjs';
 import { TerminalScreen } from './terminal-screen.mjs';
 import {
   ASSIGNMENT_INSIDE_WORD,
@@ -556,7 +557,13 @@ export function describeMediaFiles(mediaUrl) {
   };
 }
 
-export function renderTerminalComment({ session, planItem, commit, mediaUrl }) {
+export function renderTerminalComment({
+  session,
+  planItem,
+  commit,
+  mediaUrl,
+  isSpoken = false,
+}) {
   const files = describeMediaFiles(mediaUrl);
   return [
     describeTerminalMarker(session.id),
@@ -570,6 +577,7 @@ export function renderTerminalComment({ session, planItem, commit, mediaUrl }) {
     '',
     `<img src="${files.gif}" width="${GIF_WIDTH}">`,
     '',
+    ...(isSpoken ? [SPOKEN_VIDEO_NOTE, ''] : []),
     `**[Watch in the player](${files.player})**, with speed from 0.25× to 2× and frame stepping.`,
     '',
     `**[Download the mp4](${files.mp4})**, 1920 × 1080. The recording as an asciicast: [${SESSION_FILES.cast}](${files.cast}). The session and its whole transcript: [${SESSION_FILES.data}](${files.data}).`,
@@ -674,6 +682,7 @@ export function buildTerminalManifestItem({
   commit,
   capturedAt,
   mediaUrl,
+  isSpoken = false,
 }) {
   return {
     id: session.id,
@@ -682,13 +691,19 @@ export function buildTerminalManifestItem({
     capturedAt,
     commentMarker: describeTerminalMarker(session.id),
     command: session.commandLine,
+    ...(isSpoken ? { isSpoken: true } : {}),
     files: describeMediaFiles(mediaUrl),
     summary: `$ ${session.commandLine}: ${formatSeconds(session.seconds)}, exit ${session.exitCode}`,
   };
 }
 
 // The player reads spec, file and steps, as it does for the walkthroughs.
-export function buildPlayerData({ session, pullRequest, commit }) {
+export function buildPlayerData({
+  session,
+  pullRequest,
+  commit,
+  isSpoken = false,
+}) {
   return {
     pullRequest,
     commit,
@@ -698,6 +713,7 @@ export function buildPlayerData({ session, pullRequest, commit }) {
         spec: session.id,
         title: `$ ${session.commandLine}`,
         file: SESSION_FILES.mp4,
+        ...(isSpoken ? { isSpoken: true } : {}),
         steps: [{ title: 'The command starts', seconds: 0 }],
       },
     ],
@@ -792,9 +808,10 @@ function writeReport(options) {
   const planItem = readJson(options.item);
   const commit = options.commit.slice(0, 7);
   const mediaUrl = options['media-url'];
+  const isSpoken = existsSync(join(outDir, SPOKEN_CAPTIONS_FILE));
   writeFileSync(
     join(outDir, 'comment.md'),
-    renderTerminalComment({ session, planItem, commit, mediaUrl }),
+    renderTerminalComment({ session, planItem, commit, mediaUrl, isSpoken }),
   );
   writeJson(join(outDir, 'manifest-items.json'), [
     buildTerminalManifestItem({
@@ -802,6 +819,7 @@ function writeReport(options) {
       commit,
       capturedAt: new Date().toISOString(),
       mediaUrl,
+      isSpoken,
     }),
   ]);
   writeJson(
@@ -810,6 +828,7 @@ function writeReport(options) {
       session,
       pullRequest: Number(options['pull-request']),
       commit,
+      isSpoken,
     }),
   );
 }

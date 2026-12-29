@@ -61,6 +61,7 @@ const SCREENSHOT_KEY = /^(.*)-(desktop|phone)-(before|after)$/;
 const HOME_PAGE_ARGUMENT = '/';
 const GATE_CHECK = /\bgate\b|run-many/i;
 const CHECK_START = /^[A-Z0-9`]/;
+const STARTS_WITH_WATCH = /^watch\b/i;
 const SLIDE_ID_UNSAFE = /[^A-Za-z0-9_-]+/g;
 const PLAN_EVIDENCE_ID = 'showcase-plan';
 const NOTHING_TO_SHOW_REASON =
@@ -831,6 +832,12 @@ function buildScreenshotScenes(context, item) {
   });
 }
 
+// Said before the video plays, so it tells the viewer what to look for and leaves what happens to the video.
+function introduceVideo(proves) {
+  if (STARTS_WITH_WATCH.test(proves)) return proves;
+  return `Watch for this. ${proves}`;
+}
+
 function buildWalkthroughScenes(context, item) {
   const planItem = findPlanItem(context, item);
   const files = item.files ?? {};
@@ -847,12 +854,15 @@ function buildWalkthroughScenes(context, item) {
     act: ACTS.seeIt,
     layout: 'walkthrough',
     onScreen: makeHeadline(proves, ON_SCREEN_WORDS_AT_MOST),
-    narration: `${proves}${chapterList ? ` It runs in ${chapters.length} chapters: ${chapterList}.` : ''} Real waits are sped up and labelled with their real length.`,
+    narration: files.mp4
+      ? introduceVideo(proves)
+      : `${proves}${chapterList ? ` It runs in ${chapters.length} chapters: ${chapterList}.` : ''} Real waits are sped up and labelled with their real length.`,
     evidence: [referToEvidence(context, item)],
     content: {
       video: files.mp4 ?? null,
       picture,
       player: files.player ?? null,
+      ...(item.isSpoken ? { isSpoken: true } : {}),
       chapters: chapters.map(({ title, seconds }) => ({ title, seconds })),
     },
   });
@@ -975,13 +985,16 @@ function buildTerminalScenes(context, item) {
       act: ACTS.seeIt,
       layout: 'terminal',
       onScreen: makeHeadline(proves, ON_SCREEN_WORDS_AT_MOST),
-      narration: `${proves} ${narrateSession(session)}`.trim(),
+      narration: files.mp4
+        ? introduceVideo(proves)
+        : `${proves} ${narrateSession(session)}`.trim(),
       evidence: [referToEvidence(context, item)],
       content: {
         command: readTerminalCommand(context, item),
         video: files.mp4 ?? null,
         picture,
         player: files.player ?? null,
+        ...(item.isSpoken ? { isSpoken: true } : {}),
         exitCode: session?.exitCode ?? null,
         seconds: session?.seconds ?? null,
         maskedCredentials: session ? listMaskedCredentials(session) : [],

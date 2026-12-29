@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # ptah terminal [--plan <file>] <pr> <id> -- <command>...
-# ptah terminal --local <id> -- <command>...
-# ptah terminal --local --replace-steps <id> <steps file>
+# ptah terminal --local [--voiced] <id> -- <command>...
+# ptah terminal --local [--voiced] --replace-steps <id> <steps file>
 # Records a command's session with its timing, renders it to an mp4 and a GIF, uploads them with a player page, and posts one Terminal comment for the plan item <id>.
+# A typed session's say captions are spoken in the video as each step happens, on a PR always and locally with --voiced; one that cannot be voiced stays silent, with a warning.
 # --replace-steps places a steps file's captions and timelapses on the local recording <id> and renders it again, running nothing.
 # When and how to use it: the showcase reference in the ptah plugin.
 
 set -euo pipefail
 
-readonly USAGE="Usage: ptah terminal [--plan <file>] <pr> <id> -- <command>...   or   ptah terminal --local <id> -- <command>...   or   ptah terminal --local --replace-steps <id> <steps file>"
+readonly USAGE="Usage: ptah terminal [--plan <file>] <pr> <id> -- <command>...   or   ptah terminal --local [--voiced] <id> -- <command>...   or   ptah terminal --local [--voiced] --replace-steps <id> <steps file>"
 readonly TOOLS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$TOOLS_ROOT/tools/lib/project.sh"
 readonly TOOL_NAME="terminal"
@@ -23,11 +24,12 @@ readonly TERMINAL_ROWS=28
 readonly TERMINAL_TYPE="xterm-256color"
 readonly KEBAB_CASE='^[a-z0-9]+(-[a-z0-9]+)*$'
 readonly UPLOADED_FILES=(terminal.json terminal.cast terminal.mp4 terminal.gif terminal.png index.html videos.json)
-readonly CAPTIONS_FILE="captions.vtt"
+readonly CAPTION_FILES=(captions.vtt spoken-captions.json)
 
 source "$TOOLS_ROOT/tools/lib/console.sh"
 source "$TOOLS_ROOT/tools/lib/failure.sh"
 source "$TOOLS_ROOT/tools/lib/ffmpeg.sh"
+source "$TOOLS_ROOT/tools/lib/spoken-recording.sh"
 source "$TOOLS_ROOT/tools/lib/pull-request-media.sh"
 
 PULL_REQUEST=""
@@ -81,11 +83,13 @@ parse_arguments() {
     case "$1" in
       --plan) PLAN_FILE="$(realpath "${2:?$USAGE}")" && shift ;;
       --local) IS_LOCAL=true ;;
+      --voiced) IS_VOICED_LOCALLY=true ;;
       --replace-steps) IS_REPLACING_STEPS=true ;;
       *) fail_with_usage ;;
     esac
     shift
   done
+  if $IS_VOICED_LOCALLY && ! $IS_LOCAL; then fail "--voiced is for --local; a PR's recordings are always voiced"; fi
   if $IS_REPLACING_STEPS; then
     parse_replace_steps_arguments "$@"
     return
@@ -181,6 +185,16 @@ render_video() {
   FFMPEG="$FFMPEG_PATH" node "$RENDER_SCRIPT" "$SESSION_DIR"
   "$FFMPEG_PATH" -v error -y -i "$SESSION_DIR/terminal.mp4" -vf "$SHOWCASE_GIF_FILTER" "$SESSION_DIR/terminal.gif"
   cp "$PLAYER_TEMPLATE" "$SESSION_DIR/index.html"
+  # Last, so the silent GIF keeps the recording's own pace.
+  if is_recording_spoken; then speak_recording terminal "$ITEM_ID" "$SESSION_DIR"; fi
+}
+
+# Only a captioned session has captions, and only a spoken one says where each is spoken.
+list_caption_files() {
+  local file
+  for file in "${CAPTION_FILES[@]}"; do
+    [[ ! -f "$SESSION_DIR/$file" ]] || echo "$SESSION_DIR/$file"
+  done
 }
 
 keep_local_files() {
@@ -188,7 +202,10 @@ keep_local_files() {
   rm -rf "$output_dir"
   mkdir -p "$output_dir"
   cp "$SESSION_DIR"/terminal.* "$output_dir/"
-  [[ ! -f "$SESSION_DIR/$CAPTIONS_FILE" ]] || cp "$SESSION_DIR/$CAPTIONS_FILE" "$output_dir/"
+  local caption_file
+  while read -r caption_file; do
+    cp "$caption_file" "$output_dir/"
+  done < <(list_caption_files)
   say "Nothing posted or uploaded. The recording:"
   ls -1 "$output_dir" | sed "s|^|  $output_dir/|"
 }
@@ -196,9 +213,9 @@ keep_local_files() {
 publish_session() {
   node "$SESSION_SCRIPT" report --item "$WORK_DIR/item.json" --out-dir "$SESSION_DIR" \
     --pull-request "$PULL_REQUEST" --commit "$HEAD_SHA" --media-url "$(media_url_base)"
-  local uploaded_files=("${UPLOADED_FILES[@]}")
-  [[ ! -f "$SESSION_DIR/$CAPTIONS_FILE" ]] || uploaded_files+=("$CAPTIONS_FILE")
-  publish_media "${uploaded_files[@]/#/$SESSION_DIR/}"
+  local caption_files
+  mapfile -t caption_files < <(list_caption_files)
+  publish_media "${UPLOADED_FILES[@]/#/$SESSION_DIR/}" "${caption_files[@]}"
   say "Posting on PR #$PULL_REQUEST"
   post_marked_comment "<!-- showcase-terminal:$ITEM_ID -->" "$SESSION_DIR/comment.md"
   say "Recording it in the showcase manifest"

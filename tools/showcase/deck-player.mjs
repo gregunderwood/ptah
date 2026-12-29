@@ -104,6 +104,19 @@ section > aside {
   color: var(--player-accent);
 }
 
+.controls .narration-controls button {
+  padding: 0 22px;
+  border-color: var(--player-accent);
+  background: var(--player-accent);
+  color: var(--player-ink);
+  font-weight: 600;
+}
+
+.controls .narration-controls button[aria-pressed='true'] {
+  background: var(--player-panel);
+  color: var(--player-accent);
+}
+
 .position {
   min-width: 72px;
   text-align: center;
@@ -194,8 +207,8 @@ section > aside {
 `;
 
 const NARRATION_CONTROLS = `<span class="narration-controls" role="group" aria-label="Narration">
-<button type="button" data-action="listen" aria-pressed="false" hidden>Listen</button>
-<button type="button" data-action="play-all" aria-pressed="false">Play all</button>
+<button type="button" data-action="listen" aria-pressed="false" hidden>▶ Listen</button>
+<button type="button" data-action="play-all" aria-pressed="false">▶ Play all</button>
 </span>
 `;
 
@@ -210,7 +223,7 @@ export function renderDeckPage({
   silentSlideMilliseconds = SILENT_SLIDE_MILLISECONDS,
 }) {
   const keysHelp = isNarrated
-    ? 'Arrow keys or a swipe move between slides; Listen reads this slide aloud and Play all reads the deck through; N shows the speaker notes; print to save a PDF.'
+    ? 'Arrow keys or a swipe move between slides; Listen reads this slide aloud, then plays its video, and Play all does so for the whole deck; N shows the speaker notes; print to save a PDF.'
     : 'Arrow keys or a swipe move between slides; N shows the speaker notes; print to save a PDF.';
   return `<!doctype html>
 <html lang="en">
@@ -269,12 +282,15 @@ export function runDeckPlayer(
     'This browser blocked the sound, so the words are in the notes: press N.';
   const CLIP_MISSING_MESSAGE =
     'This slide’s narration did not load; its words are in the notes.';
+  const VIDEO_MUTED_MESSAGE =
+    'This browser blocked the video’s sound: turn it on with the video’s own speaker button.';
   let currentIndex = findSlideIndex(window.location.hash.slice(1));
   let swipeStartX = null;
   let isPlayingAll = false;
-  let isListening = false;
+  let slidesToPlay = [];
   let silentSlideTimer = null;
-  const mediaStillPlaying = new Set();
+  let playingMedia = null;
+  let mediaToPlayNext = [];
 
   function findSlideIndex(slideId) {
     const index = slides.findIndex((slide) => slide.id === slideId);
@@ -308,7 +324,7 @@ export function runDeckPlayer(
     position.textContent = `${currentIndex + 1} / ${slides.length}`;
     notes.textContent = currentSlide.querySelector('aside')?.textContent ?? '';
     window.history.replaceState(null, '', `#${currentSlide.id}`);
-    stopNarration();
+    stopMedia();
     if (isPlayingAll) playCurrentSlide();
   }
 
@@ -320,6 +336,10 @@ export function runDeckPlayer(
     return Boolean(narrationAudio && slide.dataset.narration);
   }
 
+  function hasSomethingToHear(slide) {
+    return hasNarration(slide) || Boolean(slide.querySelector('[data-spoken]'));
+  }
+
   function setPressed(button, isPressed) {
     button?.setAttribute('aria-pressed', String(isPressed));
   }
@@ -329,27 +349,58 @@ export function runDeckPlayer(
     audioStatus.hidden = false;
   }
 
-  function stopNarration() {
+  function stopMedia() {
     clearTimeout(silentSlideTimer);
-    mediaStillPlaying.clear();
     if (!narrationAudio) return;
-    narrationAudio.pause();
-    isListening = false;
-    setPressed(listenButton, false);
-    listenButton.hidden = !hasNarration(slides[currentIndex]);
+    mediaToPlayNext = [];
+    const stoppedMedia = playingMedia;
+    markPlaying(null);
+    stoppedMedia?.pause();
+    listenButton.hidden = !hasSomethingToHear(slides[currentIndex]);
   }
 
-  function startClip(slide) {
+  function markPlaying(media) {
+    playingMedia = media;
+    setPressed(listenButton, media !== null);
+  }
+
+  // In the order they play: the introduction first, then each video from its start, so two voices never overlap.
+  function cueMedia(slide) {
+    pauseVideos(slide);
+    const videos = [...slide.querySelectorAll('video')];
+    videos.forEach((video) => {
+      video.currentTime = 0;
+      video.preload = 'auto';
+    });
+    if (!hasNarration(slide)) return videos;
     narrationAudio.src = slide.dataset.narration;
-    isListening = true;
-    setPressed(listenButton, true);
-    playMedia(narrationAudio);
+    return [narrationAudio, ...videos];
+  }
+
+  function playCurrentSlide() {
+    mediaToPlayNext = cueMedia(slides[currentIndex]);
+    if (mediaToPlayNext.length === 0) {
+      silentSlideTimer = setTimeout(
+        moveOnWhilePlayingAll,
+        silentSlideMilliseconds,
+      );
+      return;
+    }
+    playNextMedia();
+  }
+
+  function playNextMedia() {
+    const nextMedia = mediaToPlayNext.shift() ?? null;
+    markPlaying(nextMedia);
+    if (nextMedia) playMedia(nextMedia);
+    else if (isPlayingAll) moveOnWhilePlayingAll();
   }
 
   function playMedia(media) {
-    mediaStillPlaying.add(media);
     Promise.resolve()
-      .then(() => media.play())
+      .then(() => {
+        if (media === playingMedia) return media.play();
+      })
       .catch((error) => handleRefusedMedia(media, error));
   }
 
@@ -357,80 +408,82 @@ export function runDeckPlayer(
     return error?.name === 'NotAllowedError';
   }
 
-  function isInterruptedByNextSlide(error) {
+  function isInterrupted(error) {
     return error?.name === 'AbortError';
   }
 
   function handleRefusedMedia(media, error) {
-    if (isInterruptedByNextSlide(error)) return;
-    if (media === narrationAudio && isAudioBlocked(error)) {
-      stopPlayingAll();
+    if (isInterrupted(error) || media !== playingMedia) return;
+    if (!isAudioBlocked(error)) {
+      finishMedia(media);
+      return;
+    }
+    if (media === narrationAudio) {
+      stopPlaying();
       showAudioStatus(AUDIO_BLOCKED_MESSAGE);
       return;
     }
-    finishMedia(media);
+    playMuted(media);
+  }
+
+  // A silent video may play where one with sound may not, and its captions still show.
+  function playMuted(video) {
+    if (video.muted) {
+      finishMedia(video);
+      return;
+    }
+    video.muted = true;
+    showAudioStatus(VIDEO_MUTED_MESSAGE);
+    playMedia(video);
   }
 
   function finishMedia(media) {
-    if (media === narrationAudio) {
-      isListening = false;
-      setPressed(listenButton, false);
-    }
-    if (!mediaStillPlaying.delete(media)) return;
-    if (isPlayingAll && mediaStillPlaying.size === 0) moveOnWhilePlayingAll();
+    if (media === playingMedia) playNextMedia();
+  }
+
+  // A video started by hand cuts the introduction short rather than talking over it.
+  function handleVideoStarted(video) {
+    if (playingMedia !== narrationAudio) return;
+    mediaToPlayNext = mediaToPlayNext.filter((media) => media !== video);
+    markPlaying(video);
+    narrationAudio.pause();
   }
 
   function toggleListening() {
-    if (isListening || isPlayingAll) {
-      stopPlayingAll();
+    if (playingMedia || isPlayingAll) {
+      stopPlaying();
       return;
     }
     audioStatus.hidden = true;
-    startClip(slides[currentIndex]);
-  }
-
-  // A walkthrough slide turns only once its narration and its video have both ended.
-  function playCurrentSlide() {
-    const slide = slides[currentIndex];
-    if (hasNarration(slide)) startClip(slide);
-    slide.querySelectorAll('video').forEach((video) => {
-      video.currentTime = 0;
-      playMedia(video);
-    });
-    if (mediaStillPlaying.size === 0) {
-      silentSlideTimer = setTimeout(
-        moveOnWhilePlayingAll,
-        silentSlideMilliseconds,
-      );
-    }
-  }
-
-  function moveOnWhilePlayingAll() {
-    if (currentIndex === slides.length - 1) {
-      stopPlayingAll();
-      return;
-    }
-    showSlide(currentIndex + 1);
-  }
-
-  function startPlayingAll() {
-    isPlayingAll = true;
-    setPressed(playAllButton, true);
-    audioStatus.hidden = true;
-    stopNarration();
     playCurrentSlide();
   }
 
-  function stopPlayingAll() {
-    if (isPlayingAll) pauseVideos(slides[currentIndex]);
+  function moveOnWhilePlayingAll() {
+    const nextSlide = slidesToPlay.find(
+      (slide) => slides.indexOf(slide) > currentIndex,
+    );
+    if (nextSlide) showSlide(slides.indexOf(nextSlide));
+    else stopPlaying();
+  }
+
+  function startPlayingAll(chosenSlides) {
+    stopMedia();
+    slidesToPlay = chosenSlides;
+    isPlayingAll = true;
+    setPressed(playAllButton, true);
+    audioStatus.hidden = true;
+    playCurrentSlide();
+  }
+
+  function stopPlaying() {
     isPlayingAll = false;
     setPressed(playAllButton, false);
-    stopNarration();
+    stopMedia();
   }
 
   function togglePlayingAll() {
-    if (isPlayingAll) stopPlayingAll();
-    else startPlayingAll();
+    if (isPlayingAll) stopPlaying();
+    else startPlayingAll(slides);
   }
 
   if (narrationAudio) {
@@ -440,11 +493,10 @@ export function runDeckPlayer(
       showAudioStatus(CLIP_MISSING_MESSAGE);
       finishMedia(narrationAudio);
     });
-    stage
-      .querySelectorAll('video')
-      .forEach((video) =>
-        video.addEventListener('ended', () => finishMedia(video)),
-      );
+    stage.querySelectorAll('video').forEach((video) => {
+      video.addEventListener('ended', () => finishMedia(video));
+      video.addEventListener('play', () => handleVideoStarted(video));
+    });
   }
 
   function toggleNotes() {
