@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   ACTS,
   ON_SCREEN_WORDS_AT_MOST,
@@ -630,10 +631,10 @@ describe('a walkthrough read from its PR comment', () => {
 
 describe('walkthroughs from the manifest and the PR', () => {
   it('keeps fresh comment walkthroughs beside a stale manifest one', () => {
-    const otherScript = 'apps/site-e2e/src/walkthroughs/node-update.walk.ts';
+    const otherScript = 'apps/site-e2e/src/walkthroughs/worker-update.walk.ts';
     const staleManifestItem = {
       ...WALKTHROUGH_ITEM,
-      id: 'node-update',
+      id: 'worker-update',
       script: otherScript,
       commit: OLD_COMMIT,
     };
@@ -642,7 +643,7 @@ describe('walkthroughs from the manifest and the PR', () => {
     ]);
     const freshUpdate = {
       ...commentItems[0],
-      id: 'node-update',
+      id: 'worker-update',
       script: otherScript,
     };
     const combined = combineEvidence(
@@ -653,7 +654,7 @@ describe('walkthroughs from the manifest and the PR', () => {
     assert.deepEqual(
       combined.map((item) => [item.id, item.commit]),
       [
-        ['node-update', HEAD],
+        ['worker-update', HEAD],
         ['node-configuration', HEAD],
       ],
     );
@@ -764,6 +765,25 @@ describe('the narration of an answered finding', () => {
       /Left: The card now reads the revision from the node's state\./,
     );
     assert.doesNotMatch(narration, /Declined|not on the PR/);
+  });
+
+  it('reads a fix that opens with a link as the sentence after it, on the slide and aloud (#269)', () => {
+    const comments = [1, 2].map((part) => ({
+      id: part,
+      body: readFileSync(
+        new URL(`./review-fixtures/pr-269-${part}.md`, import.meta.url),
+        'utf8',
+      ),
+    }));
+    const review = findScene(
+      buildStoryboard(buildInputs({ comments })),
+      'review',
+    );
+    const doneWhenFix =
+      "A linked comment says waits under 3 s play at real speed, worker-settings's 1.9 s wait on host-one plays at real speed on screen, and worker-update's 8 s waits are the time-lapse proof.";
+    assert.equal(review.content.findings[1].fix, doneWhenFix);
+    assert.ok(review.narration.includes(`Fixed: ${doneWhenFix}`));
+    assert.doesNotMatch(review.narration, /https:/);
   });
 });
 
