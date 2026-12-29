@@ -391,6 +391,12 @@ ptah terminal --local --replace-steps <id> <steps file>    # a typed session's c
   `sh -c` script is refused, since it could not be masked.
 - **A command that names a host in the adapter's `terminal.refusedHosts` is refused**, in any case
   and inside an address, even under `--local`.
+- **A command that gives a host by number is refused**, even under `--local`, since it could be any
+  box: an IPv4 or IPv6 address, in any form a resolver reads, such as `10.0.0.50`, `[fe80::1]`,
+  `::ffff:10.0.0.50` or `ssh 167772210`. A loopback address, such as `127.0.0.1` or `::1`, still
+  records. One to three numbers, such as `10.50`, count only where a host goes: in a URL, after a
+  host option, or given to a network client such as `ssh`. Four numbers with dots count anywhere,
+  so a version such as `1.2.3.4` is refused too. An address a script builds from parts is not seen.
 - **A dev box, one the adapter lists in `demos.devBoxes`, is reached only under `--local`**, which
   uploads and posts nothing. A PR recording that names one is refused. A loopback name such as
   `localhost` is this machine, never a dev box for this rule, so a PR recording against the local

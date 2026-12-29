@@ -1,5 +1,7 @@
 // Reads a typed session's step script, for ptah typed-session and the host rule in recording-rules.mjs.
 
+import { isHostGivenByNumber } from './numbered-hosts.mjs';
+
 export const WAIT_SECONDS_BY_DEFAULT = 30;
 export const KEYS = {
   Enter: '\r',
@@ -77,8 +79,9 @@ export function listTypedSecrets(script) {
     .map((step) => step.variable);
 }
 
+// An address is read as a host here, so the host rule can refuse it and say why.
 function readHost(argument, lineNumber) {
-  if (!HOST_NAME.test(argument)) {
+  if (!HOST_NAME.test(argument) && !isHostGivenByNumber(argument)) {
     failOnLine(lineNumber, `"${argument}" is not a host name`);
   }
   return { kind: 'host', name: argument };

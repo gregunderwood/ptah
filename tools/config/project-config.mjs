@@ -688,7 +688,6 @@ function findUnexpectedKeys(object, allowedKeys, label) {
     .map((key) => `${label} has a key it does not take: ${key}`);
 }
 
-// A browser reads 1234 or 127.1 as an address by number, so the adapter's list is read the same way.
 // A loopback name is this machine, which a PR recording against the local stack reaches by design, so it is never a dev box a terminal recording must keep local.
 export function listRemoteDevBoxes(config) {
   return (config.demos?.devBoxes ?? []).filter((box) => !isLoopbackName(box));
@@ -698,7 +697,8 @@ export function isLoopbackName(hostname) {
   return LOOPBACK_NAMES.includes(hostname.toLowerCase());
 }
 
-function normalizeHostname(box) {
+// A browser reads 1234 or 127.1 as an address by number, so a name is read the same way.
+export function normalizeHostname(box) {
   try {
     return new URL(`http://${box}`).hostname;
   } catch {
