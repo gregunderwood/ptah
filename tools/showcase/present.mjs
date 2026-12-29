@@ -608,6 +608,7 @@ function reportGathered(storyboard, paths) {
   ]);
   printLines([
     ...describeNotRun(storyboard),
+    ...describeDoubtedBenchRuns(storyboard),
     ...describePicturesToCrop(storyboard),
   ]);
   console.log(
@@ -640,6 +641,13 @@ export function describeLeftOut(storyboard) {
   return storyboard.leftOut.map(
     (item) =>
       `Left out, never faked: ${item.id} (${item.kind}): ${item.reason}.`,
+  );
+}
+
+export function describeDoubtedBenchRuns(storyboard) {
+  return (storyboard.doubtedBenchRuns ?? []).map(
+    (benchRun) =>
+      `Not counted as proof of a safety item, since it mentions something that failed, is pending or was not run: ${benchRun}`,
   );
 }
 

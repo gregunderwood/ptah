@@ -573,9 +573,13 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
   ("After merge").
 - **A scene with no evidence is left out, never faked.** Planned items nothing captured, and
   captures no slide could be made from, are listed as left out, each with why.
-- **A Verified locally bullet that says something was not run is never shown as verified**, such as
-  `**Not run on a real host:**` or `The host tests were not run locally.` It is printed instead,
-  and a bench bullet that says so proves nothing.
+- **A Verified locally bullet that opens by saying its check was not run is never shown as
+  verified**, such as one that starts `**Not run on a real host:**`, `` `lint` was not run: `` or
+  `I could not test on hardware`. It is printed instead. A bullet whose check ran stays, even if it
+  goes on to mention one that did not.
+- **A bench bullet proves a safety item only when nothing in it casts doubt**: any mention that
+  something failed, is pending or away, or was not run or tested, and it proves nothing. The draft
+  prints each such bullet. Put a run that passed in a bullet of its own.
 - **Every full-page screenshot and terminal recording is listed as too small to read** until
   `narration.json` points its slide at a crop in the deck's `crops/` folder: `content.focus` for a
   screenshot, `content.picture` for a recording.

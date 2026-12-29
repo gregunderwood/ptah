@@ -2,7 +2,11 @@ import { isAsExpected } from './api-examples.mjs';
 import { findClosedIssue } from './capture-plan.mjs';
 import { findReviewRoundCap } from './showcase-plan.mjs';
 import { VERDICTS, describeRun } from './red-green-proof.mjs';
-import { describeNotRunCheck, isNotRunCheck } from './not-run-checks.mjs';
+import {
+  describeCheckBriefly,
+  isCompletedRun,
+  isNotRunCheck,
+} from './not-run-checks.mjs';
 import { listMaskedCredentials } from './terminal-session.mjs';
 import {
   capitalize,
@@ -168,6 +172,7 @@ export function buildStoryboard(inputs) {
     captured: (inputs.evidence ?? []).map((item) => item.id),
     leftOut: listLeftOutEvidence(context, scenes),
     notRun: listNotRunChecks(context),
+    doubtedBenchRuns: listDoubtedBenchRuns(context),
   };
 }
 
@@ -1124,10 +1129,21 @@ function findBenchHostNamed(context, proof) {
 }
 
 function listBenchHosts(context) {
-  return readBullets(readSection(context.pullRequest.body, 'Verified locally'))
-    .filter((bullet) => !isNotRunCheck(bullet))
-    .map((bullet) => BENCH_LEAD.exec(bullet)?.[1])
-    .filter(Boolean);
+  return listBenchBullets(context)
+    .filter(isCompletedRun)
+    .map((bullet) => BENCH_LEAD.exec(bullet)[1]);
+}
+
+function listDoubtedBenchRuns(context) {
+  return listBenchBullets(context)
+    .filter((bullet) => !isCompletedRun(bullet))
+    .map(describeCheckBriefly);
+}
+
+function listBenchBullets(context) {
+  return readBullets(
+    readSection(context.pullRequest.body, 'Verified locally'),
+  ).filter((bullet) => BENCH_LEAD.test(bullet));
 }
 
 function narrateProofs(proofs) {
@@ -1222,7 +1238,7 @@ function isCheckBullet(bullet) {
 function listNotRunChecks(context) {
   return readCheckBullets(context)
     .filter(isNotRunCheck)
-    .map(describeNotRunCheck);
+    .map(describeCheckBriefly);
 }
 
 function isGateCheck(bullet) {

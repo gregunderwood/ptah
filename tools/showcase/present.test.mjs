@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import {
   PRESENTATION_MARKER,
   describeDocsOnlyRefusal,
+  describeDoubtedBenchRuns,
   describeEvidenceFreshness,
   describeGateProblem,
   describeLeftOut,
@@ -534,6 +535,17 @@ describe('what the draft tells the presenter', () => {
       describeNotRun({ notRun: ['The host tests were not run.'] }),
       [
         'Not shown as verified, since the PR body says it was not run: The host tests were not run.',
+      ],
+    );
+  });
+
+  it('names a bench run that proves nothing, and says why', () => {
+    assert.deepEqual(
+      describeDoubtedBenchRuns({
+        doubtedBenchRuns: ['Bench run on host-four: pending.'],
+      }),
+      [
+        'Not counted as proof of a safety item, since it mentions something that failed, is pending or was not run: Bench run on host-four: pending.',
       ],
     );
   });
