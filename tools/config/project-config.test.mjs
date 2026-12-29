@@ -83,6 +83,7 @@ const EVERY_KEY_CONFIG = {
     folder: 'scenarios',
     suffix: '.json',
     capture: 'tools/scenarios.sh',
+    runCommand: 'tools/scenario.sh',
     safetySet: ['cold-start'],
     safetySetTriggers: ['src/rules/'],
   },
@@ -352,6 +353,19 @@ describe('validating a project config', () => {
       validateProjectConfig({ ...MINIMAL_CONFIG, demos: { filesFolder: '' } }),
       ['demos.filesFolder must name the folder that holds the demo files'],
     );
+  });
+
+  it('takes the command that plays one scenario, and refuses an empty one', () => {
+    const withRunCommand = (runCommand) =>
+      validateProjectConfig({
+        ...EVERY_KEY_CONFIG,
+        scenarios: { ...EVERY_KEY_CONFIG.scenarios, runCommand },
+      });
+    assert.deepEqual(withRunCommand(undefined), []);
+    assert.deepEqual(withRunCommand('tools/scenario.sh'), []);
+    assert.deepEqual(withRunCommand(''), [
+      'scenarios.runCommand must be the command that plays one scenario, such as tools/scenario.sh',
+    ]);
   });
 
   it('refuses an allowed copy that names no path', () => {

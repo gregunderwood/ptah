@@ -376,6 +376,7 @@ function describeProjectSettings(config) {
     ),
     defaultApp: config.defaultApp,
     redGreen: config.redGreen,
+    scenarios: config.scenarios,
   };
 }
 

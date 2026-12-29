@@ -3,6 +3,14 @@ import { findClosedIssue } from './capture-plan.mjs';
 import { findReviewRoundCap } from './showcase-plan.mjs';
 import { VERDICTS, describeRun } from './red-green-proof.mjs';
 import { describeNotRunCheck, isNotRunCheck } from './not-run-checks.mjs';
+import {
+  SCENARIO_COMPARISON_KIND,
+  SCENARIO_OUTCOMES,
+  hasFailedAtHead,
+  hasPassedAtHead,
+  readScenarioRunLead,
+  readScenariosNamed,
+} from './scenario-comparison.mjs';
 import { listMaskedCredentials } from './terminal-session.mjs';
 import {
   capitalize,
@@ -63,6 +71,8 @@ const GATE_CHECK = /\bgate\b|run-many/i;
 const CHECK_START = /^[A-Z0-9`]/;
 const SLIDE_ID_UNSAFE = /[^A-Za-z0-9_-]+/g;
 const PLAN_EVIDENCE_ID = 'showcase-plan';
+const NOT_CAPTURED_REASON =
+  'planned, but nothing on the PR or in this checkout’s manifest captured it';
 const NOTHING_TO_SHOW_REASON =
   'captured, but its picture, video or data could not be read, so it has no slide';
 const INSTALLED_PACKAGES = 'package-lock.json';
@@ -73,6 +83,7 @@ const NO_PROJECT_SETTINGS = {
   appEvidenceDependencies: {},
   defaultApp: null,
   redGreen: { projectFolders: [], sharedPaths: [] },
+  scenarios: null,
 };
 const TRANSCRIPT_LINES_ON_SLIDE = 14;
 const NEVER_SHOWN_FILE = /\.md$/i;
@@ -89,6 +100,8 @@ const RECAPTURE_COMMANDS = {
   'red-green': (context) => `ptah red-green ${context.pullRequest.number}`,
   terminal: (context, item) =>
     `ptah terminal ${describePlanOption(context)}${context.pullRequest.number} ${item.id} -- ${readTerminalCommand(context, item) ?? '<command>'}`,
+  [SCENARIO_COMPARISON_KIND]: (context) =>
+    `${context.project.scenarios?.capture ?? '<scenarios.capture>'} ${describePlanOption(context)}${context.pullRequest.number}`,
   reel: (context) => `ptah reel ${context.pullRequest.number}`,
 };
 
@@ -109,6 +122,10 @@ const EVIDENCE_DEPENDENCIES = {
   ],
   'red-green': (context, item) => listRedGreenDependencies(context, item),
   terminal: () => [WHOLE_CHECKOUT],
+  [SCENARIO_COMPARISON_KIND]: (context, item) => [
+    ...listProjectDependencies(context, item),
+    INSTALLED_PACKAGES,
+  ],
 };
 
 const EVIDENCE_SCENE_BUILDERS = {
@@ -511,16 +528,28 @@ function listLeftOutEvidence(context, scenes) {
 function findLeftOutReason(context, scenes, planItem) {
   if (planItem.kind === 'safety') return null;
   if (!CAPTURED_KINDS.includes(planItem.kind)) {
-    return 'no capture tool records this kind yet';
+    return findSlidelessReason(context, planItem);
   }
   const captures = context.evidence.filter((item) =>
     listPlanItemsFor(context, item).includes(planItem),
   );
   if (captures.length === 0) {
-    return 'planned, but nothing on the PR or in this checkout’s manifest captured it';
+    return NOT_CAPTURED_REASON;
   }
   const isShown = captures.some((item) => hasScene(scenes, item));
   return isShown ? null : NOTHING_TO_SHOW_REASON;
+}
+
+function findSlidelessReason(context, planItem) {
+  if (planItem.kind !== SCENARIO_COMPARISON_KIND) {
+    return 'no capture tool records this kind yet';
+  }
+  const isCaptured = context.evidence.some((item) =>
+    listPlanItemsFor(context, item).includes(planItem),
+  );
+  return isCaptured
+    ? 'captured, but this kind has no slide of its own; its comment is on the PR'
+    : NOT_CAPTURED_REASON;
 }
 
 function hasScene(scenes, item) {
@@ -1040,7 +1069,7 @@ function buildSafetyScenes(context) {
   return listPlanItemsOfKind(context, 'safety').map((planItem) => {
     const proofs = planItem.details.provenBy.map((proof) => ({
       proof,
-      shownBy: findProofShown(context, proof),
+      ...findProofStatus(context, proof),
     }));
     return createScene({
       id: planItem.id,
@@ -1061,6 +1090,7 @@ function buildSafetyScenes(context) {
         invariant: planItem.details.invariant,
         provenBy: planItem.details.provenBy,
         isProven: proofs.every((proof) => proof.shownBy !== null),
+        isFailed: proofs.some(isFailedProof),
         proofs,
       },
     });
@@ -1068,6 +1098,142 @@ function buildSafetyScenes(context) {
 }
 
 // The plan is written before the work, so a proof counts only once the PR shows it ran, never from prose.
+function findProofStatus(context, proof) {
+  const runStatuses = [
+    ...readScenariosNamed(proof, context.project.scenarios?.runCommand).map(
+      (scenario) => findScenarioStatus(context, scenario),
+    ),
+    ...listTerminalItemsNamed(context, proof).map((planItem) =>
+      findRecordingStatus(context, planItem),
+    ),
+  ];
+  if (runStatuses.length > 0) return combineRunStatuses(runStatuses);
+  return describeShownStatus(findProofShown(context, proof));
+}
+
+// A proof that names several runs counts only once each one has passed, and has failed once any one has.
+function combineRunStatuses(statuses) {
+  const failedStatus = statuses.find(isFailedProof);
+  if (failedStatus) return failedStatus;
+  if (!statuses.every((status) => status.shownBy)) {
+    return describeShownStatus(null);
+  }
+  return describeShownStatus(
+    statuses.map((status) => status.shownBy).join(', and '),
+  );
+}
+
+function describeShownStatus(shownBy) {
+  return { shownBy, failedBy: null };
+}
+
+function describeFailedStatus(failedBy) {
+  return { shownBy: null, failedBy };
+}
+
+export function isFailedProof(proof) {
+  return Boolean(proof.failedBy);
+}
+
+export function isPlannedProof(proof) {
+  return proof.shownBy === null && !isFailedProof(proof);
+}
+
+// A captured comparison outranks a hand-run bullet, and one that failed at head outranks one that passed.
+function findScenarioStatus(context, scenario) {
+  const comparedRuns = listCurrentComparedRuns(context, scenario);
+  const failedRun = comparedRuns.find(({ compared }) =>
+    hasFailedAtHead(compared),
+  );
+  if (failedRun) {
+    return describeFailedStatus(describeFailedScenario(context, failedRun));
+  }
+  const passedRun = comparedRuns.find(({ compared }) =>
+    hasPassedAtHead(compared),
+  );
+  if (passedRun) {
+    return describeShownStatus(describePassedScenario(context, passedRun));
+  }
+  return describeShownStatus(
+    listScenariosRunByHand(context).includes(scenario)
+      ? `the scenario run of ${scenario} in Verified locally`
+      : null,
+  );
+}
+
+function listCurrentComparedRuns(context, scenario) {
+  return context.evidence
+    .filter(
+      (item) =>
+        item.kind === SCENARIO_COMPARISON_KIND && !isStale(context, item),
+    )
+    .flatMap((item) =>
+      (findProvenItem(context, item)?.scenarios ?? [])
+        .filter((compared) => compared.scenario === scenario)
+        .map((compared) => ({ item, compared })),
+    );
+}
+
+function describePassedScenario(context, { item }) {
+  const capturedAt = shortenCommit(item.commit);
+  if (isCapturedAt(item, context.headSha)) {
+    return `passing at head, ${capturedAt}, in the scenario comparison`;
+  }
+  return `passing at ${capturedAt} in the scenario comparison, and nothing it plays has changed since`;
+}
+
+function describeFailedScenario(context, { item, compared }) {
+  const verb =
+    compared.outcome === SCENARIO_OUTCOMES.unplayedAtHead
+      ? 'did not play'
+      : 'fails';
+  return `${compared.scenario} ${verb} at ${describeCapturedAt(context, item)} in the scenario comparison`;
+}
+
+function describeCapturedAt(context, item) {
+  const capturedAt = shortenCommit(item.commit);
+  return isCapturedAt(item, context.headSha)
+    ? `head, ${capturedAt},`
+    : capturedAt;
+}
+
+function listScenariosRunByHand(context) {
+  return listRunBullets(context).map(readScenarioRunLead).filter(Boolean);
+}
+
+function listTerminalItemsNamed(context, proof) {
+  const plainProof = proof.replaceAll('`', '').trim();
+  return listPlanItemsOfKind(context, 'terminal').filter((planItem) => {
+    const recording = findCapturedRecording(context, planItem);
+    return (
+      plainProof === planItem.id ||
+      plainProof.startsWith(`${planItem.id}:`) ||
+      plainProof.includes(`(${planItem.id})`) ||
+      (recording && plainProof === readTerminalCommand(context, recording))
+    );
+  });
+}
+
+function findCapturedRecording(context, planItem) {
+  return context.evidence.find(
+    (item) => item.kind === 'terminal' && item.id === planItem.id,
+  );
+}
+
+function findRecordingStatus(context, planItem) {
+  const recording = findCapturedRecording(context, planItem);
+  const exitCode =
+    context.evidenceData[recording?.files?.data]?.exitCode ?? null;
+  if (!recording || exitCode === null || isStale(context, recording)) {
+    return describeShownStatus(null);
+  }
+  const capturedAt = describeCapturedAt(context, recording);
+  const outcome = `exited ${exitCode} at ${capturedAt} in the terminal recording ${planItem.id}`;
+  return exitCode === 0
+    ? describeShownStatus(outcome)
+    : describeFailedStatus(outcome);
+}
+
 function findProofShown(context, proof) {
   const redGreenRun = findCurrentRedGreenRun(context, proof);
   if (redGreenRun) return redGreenRun;
@@ -1111,18 +1277,27 @@ function findBenchHostNamed(context, proof) {
 }
 
 function listBenchHosts(context) {
-  return readBullets(readSection(context.pullRequest.body, 'Verified locally'))
-    .filter((bullet) => !isNotRunCheck(bullet))
+  return listRunBullets(context)
     .map((bullet) => BENCH_LEAD.exec(bullet)?.[1])
     .filter(Boolean);
 }
 
+function listRunBullets(context) {
+  return readBullets(
+    readSection(context.pullRequest.body, 'Verified locally'),
+  ).filter((bullet) => !isNotRunCheck(bullet));
+}
+
 function narrateProofs(proofs) {
   const shown = proofs.filter((proof) => proof.shownBy !== null);
-  const planned = proofs.filter((proof) => proof.shownBy === null);
+  const failed = proofs.filter(isFailedProof);
+  const planned = proofs.filter(isPlannedProof);
   return [
     shown.length > 0
       ? `Proven by ${shown.map((proof) => `${proof.proof} (${proof.shownBy})`).join('; ')}.`
+      : '',
+    failed.length > 0
+      ? `Failed: ${failed.map((proof) => `${proof.proof} (${proof.failedBy})`).join('; ')}.`
       : '',
     planned.length > 0
       ? `To be proven by ${planned.map((proof) => proof.proof).join('; ')}: the plan names it, but the PR does not show it ran yet.`

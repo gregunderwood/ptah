@@ -159,10 +159,15 @@ describe('the storyboard', () => {
   it('says a planned proof is still to come until the PR shows it ran', () => {
     const safety = findScene(storyboard, 'nothing-sent-unseen');
     assert.deepEqual(safety.content.proofs, [
-      { proof: 'node-configurations.service.spec.ts', shownBy: null },
+      {
+        proof: 'node-configurations.service.spec.ts',
+        shownBy: null,
+        failedBy: null,
+      },
       {
         proof: 'host-four bench run',
         shownBy: 'the bench run on host-four in Verified locally',
+        failedBy: null,
       },
     ]);
     assert.equal(safety.content.isProven, false);

@@ -103,6 +103,9 @@ These rules are not optional:
 
 - **A safety item is mandatory** when the change touches anything in the adapter's
   `safety.triggers`. State the invariant and name the specs or bench run that prove it.
+- **A safety proof can also be a scenario or a recording.** Name each scenario as its own
+  command, `<scenarios.runCommand> <name>`, when the adapter sets one, and a check run as a
+  `terminal` item of this plan by that item's id. The command must exit 0 only when the check passes.
 - **A rule or control change gets a scenario comparison** when the adapter has `scenarios`: the
   same scenarios run on the base and the branch, named in `details.scenarios` from its
   `scenarios.folder`.

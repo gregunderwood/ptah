@@ -44,6 +44,10 @@ compare screenshots before with after, watch each walkthrough and terminal sessi
 examples and the red-green proof. A safety item is proven by the red-green spec it names or by a
 Verified locally bullet that opens `**Bench run on <host>:**`.
 
+- **A safety item can also be proven** by the scenario it names passing at head in the Scenarios
+  comment, by a Verified locally bullet that opens `**Scenario run: <name>.**`, or by the plan's
+  `terminal` item it names, recorded at head and exited 0. A proof that fails at head, or a
+  scenario that did not play there, is **blocking**.
 - **Planned evidence that is missing**, with no sound reason under Not captured, is **important**.
 - **Evidence that shows wrong behaviour** is **blocking**, as the behaviour itself would be.
 

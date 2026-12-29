@@ -88,7 +88,7 @@ holding:
 | `walkthrough`         | `{ "script": "<walkthroughs.folder>/<name><walkthroughs.suffix>" }`, from the item's app                                          |
 | `api-examples`        | `{ "requests": [{ "name": "…", "method": "GET\|POST\|PUT\|PATCH\|DELETE", "path": "/api/…", "body": {}, "expectStatus": 200 }] }` |
 | `red-green`           | `{ "specs": ["packages/api/src/…/x.spec.ts"] }`, Vitest specs run by their project                                                |
-| `safety`              | `{ "invariant": "…", "provenBy": ["spec or bench run"] }`                                                                         |
+| `safety`              | `{ "invariant": "…", "provenBy": ["spec, scenario, terminal item or bench run"] }`                                                |
 | `scenario-comparison` | `{ "scenarios": ["cold-start"] }`, names of files in the adapter's `scenarios.folder`                                             |
 | `event-timeline`      | `{}` for now, described in `proves` and `setup`                                                                                   |
 | `terminal`            | `{}`; `setup` names the command, run by `ptah terminal <pr> <id> -- <command>`                                                    |
@@ -371,6 +371,21 @@ number, and keeps the comparison's report in the project, since what a scenario 
 to it. ptah checks the plan's scenario names against `scenarios.folder` and lists the
 `scenarios.safetySet` the planner must include.
 
+`present` reads the comparison back from the manifest or from a comment, as it does other
+evidence, so the project's tool writes:
+
+- **A manifest item for each plan item**, of kind `scenario-comparison`, with its `commit` and
+  `files.data`, the URL of a `scenarios.json`.
+- **One comment opening `<!-- showcase-scenarios -->`** that says `` this PR's head, `<commit>` ``,
+  links `[scenarios.json](<url>)` and has a `` ### `<id>` `` heading for each plan item.
+- **`scenarios.json`** with `items`, each with its plan item's `id` and its `scenarios`, each of
+  those with its name as `scenario` and its `outcome`. An outcome of `passes-on-both-sides`, `passes-only-at-head` or
+  `passes-at-head-unplayed-at-base` has passed at head; `fails-at-head` and `unplayed-at-head` have
+  failed. Any other proves nothing.
+
+A comparison is stale once a file under `evidenceDependencies.scenario-comparison` changes, or
+anything in the checkout when the adapter names none, and `scenarios.capture` plays it again.
+
 ### Terminal sessions
 
 ```bash
@@ -554,6 +569,21 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
 - **Every full-page screenshot and terminal recording is listed as too small to read** until
   `narration.json` points its slide at a crop in the deck's `crops/` folder: `content.focus` for a
   screenshot, `content.picture` for a recording.
+- **A safety proof stays planned until the PR shows it ran.** Each of the plan's `provenBy` counts
+  only through one of these, never from other prose:
+  - **A spec**, at exactly the path it names, green at head in the red-green proof.
+  - **A scenario**, named by the adapter's command for playing it, `<scenarios.runCommand> <name>`,
+    and passing at head in a current comparison, or played by hand and written as a Verified
+    locally bullet that opens `**Scenario run: <name>.**`.
+  - **A terminal item of the same plan**, whose recording is current and whose command exited 0.
+    The proof is the item's id, `<id>: <what it shows>`, has `(<id>)` in it, or is exactly the
+    command recorded.
+  - **A bench run**, on the host it names, as a Verified locally bullet that opens
+    `**Bench run on <host>:**`.
+- **A proof that ran and failed is shown as failed**, never planned or proven: a scenario that fails
+  or does not play at head, or a current recording whose command exited with anything but 0. The
+  slide is headed "Proof failed" and the narration says why. A proof naming several scenarios or
+  recordings is proven only once every one has passed, and failed once any has.
 - **`offline`** takes a JSON file naming `pullRequest` (number, title, body, headSha, headBranch,
   url), `plan` and `manifest` (files beside it), and `comments`. A relative media path in the
   manifest is read from the deck's folder, as the page loads it.
