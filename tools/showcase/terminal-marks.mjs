@@ -113,7 +113,7 @@ export function placeSteps(session, steps) {
     timelapses: [],
     outputDelays: [],
     delayedMilliseconds: 0,
-    previousCaptionEnds: null,
+    previousCaptionSeenAt: null,
   };
   for (const step of steps) {
     STEP_PLACERS[step.kind]?.(step, placing);
@@ -282,7 +282,7 @@ function placeCaption(step, placing) {
     text: step.text,
     line: step.line,
   });
-  placing.previousCaptionEnds = findEndOfSeenLine(placing);
+  placing.previousCaptionSeenAt = Math.max(placing.cursor.textIndex - 1, 0);
 }
 
 function delayOutputForPreviousCaption(nextCaptionMilliseconds, placing) {
@@ -293,18 +293,33 @@ function delayOutputForPreviousCaption(nextCaptionMilliseconds, placing) {
     CAPTION_SHOWN_MILLISECONDS_AT_LEAST -
     nextCaptionMilliseconds;
   if (milliseconds <= 0) return;
-  placing.outputDelays.push({ ...placing.previousCaptionEnds, milliseconds });
+  placing.outputDelays.push({
+    ...findEndOfPreviousCaptionLine(placing),
+    milliseconds,
+  });
   placing.delayedMilliseconds += milliseconds;
 }
 
-// The rest of the line a mark is on belongs with it, so a caption never shows half a line.
-function findEndOfSeenLine({ printed, cursor }) {
-  const lastSeen = Math.max(cursor.textIndex - 1, 0);
-  const eventIndex = printed.eventIndexes[lastSeen] ?? 0;
+// The rest of the line a mark is on belongs with it, even when written in pieces, so a caption never shows half a line.
+function findEndOfPreviousCaptionLine(placing) {
+  const { printed, cursor, previousCaptionSeenAt } = placing;
+  const lineEndsAt = printed.text.indexOf('\n', previousCaptionSeenAt);
+  const isWholeBeforeNextMark =
+    lineEndsAt !== -1 && lineEndsAt < cursor.textIndex;
+  if (!isWholeBeforeNextMark) return findEndOfWrite(placing);
+  return {
+    eventIndex: printed.eventIndexes[lineEndsAt],
+    offset: printed.offsetsInEvent[lineEndsAt] + 1,
+  };
+}
+
+// Two marks on one line: it is cut only where one write ended, or at its own end.
+function findEndOfWrite({ printed, previousCaptionSeenAt }) {
+  const eventIndex = printed.eventIndexes[previousCaptionSeenAt] ?? 0;
   const eventText = printed.outputEvents[eventIndex]?.text ?? '';
   const lineEndsAt = eventText.indexOf(
     '\n',
-    printed.offsetsInEvent[lastSeen] ?? 0,
+    printed.offsetsInEvent[previousCaptionSeenAt] ?? 0,
   );
   return {
     eventIndex,

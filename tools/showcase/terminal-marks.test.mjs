@@ -367,6 +367,36 @@ describe('marks printed together', () => {
     );
   });
 
+  it('waits for the rest of a line written in pieces, so none is shown half finished', () => {
+    assert.deepEqual(
+      listOutputUnderEachCaption(
+        [
+          printed(1, 'one'),
+          printed(1.1, ' ok'),
+          printed(1.2, '\r\n'),
+          printed(1.205, 'two: 403\r\n'),
+          printed(1.206, 'three: 410\r\n'),
+        ],
+        BURST_STEPS,
+      ),
+      [
+        'one ok\r\n',
+        'one ok\r\ntwo: 403\r\n',
+        'one ok\r\ntwo: 403\r\nthree: 410\r\n',
+      ],
+    );
+  });
+
+  it('parts two marks written one after the other on one line', () => {
+    assert.deepEqual(
+      listOutputUnderEachCaption(
+        [printed(1, 'one '), printed(1.1, 'two '), printed(1.2, 'three\r\n')],
+        BURST_STEPS,
+      ),
+      ['one ', 'one two ', 'one two three\r\n'],
+    );
+  });
+
   it('shows two captions placed at one mark one after the other', () => {
     assert.deepEqual(
       place('say First.\nsay Second.\n').captions.map(
