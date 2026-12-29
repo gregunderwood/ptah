@@ -555,10 +555,10 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
   and is named for the presenter to judge.
 - **A bench run proves a safety item only from one exact form**, under "Verified locally":
   `**Bench run on <host>: passed.**`, followed by what was seen. The only results are `passed` and
-  `failed`, and no other word in the bullet is read. One `failed` run on a host stops every bench
-  run there from proving anything. A bullet in another form, such as the older
-  `**Bench run on <host>:**`, neither proves nor blocks. The draft names each failed bullet, and
-  each one in another form with the form to write.
+  `failed`, and no other word in the bullet is read. A host proves an item only when every bullet
+  that opens `Bench run on <host>` is a stated `passed`: one that says `failed`, or that has another
+  form, such as the older `**Bench run on <host>:**`, stops them all. The draft names each of those,
+  with the form to write when it has another one.
 - **Every full-page screenshot and terminal recording is listed as too small to read** until
   `narration.json` points its slide at a crop in the deck's `crops/` folder: `content.focus` for a
   screenshot, `content.picture` for a recording.

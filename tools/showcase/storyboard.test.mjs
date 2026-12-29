@@ -1864,6 +1864,14 @@ describe('a bench run in the PR body', () => {
     '**Bench run on host-four: completed with errors.** Each line fell.',
     '**Bench run on host-four: worked.** Each line fell.',
     '**Bench run on host-four: failed midway.** Nothing was left on.',
+    '**Bench run on host-four: Failed.** The line stayed on.',
+    '**Bench run on host-four: failed** The line stayed on.',
+    '**Bench run on host-four: failed:** the line stayed on.',
+    '**Bench run on `host-four`: failed.** The line stayed on.',
+    'Bench run on **host-four**: failed. The line stayed on.',
+    '**Bench run on host-four:** the cut-off failed: the line stayed on.',
+    'Bench run on host-four: the cut-off failed: the line stayed on.',
+    'Bench run on host-four: failed. The line stayed on.',
     '**Bench run on `host-four`: passed.** Each line fell.',
     '**bench run on host-four: passed.** Each line fell.',
     '**Bench run on host-four: passed.**',
@@ -1871,7 +1879,7 @@ describe('a bench run in the PR body', () => {
     '**Bench run on host-four:** the restart passed. The cut-off is untried.',
     '**Bench run on host-four:** pending.',
   ]) {
-    it(`neither proves nor blocks with no result in its place, and is named: ${bullet}`, () => {
+    it(`proves nothing with no result in its place, blocks one that passed, and is named: ${bullet}`, () => {
       assert.equal(findBenchProof([bullet]), null);
       const [named, ...others] = buildWithBullets([bullet]).uncountedBenchRuns;
       assert.deepEqual(others, []);
@@ -1881,7 +1889,7 @@ describe('a bench run in the PR body', () => {
         [bullet, PASSED],
         [PASSED, bullet],
       ]) {
-        assert.notEqual(findBenchProof(bullets), null);
+        assert.equal(findBenchProof(bullets), null);
         assert.equal(buildWithBullets(bullets).uncountedBenchRuns.length, 1);
       }
     });
@@ -1906,7 +1914,7 @@ describe('a bench run in the PR body', () => {
         1,
       );
     }
-    const passedOnly = buildWithBullets([PASSED, UNSTATED], plan);
+    const passedOnly = buildWithBullets([PASSED, PASSED], plan);
     assert.equal(
       findScene(passedOnly, 'nothing-sent-unseen').content.isProven,
       true,
