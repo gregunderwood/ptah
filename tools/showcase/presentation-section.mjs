@@ -15,6 +15,8 @@ const SECTION_LEVEL = 2;
 const WINDOWS_LINE_BREAK = '\r\n';
 const BLANK_LINE_AT_END = /(?:^|\n)[ \t]*\r?\n$/;
 const LEADING_BLANK_LINES = /^(?:[ \t]*\r?\n)+/;
+const SPACE_AT_LINE_END = /[ \t\r]+$/gm;
+const OUTER_BLANK_LINES = /^\n+|\n+$/g;
 const DECK_LINK = /^(?:\*\*)?\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/;
 const DECK_PAGE = /\/deck(?:-draft)?\/index\.html$/;
 
@@ -36,7 +38,11 @@ export function wrapInMarkers(section) {
 }
 
 function computeChecksum(section) {
-  return createHash('sha256').update(section).digest('hex');
+  return createHash('sha256').update(dropLooseSpace(section)).digest('hex');
+}
+
+function dropLooseSpace(section) {
+  return section.replace(SPACE_AT_LINE_END, '').replace(OUTER_BLANK_LINES, '');
 }
 
 export function placePresentationSection(description, section, deckUrl) {
@@ -99,10 +105,7 @@ function findMarkerProblem({ lines }, starts, ends) {
 
 function findEditProblem(text, { lines }, start, end) {
   const [, writtenChecksum] = SECTION_START.exec(start.text.trim());
-  const section = text
-    .slice(start.end, end.start)
-    .replaceAll(WINDOWS_LINE_BREAK, '\n')
-    .replace(/\n$/, '');
+  const section = text.slice(start.end, end.start);
   if (computeChecksum(section) === writtenChecksum) return null;
   return `the text on lines ${lines.indexOf(start) + 1} to ${lines.indexOf(end) + 1} is not what ptah wrote there, so somebody has edited it. Move any words worth keeping to another place in the description, and delete those lines, both marker comments included`;
 }

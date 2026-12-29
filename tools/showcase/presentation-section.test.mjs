@@ -148,6 +148,24 @@ describe('a section ptah wrote', () => {
     );
   });
 
+  it('is replaced when only space at line ends or around it has changed', () => {
+    for (const spacedOut of [
+      SECTION.replaceAll('\n', '  \n'),
+      `\n\n${SECTION}\n \t\n`,
+      `${SECTION}   `,
+      `\r\n${SECTION.replaceAll('\n', ' \r\n')}\r\n`,
+    ]) {
+      const { description, placement } = place(
+        `${SECTION_START}\n${spacedOut}\n${SECTION_END}\n\nText.  \n`,
+      );
+      assert.equal(placement, PLACEMENTS.updated);
+      assert.equal(
+        description.replaceAll('\r\n', '\n'),
+        `${MARKED}\n\nText.  \n`,
+      );
+    }
+  });
+
   for (const [damage, description, problem] of [
     [
       'the first of two lost its end marker',
@@ -188,6 +206,11 @@ describe('a section ptah wrote', () => {
     [
       'somebody added to a line of it',
       `${SECTION_START}\n${SECTION} Watch slide 3.\n${SECTION_END}\n\n${CHANGES}`,
+      /somebody has edited it/,
+    ],
+    [
+      'a word of it was indented',
+      `${SECTION_START}\n    ${SECTION}\n${SECTION_END}\n\n${CHANGES}`,
       /somebody has edited it/,
     ],
     [
