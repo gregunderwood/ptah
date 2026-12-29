@@ -532,7 +532,7 @@ address. Nothing is committed to git.
 ```bash
 ptah present <pr> [--fresh]          # checks, then writes the storyboard and the deck page
 ptah present publish --local <pr>    # voices and renders the deck page again; uploads nothing
-ptah present publish <pr>            # voices, renders, uploads to the PR's deck/ folder and posts the Presentation comment
+ptah present publish <pr>            # voices, renders, uploads to the PR's deck/ folder and puts it in the PR's description
 ptah present stale <pr>              # lists stale evidence with the commands that capture it again
 ptah present offline <stub.json>     # builds the storyboard and deck from a stub PR and manifest, touching neither GitHub nor S3
 ```
@@ -555,16 +555,26 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
   and is named for the presenter to judge.
 - **A bench run proves a safety item only from one exact form**, under "Verified locally":
   `**Bench run on <host>: passed.**`, followed by what was seen. The only results are `passed` and
-  `failed`, and no other word in the bullet is read. One `failed` run on a host stops every bench
-  run there from proving anything. A bullet in another form, such as the older
-  `**Bench run on <host>:**`, neither proves nor blocks. The draft names each failed bullet, and
-  each one in another form with the form to write.
+  `failed`, and no other word in the bullet is read. A host proves an item only when every bullet
+  that opens `Bench run on <host>` is a stated `passed`: one that says `failed`, or that has another
+  form, such as the older `**Bench run on <host>:**`, stops them all. The draft names each of those,
+  with the form to write when it has another one.
 - **Every full-page screenshot and terminal recording is listed as too small to read** until
   `narration.json` points its slide at a crop in the deck's `crops/` folder: `content.focus` for a
   screenshot, `content.picture` for a recording.
 - **`offline`** takes a JSON file naming `pullRequest` (number, title, body, headSha, headBranch,
   url), `plan` and `manifest` (files beside it), and `comments`. A relative media path in the
   manifest is read from the deck's folder, as the page loads it.
+- **The deck is linked from the PR's description**, in a `## Presentation` section between
+  `<!-- showcase-presentation:start sha256=… -->` and `<!-- showcase-presentation:end -->`, before
+  `## What changed`. With no such heading it goes before the first heading, and with none at the end.
+  A rerun replaces the section where it is and nothing else. Headings in code, comments, quotes and
+  `<details>` do not count.
+- **A section ptah cannot prove is its own is left alone.** It replaces what is between one start
+  marker and one end marker only when that still matches the checksum in the start marker, which
+  an edit breaks and a release that words the section differently does not. Otherwise it changes
+  nothing, says what to repair and exits with a failure, with the deck already published. A section
+  with no markers is replaced only when a line of it opens with a link to this PR's own deck.
 
 ### Spoken narration
 

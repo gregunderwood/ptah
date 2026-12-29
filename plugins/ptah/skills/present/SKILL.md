@@ -1,6 +1,6 @@
 ---
 name: present
-description: Build a deck that tells a PR's story from its showcase plan and evidence, once review has ended, publish it to the PR's media folder and post its link on the PR. Covers the storyboard, recapturing stale evidence, the narration, previewing and publishing the deck page, and the Presentation comment. Use after "Nits addressed", or when asked to present a PR or refresh its deck.
+description: Build a deck that tells a PR's story from its showcase plan and evidence, once review has ended, publish it to the PR's media folder and put its link in the PR's description. Covers the storyboard, recapturing stale evidence, the narration, previewing and publishing the deck page, and the PR's Presentation section. Use after "Nits addressed", or when asked to present a PR or refresh its deck.
 ---
 
 # Present a PR
@@ -98,8 +98,8 @@ check guards against ("A spec that proves nothing") reads like a defect on scree
 checked instead. Keep `onScreen` to 12 words; the render refuses more. Never add a claim the
 evidence does not show: a safety proof marked not shown stays planned. A bench proof counts only
 from a "Verified locally" bullet that opens `**Bench run on <host>: passed.**` for a proof naming
-that host, with no bench run on it that `failed`, and a spec proof only from the red-green spec at
-exactly its path; ask the author to write that form rather than reading a proof from prose.
+that host, with no bench run on it that `failed` or has another form, and a spec proof only from
+the red-green spec at exactly its path; ask the author to write that form rather than reading a proof from prose.
 
 Step 1 names each picture that is too small to read on its slide. Crop it: download the shot from
 its url, save the crop in `dist/showcase/<pr>/deck/crops/`, and set the scene's `content.focus` to
@@ -130,11 +130,25 @@ ptah present publish <pr>
 It refuses a storyboard built before the PR's head. It voices any slide whose words have no clip
 yet, reusing the clips already published, renders the page again, uploads `index.html`,
 `deck.css`, any crops in `crops/` and the clips in `narration/` to the PR's `deck/` folder under
-the adapter's media prefix, and posts, or updates, the comment marked
-`<!-- showcase-presentation -->` with the deck's link and the stale and left-out evidence. A rerun
-replaces the deck under the same URL and updates the same comment.
+the adapter's media prefix. A rerun replaces the deck under the same URL.
 
-Open the link from the comment to check the published deck: every picture shows, the walkthrough
+It then puts a `## Presentation` section in the PR's description, after the opening text and before
+`## What changed`: the deck's link, its slides, the commit it was built at and when, and the stale
+and left-out evidence. An older Presentation comment becomes a pointer to the description.
+
+Publishing never removes text ptah did not write. The section sits between two marker comments, and
+a rerun replaces it alone:
+
+- **Edit nothing between the markers.** The start marker holds a checksum of what ptah wrote, so any
+  change there, or a marker that is missing, doubled or out of order, stops the publish with a
+  failure. The deck is published by then and the message gives its link, but the description is left
+  as it was. Make the repair the message names in the description, then run
+  `ptah present publish <pr>` again.
+- **A `## Presentation` section somebody wrote by hand is replaced only when it links to this PR's
+  own deck.** The heading and the line with the link go, and are printed. Anything else in it
+  stays, below the new section.
+
+Open the link from the description to check the published deck: every picture shows, the walkthrough
 slide plays its video, and Play all reads the deck through. Anyone who can read the PR can open it.
 
 ### The narration's voice and cost
