@@ -52,6 +52,10 @@ Closes #N.
 <Deploys and hardware steps still to do. Say what is deliberately left out and which issue tracks it.>
 ```
 
+Leave out `## Presentation`: `ptah present publish` adds it above What changed once review ends. When
+you rewrite the body of a PR that has one, start from the body as it is now and keep that section
+with its two marker comments.
+
 If the branch has been deployed to a real host for a bench test, say so under Verified locally,
 because the host is then running code `main` does not have. A bench run proves a planned safety item
 only when its bullet opens with the host and then its result, `passed` or `failed` and no other
@@ -62,10 +66,11 @@ word, in exactly this form, followed by what was seen:
 - **Bench run on <host>: failed.** The third line stayed on after the restart.
 ```
 
-`present` reads nothing else in the bullet, so write `passed` only when the whole run did. One
-`failed` bullet stops every bench run on that host from proving anything. Once the fault is fixed
-and the run repeated, replace that bullet with the new result. A bullet in any other form proves
-nothing, and the draft names it.
+`present` reads nothing else in the bullet, so write `passed` only when the whole run did. A host
+proves an item only when every `Bench run on <host>` bullet for it is a stated `passed`. One that
+says `failed`, or that has any other form, stops them all, and the draft names it. Once the fault is
+fixed and the run repeated, replace that bullet with the new result. Never open a bullet with
+`Bench run on <host>` for anything but a result, such as what the host did before the change.
 
 ## 4. Capture what the showcase plan lists
 
