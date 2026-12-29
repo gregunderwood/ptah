@@ -548,13 +548,16 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
   ("After merge").
 - **A scene with no evidence is left out, never faked.** Planned items nothing captured, and
   captures no slide could be made from, are listed as left out, each with why.
-- **A Verified locally bullet that opens by saying its check was not run is never shown as
-  verified**, such as one that starts `**Not run on a real host:**`, `` `lint` was not run: `` or
-  `I could not test on hardware`. It is printed instead. A bullet whose check ran stays, even if it
-  goes on to mention one that did not.
-- **A bench bullet proves a safety item only when nothing in it casts doubt**: any mention that
-  something failed, is pending or away, or was not run or tested, and it proves nothing. The draft
-  prints each such bullet. Put a run that passed in a bullet of its own.
+- **A Verified locally bullet that opens by saying its check was not made is never shown as
+  verified**, such as "Not run on a real host", "The phone layout was not checked" or "I could not
+  test on hardware". It is printed instead. A bullet whose check ran stays, even if it goes on to
+  mention one that did not. One that could be either, such as "A cancelled job was not run", stays
+  and is named for the presenter to judge.
+- **A bench bullet proves a safety item only when it says it ended well and nothing in it casts
+  doubt.** A good ending is passed, held, worked, succeeded, completed, exited 0, health ok,
+  healthy, all of a count such as 5 of 5, or "as it should", "as planned" or "as expected". Any
+  mention that something failed, is pending or was not run or finished, or a "but", and it proves
+  nothing. The draft names each bullet it does not count, with the words that cast doubt.
 - **Every full-page screenshot and terminal recording is listed as too small to read** until
   `narration.json` points its slide at a crop in the deck's `crops/` folder: `content.focus` for a
   screenshot, `content.picture` for a recording.

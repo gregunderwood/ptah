@@ -56,7 +56,8 @@ as **stale** the evidence a commit since its capture changed a file of, with why
 files the adapter's `evidenceDependencies` name for each kind, any evidence it left out, and a
 warning for any picture or video the media folder does not answer for, or any crop that is not in
 `deck/crops/`. It also prints each Verified locally bullet that says something was not run, which
-no slide shows as verified, and each picture too small to read on its slide, for step 3.
+no slide shows as verified, each one that may say so, for you to judge, each bench run that proves
+nothing, with why, and each picture too small to read on its slide, for step 3.
 
 To look at the deck before review ends, `ptah present <pr> --draft` skips the review and gate
 checks, and `ptah present publish --draft <pr>` uploads the page, unvoiced, to the PR's

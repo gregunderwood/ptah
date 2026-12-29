@@ -608,7 +608,8 @@ function reportGathered(storyboard, paths) {
   ]);
   printLines([
     ...describeNotRun(storyboard),
-    ...describeDoubtedBenchRuns(storyboard),
+    ...describeUnclearChecks(storyboard),
+    ...describeUncountedBenchRuns(storyboard),
     ...describePicturesToCrop(storyboard),
   ]);
   console.log(
@@ -644,10 +645,17 @@ export function describeLeftOut(storyboard) {
   );
 }
 
-export function describeDoubtedBenchRuns(storyboard) {
-  return (storyboard.doubtedBenchRuns ?? []).map(
-    (benchRun) =>
-      `Not counted as proof of a safety item, since it mentions something that failed, is pending or was not run: ${benchRun}`,
+export function describeUncountedBenchRuns(storyboard) {
+  return (storyboard.uncountedBenchRuns ?? []).map(
+    ({ benchRun, problem }) =>
+      `Not counted as proof of a safety item, since ${problem}. Say how the run ended, in a bullet with no doubt in it: ${benchRun}`,
+  );
+}
+
+export function describeUnclearChecks(storyboard) {
+  return (storyboard.unclearChecks ?? []).map(
+    (check) =>
+      `Shown as verified, but it may say a check was not run, so judge it yourself: ${check}`,
   );
 }
 

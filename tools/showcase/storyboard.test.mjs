@@ -185,7 +185,7 @@ describe('the storyboard', () => {
     assert.deepEqual(verified.content.checks, [
       {
         lead: 'Bench run on host-four',
-        detail: 'Stopped the agent and watched each line fall.',
+        detail: 'Stopped the agent and watched each line fall, as it should.',
         isBench: true,
       },
     ]);
@@ -698,12 +698,15 @@ describe('a bench proof', () => {
 
   it('counts only a bullet led by "Bench run on <host>:" for a proof naming that host', () => {
     assert.equal(
-      buildWithVerified('- **Bench run on host-four:** each line fell.')
-        .shownBy,
+      buildWithVerified(
+        '- **Bench run on host-four:** each line fell, as it should.',
+      ).shownBy,
       'the bench run on host-four in Verified locally',
     );
     assert.equal(
-      buildWithVerified('- Bench run on host-four: each line fell.').shownBy,
+      buildWithVerified(
+        '- Bench run on host-four: each line fell, as it should.',
+      ).shownBy,
       'the bench run on host-four in Verified locally',
     );
   });
@@ -712,7 +715,7 @@ describe('a bench proof', () => {
     for (const bullet of [
       '- **Not bench-run on host-four yet.** That waits on the agent release.',
       '- The bench test on host-four is still to do, after merge.',
-      '- **Bench run on host-three:** each line fell.',
+      '- **Bench run on host-three:** each line fell, as it should.',
     ]) {
       assert.equal(buildWithVerified(bullet).shownBy, null, bullet);
     }
@@ -1840,6 +1843,103 @@ describe('a capture no slide can be made from', () => {
   });
 });
 
+describe('a bench run in the PR body', () => {
+  function buildWithBullet(bullet, plan = PLAN) {
+    const inputs = buildInputs({ comments: [], plan });
+    return buildStoryboard({
+      ...inputs,
+      pullRequest: {
+        ...inputs.pullRequest,
+        body: `Closes #244.\n\n## Verified locally\n\n- ${bullet}`,
+      },
+    });
+  }
+
+  function isProvenBy(bullet) {
+    return findScene(
+      buildWithBullet(bullet),
+      'nothing-sent-unseen',
+    ).content.proofs.some((proof) => proof.shownBy !== null);
+  }
+
+  for (const ending of [
+    'Stopped the agent, and each line held its level.',
+    'the cut-off check passed.',
+    'both steps passed, 5 of 5.',
+    'the line went to its fail-safe level right away, as it should.',
+    'an unknown host was refused as expected.',
+    'the update ended with health ok, and no step failed.',
+    'purged the packages, printed "Blank" and exited 0.',
+  ]) {
+    it(`proves a safety item when it says it ended well: ${ending}`, () => {
+      assert.equal(isProvenBy(`**Bench run on host-four:** ${ending}`), true);
+      assert.equal(isProvenBy(`Bench run on host-four: ${ending}`), true);
+    });
+  }
+
+  for (const [ending, quoted] of [
+    ['not run.', 'not run'],
+    ['not done, the host is away.', 'not done'],
+    ['the host was away, so it was not run.', 'away'],
+    ['pending.', 'pending'],
+    ['could not be tested without a load.', 'could not'],
+    ['couldn’t reach it.', 'couldn’t'],
+    ['failed midway, with nothing left on.', 'failed'],
+    ['The restart passed. The cut-off was not tested.', 'not tested'],
+    [
+      'Two steps:\n  - the restart passed;\n  - the rest has not yet run.',
+      'not yet',
+    ],
+    ['the host was offline, so nothing ran.', 'offline'],
+    ['no run was made.', 'no run'],
+    ['the restart passed, the cut-off isn’t tested.', 'isn’t tested'],
+    ['not yet.', 'not yet'],
+    ['will be run after merge, once the spec has passed.', 'will be run'],
+    ['not possible today.', 'not possible'],
+    ['the restart passed, and the cut-off did not finish.', 'not finish'],
+    ['did not pass.', 'not pass'],
+    ['aborted halfway.', 'aborted'],
+    ['timed out.', 'timed out'],
+    ['the run was cancelled.', 'cancelled'],
+    ['deferred.', 'deferred'],
+    ['passed, 3 of 5.', '3 of 5'],
+    ['the restart passed, but the line fell late.', 'but'],
+  ]) {
+    it(`proves nothing when it casts doubt, and quotes the words: ${ending}`, () => {
+      const bullet = `**Bench run on host-four:** ${ending}`;
+      assert.equal(isProvenBy(bullet), false);
+      const [{ problem }] = buildWithBullet(bullet).uncountedBenchRuns;
+      assert.match(problem, /^it says "/);
+      assert.ok(problem.includes(quoted), problem);
+    });
+  }
+
+  it('proves nothing until it says how it ended', () => {
+    for (const ending of [
+      'Stopped the agent and watched each line fall.',
+      'it should have passed.',
+      'nothing worked.',
+      'the package held no settings.',
+      'every line went dark.',
+    ]) {
+      const bullet = `**Bench run on host-four:** ${ending}`;
+      assert.equal(isProvenBy(bullet), false, ending);
+      const [{ problem }] = buildWithBullet(bullet).uncountedBenchRuns;
+      assert.match(problem, /does not say how it ended/, ending);
+    }
+  });
+
+  it('is named as uncounted only when a safety proof names its host', () => {
+    const plan = { ...PLAN, evidence: [] };
+    const pending = 'Bench run on host-four: pending.';
+    assert.deepEqual(buildWithBullet(pending, plan).uncountedBenchRuns, []);
+    assert.deepEqual(
+      buildWithBullet('Bench run on host-nine: pending.').uncountedBenchRuns,
+      [],
+    );
+  });
+});
+
 describe('a check the PR body says was not run', () => {
   function buildVerified(bullets) {
     const inputs = buildInputs({ comments: [] });
@@ -1886,6 +1986,15 @@ describe('a check the PR body says was not run', () => {
     'Nothing was run against the real settings file.',
     'Phone layout: not tested, for lack of a phone.',
     'Bench run on host-four: not run.',
+    'The phone layout was not checked.',
+    'The arm64 image was not tested.',
+    'The page was not opened in a browser.',
+    'The walkthrough on a phone was not run.',
+    'Cypress cannot run here.',
+    'I was not able to run Cypress.',
+    'Unable to run Cypress here.',
+    'Nothing ran on hardware.',
+    'Not verified on hardware: no stale reading was produced there.',
   ]) {
     it(`is never shown as verified: ${bullet}`, () => {
       const { shown, notRun } = buildVerified([bullet, '**The form works.**']);
@@ -1906,6 +2015,7 @@ describe('a check the PR body says was not run', () => {
       '**Skipped specs are named.** Each with its reason.',
       '`lint:shell` passes from its container, since it is not installed locally.',
       '**An unsigned release** could not be verified once downloaded, and was refused.',
+      'The phone layout was not checked at first. It is now checked on a phone.',
       '**No request left the site’s own origin** while the pages loaded.',
     ];
     const { shown, notRun } = buildVerified(bullets);
@@ -1913,40 +2023,17 @@ describe('a check the PR body says was not run', () => {
     assert.deepEqual(notRun, []);
   });
 
-  function listProvenByBench(bullet) {
-    const { storyboard } = buildVerified([bullet, '**The form works.**']);
-    return findScene(storyboard, 'nothing-sent-unseen').content.proofs.filter(
-      (proof) => proof.shownBy !== null,
-    );
-  }
-
-  for (const doubt of [
-    'Bench run on host-four: not run.',
-    '**Bench run on host-four:** not run, since the host is away.',
-    '**Bench run on host-four:** not done, the host is away.',
-    '**Bench run on host-four:** the host was away, so it was not run.',
-    '**Bench run on host-four:** pending.',
-    '**Bench run on host-four:** could not be tested without a load.',
-    '**Bench run on host-four:** couldn’t reach it.',
-    '**Bench run on host-four:** failed midway, with nothing left on.',
-    '**Bench run on host-four:** The agent restarted. The cut-off was not tested.',
-    '**Bench run on host-four:** Two steps:\n  - the restart passed;\n  - the cut-off has not yet run.',
-  ]) {
-    it(`proves no safety item, though it names the bench: ${doubt}`, () => {
-      assert.deepEqual(listProvenByBench(doubt), []);
-      assert.equal(
-        buildVerified([doubt]).storyboard.doubtedBenchRuns.length,
-        1,
-      );
-    });
-  }
-
-  it('is told from a bench run that was made, with a bold lead or not', () => {
-    for (const bullet of [
-      '**Bench run on host-four:** Stopped the agent, and each line went to its fail-safe level right away.',
-      'Bench run on host-four: each line fell, and nothing else changed.',
-    ]) {
-      assert.equal(listProvenByBench(bullet).length, 1, bullet);
-    }
+  it('names the ones that may not have run, for the presenter to judge', () => {
+    const unclear = [
+      'A cancelled job was not run. The spec shows the queue drops it.',
+      'The migration was not run.',
+      'The phone layout was not checked at first. It is now checked on a phone.',
+    ];
+    const { storyboard } = buildVerified([
+      ...unclear,
+      'The migration was not run twice.',
+      '**The form works.**',
+    ]);
+    assert.deepEqual(storyboard.unclearChecks, unclear);
   });
 });
