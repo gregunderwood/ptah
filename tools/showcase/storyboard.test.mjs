@@ -596,7 +596,7 @@ describe('a story told from the description', () => {
     const { description } = placePresentationSection(
       'Closes #244.',
       '## Presentation\n\n**[Open the presentation](https://media.example/deck)**: 9 slides.',
-      'https://media.example/pr/notes/',
+      'https://media.example/deck',
     );
     const pullRequest = {
       ...inputs.pullRequest,

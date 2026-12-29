@@ -33,7 +33,7 @@ import {
   readPlanIfAny,
   renderPresentationSection,
 } from './present.mjs';
-import { SECTION_END, SECTION_START } from './presentation-section.mjs';
+import { wrapInMarkers } from './presentation-section.mjs';
 import { renderPlanComment } from './showcase-plan.mjs';
 import {
   SCREENSHOTS_ITEM_ID,
@@ -265,7 +265,7 @@ describe('publishing the presentation', () => {
     assert.equal(second.placement, 'updated');
     assert.equal(
       stub.gitHub.description,
-      `Closes #1.\n\nWhy, said better.\n\n${SECTION_START}\n${renderSectionAt('bbbbbbb')}\n${SECTION_END}\n\n## What changed\n\n- **A list.**\n`,
+      `Closes #1.\n\nWhy, said better.\n\n${wrapInMarkers(renderSectionAt('bbbbbbb'))}\n\n## What changed\n\n- **A list.**\n`,
     );
     assert.deepEqual(stub.gitHub.comments, []);
   });
@@ -279,7 +279,10 @@ describe('publishing the presentation', () => {
 
   it('writes nothing over a damaged section, and says how to repair it and where the deck is', async () => {
     const comment = { id: 7, body: `${PRESENTATION_MARKER}\nold link` };
-    const stub = buildGitHub(`${SECTION_START}\n\n${DESCRIPTION}`, [comment]);
+    const stub = buildGitHub(
+      `<!-- showcase-presentation:start -->\n\n${DESCRIPTION}`,
+      [comment],
+    );
     await assert.rejects(
       publish(stub, renderSectionAt('aaaaaaa')),
       (error) =>
@@ -292,14 +295,14 @@ describe('publishing the presentation', () => {
     assert.match(comment.body, /old link/);
   });
 
-  it('takes the place of a hand-written section that links to a deck of this project, and hands back what it removed', async () => {
+  it('takes the place of a hand-written section that links to this PR’s own deck, and hands back what it removed', async () => {
     const written = `## Presentation\n\n**[Open the presentation](${DECK_URL})**: 19 slides, built at \`aaaaaaa\`, this PR's current head. Play all reads it aloud.`;
     const stub = buildGitHub(`Why.\n\n${written}\n\n## What changed\n`);
     const { removedText } = await publish(stub, renderSectionAt('bbbbbbb'));
     assert.equal(removedText, written.replace('\n\n', '\n'));
     assert.equal(
       stub.gitHub.description,
-      `Why.\n\n${SECTION_START}\n${renderSectionAt('bbbbbbb')}\n${SECTION_END}\n\n## What changed\n`,
+      `Why.\n\n${wrapInMarkers(renderSectionAt('bbbbbbb'))}\n\n## What changed\n`,
     );
   });
 

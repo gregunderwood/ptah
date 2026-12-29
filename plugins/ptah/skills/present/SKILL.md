@@ -139,12 +139,13 @@ and left-out evidence. An older Presentation comment becomes a pointer to the de
 Publishing never removes text ptah did not write. The section sits between two marker comments, and
 a rerun replaces it alone:
 
-- **Write nothing between the markers.** Text there, or a marker that is missing, doubled or out of
-  order, stops the publish with a failure. The deck is published by then and the message gives its
-  link, but the description is left as it was. Make the repair the message names in the description,
-  then run `ptah present publish <pr>` again.
-- **A `## Presentation` section somebody wrote by hand is replaced only when it links to one of this
-  project's decks.** The heading and the line with the link go, and are printed. Anything else in it
+- **Edit nothing between the markers.** The start marker holds a checksum of what ptah wrote, so any
+  change there, or a marker that is missing, doubled or out of order, stops the publish with a
+  failure. The deck is published by then and the message gives its link, but the description is left
+  as it was. Make the repair the message names in the description, then run
+  `ptah present publish <pr>` again.
+- **A `## Presentation` section somebody wrote by hand is replaced only when it links to this PR's
+  own deck.** The heading and the line with the link go, and are printed. Anything else in it
   stays, below the new section.
 
 Open the link from the description to check the published deck: every picture shows, the walkthrough

@@ -5,20 +5,21 @@ import {
   DamagedSectionError,
   PLACEMENTS,
   SECTION_END,
-  SECTION_START,
   dropPresentationSection,
   placePresentationSection,
+  wrapInMarkers,
 } from './presentation-section.mjs';
 
-const DECKS = 'https://media.example/pr/notes/';
-const DECK = `${DECKS}7/deck/index.html`;
+const DECK = 'https://media.example/pr/notes/7/deck/index.html';
+const DECK_OF_ANOTHER = 'https://media.example/pr/notes/62/deck/index.html';
 const SECTION = buildSection('aaaaaaa');
 const NEWER_SECTION = buildSection('bbbbbbb');
-const MARKED = `${SECTION_START}\n${SECTION}\n${SECTION_END}`;
+const MARKED = wrapInMarkers(SECTION);
+const SECTION_START = MARKED.split('\n')[0];
 const OPENING = 'Closes #1.\n\nThe notes could not be read.\n\n';
 const CHANGES =
   '## What changed\n\n- **A list.**  \n\n\n## After merge\n\n- Go.';
-const HAND_WRITTEN = `## Presentation\n\n**[Open the presentation](${DECKS}7/deck/index.html)**: 19 slides, built at \`ccccccc\`, the current head.`;
+const HAND_WRITTEN = `## Presentation\n\n**[Open the presentation](${DECK})**: 19 slides, built at \`ccccccc\`, the current head.`;
 
 function buildSection(head) {
   return renderPresentationSection(
@@ -36,7 +37,7 @@ function buildSection(head) {
 }
 
 function place(description, section = SECTION) {
-  return placePresentationSection(description, section, DECKS);
+  return placePresentationSection(description, section, DECK);
 }
 
 function assertAddedBefore(before, after) {
@@ -128,13 +129,23 @@ describe('a first Presentation section', () => {
 
 describe('a section ptah wrote', () => {
   it('is replaced alone, wherever it was moved and whatever was edited around it', () => {
-    const edited = (section) =>
-      `Edited since.   \n\n## What changed\n\n- New.\n\n${SECTION_START}\n${section}\n${SECTION_END}\ntouching text $& $1\n`;
-    assert.deepEqual(place(edited(SECTION), NEWER_SECTION), {
-      description: edited(NEWER_SECTION),
+    const surround = (marked) =>
+      `Edited since.   \n\n## What changed\n\n- New.\n\n${marked}\ntouching text $& $1\n`;
+    assert.deepEqual(place(surround(MARKED), NEWER_SECTION), {
+      description: surround(wrapInMarkers(NEWER_SECTION)),
       placement: PLACEMENTS.updated,
       removedText: '',
     });
+  });
+
+  it('is replaced however the release that wrote it worded it', () => {
+    const olderWording =
+      '## Presentation\n\nThe deck: [watch it](https://elsewhere.example).\n\n### Notes\n\n- One.';
+    assert.equal(
+      place(`${OPENING}${wrapInMarkers(olderWording)}\n\n${CHANGES}`)
+        .description,
+      `${OPENING}${MARKED}\n\n${CHANGES}`,
+    );
   });
 
   for (const [damage, description, problem] of [
@@ -151,13 +162,18 @@ describe('a section ptah wrote', () => {
     [
       'an end marker is left alone',
       `${SECTION}\n${SECTION_END}\n\n${CHANGES}`,
-      /:start --> is on none/,
+      /:start … --> is on none/,
     ],
     ['it is there twice', `${MARKED}\n\n${CHANGES}\n\n${MARKED}`, /damaged/],
     [
       'the markers are swapped',
       `${SECTION_END}\n${SECTION}\n${SECTION_START}`,
       /in that order/,
+    ],
+    [
+      'the start marker has no checksum',
+      `<!-- showcase-presentation:start -->\n${SECTION}\n${SECTION_END}`,
+      /somebody has edited it/,
     ],
     [
       'a marker shares its line',
@@ -167,17 +183,17 @@ describe('a section ptah wrote', () => {
     [
       'somebody wrote a paragraph inside it',
       `${SECTION_START}\n${SECTION}\n\nWatch slide 3.\n${SECTION_END}\n\n${CHANGES}`,
-      /did not write: "Watch slide 3\."/,
+      /lines 1 to \d+ is not what ptah wrote/,
     ],
     [
       'somebody added to a line of it',
       `${SECTION_START}\n${SECTION} Watch slide 3.\n${SECTION_END}\n\n${CHANGES}`,
-      /did not write: ".*Watch slide 3\."/,
+      /somebody has edited it/,
     ],
     [
       'it holds another heading',
       `${SECTION_START}\n${SECTION}\n\n${CHANGES}\n${SECTION_END}`,
-      /did not write: "## What changed"/,
+      /somebody has edited it/,
     ],
   ]) {
     it(`is refused, with what to repair, when ${damage}`, () => {
@@ -191,7 +207,7 @@ describe('a section ptah wrote', () => {
 });
 
 describe('a Presentation section with no markers', () => {
-  it('is replaced when it links to a deck of this project', () => {
+  it('is replaced when it links to this PR’s own deck', () => {
     assert.deepEqual(place(`${OPENING}${HAND_WRITTEN}\n\n${CHANGES}`), {
       description: `${OPENING}${MARKED}\n\n${CHANGES}`,
       placement: PLACEMENTS.replacedHandWritten,
@@ -214,6 +230,7 @@ describe('a Presentation section with no markers', () => {
       '## Presentation\n\nThe slides now render in a portal.\n\n',
       '## Presentation\n\n[The talk](https://elsewhere.example/7/deck/index.html).\n\n',
       `## Presentation\n\nThe deck was [here](${DECK}) before.\n\n`,
+      `## Presentation\n\n[The deck of #62](${DECK_OF_ANOTHER}) shows what this builds on.\n\n`,
       '## Presentation layer\n\nIt moved.\n\n',
     ]) {
       assertAddedBefore(OPENING + other, CHANGES);
@@ -239,7 +256,6 @@ describe('any description, however damaged', () => {
   const PIECES = [
     MARKED,
     SECTION,
-    SECTION_START,
     SECTION_END,
     `${SECTION_START}\n${SECTION}`,
     `${SECTION}\n${SECTION_END}`,
@@ -299,6 +315,10 @@ describe('any description, however damaged', () => {
       );
   }
 
+  function toUnix(text) {
+    return text.replaceAll('\r\n', '\n');
+  }
+
   function placeUnlessDamaged(description, section) {
     try {
       return place(description, section);
@@ -329,8 +349,8 @@ describe('any description, however damaged', () => {
       const newer = place(first.description, NEWER_SECTION);
       assert.equal(newer.placement, PLACEMENTS.updated, inContext);
       assert.equal(
-        newer.description.replace('bbbbbbb', 'aaaaaaa'),
-        first.description,
+        toUnix(newer.description).replace(wrapInMarkers(NEWER_SECTION), MARKED),
+        toUnix(first.description),
         inContext,
       );
     }

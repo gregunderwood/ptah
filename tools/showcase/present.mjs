@@ -29,9 +29,6 @@ import {
 } from './plan-comment.mjs';
 import {
   DamagedSectionError,
-  HOW_TO_WATCH,
-  LEFT_OUT_LEAD,
-  STALE_LEAD,
   placePresentationSection,
 } from './presentation-section.mjs';
 import { describeReviewState } from './review-rounds.mjs';
@@ -44,6 +41,7 @@ import {
 } from './narration.mjs';
 import { findVoicedClips } from './narration-audio.mjs';
 import { listNarrationVoices } from './voices/voice-providers.mjs';
+import { capitalize } from './markdown-text.mjs';
 import { manifestPath } from './showcase-manifest.mjs';
 import { readChangedFilesSinceCapture } from './capture-changes.mjs';
 import { buildStoryboard, shortenCommit } from './storyboard.mjs';
@@ -76,7 +74,6 @@ const USAGE = `Usage, from ptah present:
 
 const GATHER_COMMAND = 'gather';
 const OFFLINE_COMMAND = 'offline';
-const OWN_DECK_PATH = /\d+\/deck\/index\.html$/;
 const WEB_ADDRESS = /^https?:\/\//;
 const COMMANDS = {
   [GATHER_COMMAND]: {
@@ -223,18 +220,18 @@ export function renderPresentationSection(storyboard, deckUrl) {
   const lines = [
     '## Presentation',
     '',
-    `**[Open the presentation](${deckUrl})**: ${storyboard.scenes.length + 1} slides, built at \`${shortenCommit(storyboard.head)}\` on ${describeBuildTime(storyboard.builtAt)}. ${HOW_TO_WATCH}`,
+    `**[Open the presentation](${deckUrl})**: ${storyboard.scenes.length + 1} slides, built at \`${shortenCommit(storyboard.head)}\` on ${describeBuildTime(storyboard.builtAt)}. Play all reads it aloud, the arrow keys or a swipe move between slides, and N shows the speaker notes.`,
   ];
   if (storyboard.stale.length > 0) {
     lines.push(
       '',
-      `${STALE_LEAD} ${storyboard.stale.map((item) => `\`${item.id}\` at \`${shortenCommit(item.commit ?? 'unknown')}\``).join(', ')}.`,
+      `Changed since capture and not recaptured: ${storyboard.stale.map((item) => `\`${item.id}\` at \`${shortenCommit(item.commit ?? 'unknown')}\``).join(', ')}.`,
     );
   }
   if (storyboard.leftOut.length > 0) {
     lines.push(
       '',
-      `${LEFT_OUT_LEAD} ${storyboard.leftOut.map((item) => `\`${item.id}\` (${item.reason})`).join(', ')}.`,
+      `Not in the deck: ${storyboard.leftOut.map((item) => `\`${item.id}\` (${item.reason})`).join(', ')}.`,
     );
   }
   return lines.join('\n');
@@ -276,15 +273,11 @@ export async function publishPresentation(
 
 function placeOrExplain(pullRequest, description, section, deckUrl) {
   try {
-    return placePresentationSection(
-      description,
-      section,
-      deckUrl.replace(OWN_DECK_PATH, ''),
-    );
+    return placePresentationSection(description, section, deckUrl);
   } catch (error) {
     if (!(error instanceof DamagedSectionError)) throw error;
     throw new Error(
-      `the deck is published, at ${deckUrl}, but the description of #${pullRequest} was left as it is. In its Presentation section, ${error.message}, then run ptah present publish ${pullRequest} again.`,
+      `the deck is published, at ${deckUrl}, but the description of #${pullRequest} was left as it is. ${capitalize(error.message)}, then run ptah present publish ${pullRequest} again.`,
     );
   }
 }

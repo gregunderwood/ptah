@@ -566,15 +566,15 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
   url), `plan` and `manifest` (files beside it), and `comments`. A relative media path in the
   manifest is read from the deck's folder, as the page loads it.
 - **The deck is linked from the PR's description**, in a `## Presentation` section between
-  `<!-- showcase-presentation:start -->` and `<!-- showcase-presentation:end -->`, before
+  `<!-- showcase-presentation:start sha256=… -->` and `<!-- showcase-presentation:end -->`, before
   `## What changed`. With no such heading it goes before the first heading, and with none at the end.
   A rerun replaces the section where it is and nothing else. Headings in code, comments, quotes and
   `<details>` do not count.
 - **A section ptah cannot prove is its own is left alone.** It replaces what is between one start
-  marker and one end marker only when that is exactly what it writes there. Otherwise it changes
+  marker and one end marker only when that still matches the checksum in the start marker, which
+  an edit breaks and a release that words the section differently does not. Otherwise it changes
   nothing, says what to repair and exits with a failure, with the deck already published. A section
-  with no markers is replaced only when a line of it opens with a link to a deck in this project's
-  media folder.
+  with no markers is replaced only when a line of it opens with a link to this PR's own deck.
 
 ### Spoken narration
 

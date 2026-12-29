@@ -1,14 +1,13 @@
 // The Presentation section of a PR's description. Publishing never removes text ptah did not write.
 
+import { createHash } from 'node:crypto';
 import { readLines } from './markdown-lines.mjs';
 
-export const SECTION_START = '<!-- showcase-presentation:start -->';
 export const SECTION_END = '<!-- showcase-presentation:end -->';
-export const HOW_TO_WATCH =
-  'Play all reads it aloud, the arrow keys or a swipe move between slides, and N shows the speaker notes.';
-export const STALE_LEAD = 'Changed since capture and not recaptured:';
-export const LEFT_OUT_LEAD = 'Not in the deck:';
 
+const SECTION_START_OPENING = '<!-- showcase-presentation:start';
+const SECTION_START =
+  /^<!-- showcase-presentation:start(?: sha256=([0-9a-f]+))? -->$/;
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const PRESENTATION = 'presentation';
 const WHAT_CHANGED = 'what changed';
@@ -19,20 +18,6 @@ const LEADING_BLANK_LINES = /^(?:[ \t]*\r?\n)+/;
 const DECK_LINK = /^(?:\*\*)?\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/;
 const DECK_PAGE = /\/deck(?:-draft)?\/index\.html$/;
 
-const ITEM = '`[^`\\n]+`';
-const PARAGRAPHS_PTAH_WRITES = [
-  /^## Presentation$/,
-  new RegExp(
-    `^\\*\\*\\[Open the presentation\\]\\(\\S+\\)\\*\\*: \\d+ slides, built at \`\\w+\` on [\\d-]+ at [\\d:]+ UTC\\. ${escapePattern(HOW_TO_WATCH)}$`,
-  ),
-  new RegExp(
-    `^${escapePattern(STALE_LEAD)} ${ITEM} at ${ITEM}(?:, ${ITEM} at ${ITEM})*\\.$`,
-  ),
-  new RegExp(
-    `^${escapePattern(LEFT_OUT_LEAD)} ${ITEM} \\([^()\\n]*\\)(?:, ${ITEM} \\([^()\\n]*\\))*\\.$`,
-  ),
-];
-
 export const PLACEMENTS = {
   added: 'added',
   updated: 'updated',
@@ -41,24 +26,30 @@ export const PLACEMENTS = {
 
 export class DamagedSectionError extends Error {}
 
-function escapePattern(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// The checksum lets a later release recognise an untouched section, however the one that wrote it worded it.
+export function wrapInMarkers(section) {
+  return [
+    `${SECTION_START_OPENING} sha256=${computeChecksum(section)} -->`,
+    section,
+    SECTION_END,
+  ].join('\n');
 }
 
-// deckFolderBase is the start of every deck's address in this project's media folder.
-export function placePresentationSection(description, section, deckFolderBase) {
+function computeChecksum(section) {
+  return createHash('sha256').update(section).digest('hex');
+}
+
+export function placePresentationSection(description, section, deckUrl) {
   const text = description ?? '';
   const page = readLines(text);
   const lineBreak = text.includes(WINDOWS_LINE_BREAK)
     ? WINDOWS_LINE_BREAK
     : '\n';
-  const markedSection = [SECTION_START, section, SECTION_END]
-    .join('\n')
-    .replaceAll('\n', lineBreak);
+  const markedSection = wrapInMarkers(section).replaceAll('\n', lineBreak);
   const ownRange = findOwnRange(text, page);
   const placed =
     (ownRange && replaceOwnSection(text, ownRange, markedSection)) ??
-    replaceHandWritten(text, page, markedSection, lineBreak, deckFolderBase) ??
+    replaceHandWritten(text, page, markedSection, lineBreak, deckUrl) ??
     addSection(text, page, markedSection, lineBreak);
   requireReadableNextTime(placed.description);
   return placed;
@@ -79,22 +70,17 @@ export function dropPresentationSection(description) {
 function findMarkers({ lines }) {
   const holding = (marker) =>
     lines.filter((line) => line.visibleText.includes(marker));
-  return { starts: holding(SECTION_START), ends: holding(SECTION_END) };
+  return { starts: holding(SECTION_START_OPENING), ends: holding(SECTION_END) };
 }
 
 function findOwnRange(text, page) {
   const { starts, ends } = findMarkers(page);
   if (starts.length === 0 && ends.length === 0) return null;
-  const problem = findMarkerProblem(page, starts, ends);
+  const problem =
+    findMarkerProblem(page, starts, ends) ??
+    findEditProblem(text, page, starts[0], ends[0]);
   if (problem) throw new DamagedSectionError(problem);
-  const range = { start: starts[0].start, end: ends[0].end };
-  const foreignText = findForeignText(text.slice(starts[0].end, ends[0].start));
-  if (foreignText !== null) {
-    throw new DamagedSectionError(
-      `between its two marker comments is text ptah did not write: "${foreignText}". Move that text outside the markers, or delete it`,
-    );
-  }
-  return range;
+  return { start: starts[0].start, end: ends[0].end };
 }
 
 function findMarkerProblem({ lines }, starts, ends) {
@@ -105,27 +91,20 @@ function findMarkerProblem({ lines }, starts, ends) {
       : `line ${found.map(lineNumber).join(' and line ')}`;
   const isOnePair = starts.length === 1 && ends.length === 1;
   const areAlone =
-    starts.every((line) => line.text.trim() === SECTION_START) &&
+    starts.every((line) => SECTION_START.test(line.text.trim())) &&
     ends.every((line) => line.text.trim() === SECTION_END);
   if (isOnePair && areAlone && starts[0].start < ends[0].start) return null;
-  return `its marker comments are damaged. ${SECTION_START} is on ${describeLines(starts)}, and ${SECTION_END} on ${describeLines(ends)}, where there must be one of each, in that order, each on a line of its own. Delete every one of them, and what is left of the old section`;
+  return `the marker comments of the Presentation section are damaged. ${SECTION_START_OPENING} … --> is on ${describeLines(starts)}, and ${SECTION_END} on ${describeLines(ends)}, where there must be one of each, in that order, each on a line of its own. Delete every one of them, and what is left of the old section`;
 }
 
-function findForeignText(content) {
-  const paragraphs = content
-    .trim()
-    .split(/\r?\n[ \t]*\r?\n/)
-    .map((paragraph) => paragraph.trim());
-  if (paragraphs.length === 1 && paragraphs[0] === '') return null;
-  const nextShapes = [...PARAGRAPHS_PTAH_WRITES];
-  return (
-    paragraphs.find((paragraph) => {
-      while (nextShapes.length > 0) {
-        if (nextShapes.shift().test(paragraph)) return false;
-      }
-      return true;
-    }) ?? null
-  );
+function findEditProblem(text, { lines }, start, end) {
+  const [, writtenChecksum] = SECTION_START.exec(start.text.trim());
+  const section = text
+    .slice(start.end, end.start)
+    .replaceAll(WINDOWS_LINE_BREAK, '\n')
+    .replace(/\n$/, '');
+  if (computeChecksum(section) === writtenChecksum) return null;
+  return `the text on lines ${lines.indexOf(start) + 1} to ${lines.indexOf(end) + 1} is not what ptah wrote there, so somebody has edited it. Move any words worth keeping to another place in the description, and delete those lines, both marker comments included`;
 }
 
 function replaceOwnSection(text, range, markedSection) {
@@ -142,18 +121,8 @@ function replaceOwnSection(text, range, markedSection) {
   };
 }
 
-function replaceHandWritten(
-  text,
-  page,
-  markedSection,
-  lineBreak,
-  deckFolderBase,
-) {
-  const handWritten = findHandWritten(
-    text,
-    page,
-    (url) => url.startsWith(deckFolderBase) && DECK_PAGE.test(url),
-  );
+function replaceHandWritten(text, page, markedSection, lineBreak, deckUrl) {
+  const handWritten = findHandWritten(text, page, (url) => url === deckUrl);
   if (!handWritten) return null;
   const { before, after, removedText } = handWritten;
   return {
