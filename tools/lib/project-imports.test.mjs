@@ -196,30 +196,33 @@ describe("ptah's modules in a project that does not install ptah", () => {
     });
   }
 
-  it('load in the walkthrough recorder ptah walkthrough runs', () => {
-    writeFileSync(
-      join(projectRoot, 'record.mjs'),
-      `import { writeFileSync } from 'node:fs';
-import { walkthrough } from 'ptah/walkthrough';
-writeFileSync('recorder-ran.txt', typeof walkthrough);
+  for (const [moduleName, recordCommand] of [
+    ['walkthrough', ['walkthrough', '--local', 'notes-tour']],
+    ['lesson', ['lesson', '--local']],
+  ]) {
+    it(`load in the recorder ptah ${moduleName} runs`, () => {
+      const evidence = join(projectRoot, 'recorder-ran.txt');
+      rmSync(evidence, { force: true });
+      writeFileSync(
+        join(projectRoot, 'record.mjs'),
+        `import { writeFileSync } from 'node:fs';
+import { ${moduleName} } from 'ptah/${moduleName}';
+writeFileSync('recorder-ran.txt', typeof ${moduleName});
 process.exit(1);
 `,
-    );
-    const configPath = join(projectRoot, 'ptah.config.json');
-    const config = JSON.parse(readFileSync(configPath, 'utf8'));
-    config.walkthroughs.record = 'node record.mjs';
-    writeFileSync(configPath, JSON.stringify(config));
-    const outcome = run(
-      installedPtah,
-      ['walkthrough', '--local', 'notes-tour'],
-      {
+      );
+      const configPath = join(projectRoot, 'ptah.config.json');
+      const config = JSON.parse(readFileSync(configPath, 'utf8'));
+      config.walkthroughs.record = 'node record.mjs';
+      writeFileSync(configPath, JSON.stringify(config));
+      const outcome = run(installedPtah, recordCommand, {
         FFMPEG: '/bin/true',
-      },
-    );
-    const evidence = join(projectRoot, 'recorder-ran.txt');
-    assert.ok(existsSync(evidence), outcome.stderr);
-    assert.equal(readFileSync(evidence, 'utf8'), 'function');
-  });
+        FFPROBE: '/bin/true',
+      });
+      assert.ok(existsSync(evidence), outcome.stderr);
+      assert.equal(readFileSync(evidence, 'utf8'), 'function');
+    });
+  }
 });
 
 describe('ptah exec', () => {

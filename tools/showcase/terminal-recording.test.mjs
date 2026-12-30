@@ -13,6 +13,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LAST_FRAME_HOLD_SECONDS } from './terminal-render.mjs';
+import { measureMediaSeconds } from './video-assembly.mjs';
 import { hasSound } from './spoken-recording-fixtures.mjs';
 
 const PTAH = fileURLToPath(new URL('../../bin/ptah', import.meta.url));
@@ -146,6 +148,38 @@ describe('a whole local terminal recording', { skip: !canRecord }, () => {
       readRecordedFile('plain', 'captions.vtt'),
       /Two words are printed\.[^]*Then the last\./,
     );
+  });
+
+  it('plays only the part between its marks, and keeps the whole recording beside it', () => {
+    writeFileSync(
+      join(projectRoot, 'cut.steps'),
+      'wait compiled\nstart\nsay The package is made.\nwait packed\nstop\n',
+    );
+    runTerminal(
+      [
+        '--local',
+        '--steps',
+        join(projectRoot, 'cut.steps'),
+        'cut',
+        '--',
+        'bash',
+        '-c',
+        'for unit in 1 2 3 4; do echo unit $unit; sleep 1; done; echo compiled; sleep 1; echo packed; sleep 1.5; echo cleaning; sleep 1.5; echo cleaned',
+      ],
+      {},
+    );
+
+    const shownSeconds = measureMediaSeconds(
+      describeRecordedFile('cut', 'terminal.mp4'),
+    );
+    const wholeSeconds = measureMediaSeconds(
+      describeRecordedFile('cut', 'terminal.whole.mp4'),
+    );
+    assert.ok(
+      Math.abs(shownSeconds - (1 + LAST_FRAME_HOLD_SECONDS)) < 0.5,
+      `${shownSeconds}`,
+    );
+    assert.ok(wholeSeconds > 10, `${wholeSeconds}`);
   });
 
   it('refuses lines a plain command cannot take before running it', () => {

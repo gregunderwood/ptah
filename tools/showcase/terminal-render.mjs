@@ -12,7 +12,7 @@ import {
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
-import { escapeHtml } from './deck.mjs';
+import { escapeHtml } from './html-text.mjs';
 import { delayOutput } from './terminal-marks.mjs';
 import {
   SESSION_FILES,
@@ -58,6 +58,8 @@ const CAPTION_WIDEST_PIXELS = 1600;
 const CAPTION_FONT_PIXELS = 34;
 const BADGE_INSET_PIXELS = 28;
 const MILLISECONDS_PER_SECOND = 1000;
+const STILL_LINES_AT_LEAST = 3;
+const LONG_VIDEO_SECONDS = 60;
 const NO_MARKS = { captions: [], timelapses: [] };
 
 // Events close together share a frame, and a frame that looks like the one before is not drawn again.
@@ -132,8 +134,98 @@ export function startAtFirstFrame(frames, marks) {
         fromMilliseconds: moveBack(timelapse.fromMilliseconds),
         toMilliseconds: moveBack(timelapse.toMilliseconds),
       })),
+      ...(marks.cut
+        ? {
+            cut: {
+              startMilliseconds: moveBack(marks.cut.startMilliseconds ?? 0),
+              ...(marks.cut.stopMilliseconds === undefined
+                ? {}
+                : { stopMilliseconds: moveBack(marks.cut.stopMilliseconds) }),
+            },
+          }
+        : {}),
     },
   };
+}
+
+// Only what is between the marks is left, on a clock that starts at the first; what was on the screen by then stays on it.
+export function cutToMarks(frames, marks) {
+  if (!marks.cut) return { frames, marks };
+  const lastFrame = frames.at(-1);
+  const endMilliseconds = toMilliseconds(
+    lastFrame.seconds + lastFrame.duration,
+  );
+  const { stopMilliseconds = endMilliseconds } = marks.cut;
+  // Output that changed nothing on the screen draws no frame, so a start after the last one shows that one.
+  const startMilliseconds = Math.min(
+    marks.cut.startMilliseconds,
+    toMilliseconds(lastFrame.seconds),
+  );
+  const isStopped = stopMilliseconds < endMilliseconds;
+  const moveBack = (milliseconds) =>
+    Math.max(0, milliseconds - startMilliseconds);
+  const captions = marks.captions
+    .filter((caption) => caption.fromMilliseconds < stopMilliseconds)
+    .map((caption) => ({
+      ...caption,
+      fromMilliseconds: moveBack(caption.fromMilliseconds),
+    }));
+  return {
+    frames: cutFramesAt(
+      frames,
+      [startMilliseconds, stopMilliseconds].map(toSeconds),
+    )
+      .filter(
+        (frame) =>
+          toMilliseconds(frame.seconds) >= startMilliseconds &&
+          toMilliseconds(frame.seconds) < stopMilliseconds,
+      )
+      .map((frame, index, keptFrames) => ({
+        ...frame,
+        seconds: toSeconds(moveBack(toMilliseconds(frame.seconds))),
+        duration:
+          isStopped && index === keptFrames.length - 1
+            ? frame.duration + LAST_FRAME_HOLD_SECONDS
+            : frame.duration,
+      })),
+    marks: {
+      captions: captions.slice(findLastIndexAtStart(captions)),
+      timelapses: marks.timelapses
+        .filter(
+          (timelapse) =>
+            timelapse.toMilliseconds > startMilliseconds &&
+            timelapse.fromMilliseconds < stopMilliseconds,
+        )
+        .map((timelapse) => ({
+          ...timelapse,
+          fromMilliseconds: moveBack(timelapse.fromMilliseconds),
+          toMilliseconds: moveBack(timelapse.toMilliseconds),
+        })),
+    },
+  };
+}
+
+// The line in force as the video starts is shown from its start; the ones before it were cut.
+function findLastIndexAtStart(captions) {
+  return Math.max(
+    captions.findLastIndex((caption) => caption.fromMilliseconds === 0),
+    0,
+  );
+}
+
+function toMilliseconds(seconds) {
+  return Math.round(seconds * MILLISECONDS_PER_SECOND);
+}
+
+// The first picture with something printed under its command, so a video is never announced by how it ends.
+export function findStillIndex(frames) {
+  const countFilledRows = (frame) =>
+    frame.rows.filter((runs) => runs.some((run) => run.text.trim() !== ''))
+      .length;
+  const index = frames.findIndex(
+    (frame) => countFilledRows(frame) >= STILL_LINES_AT_LEAST,
+  );
+  return Math.max(index, 0);
 }
 
 // Frames are cut where a caption or timelapse starts or ends, so each shows one caption and one label, then retimed as the timelapses squeeze them.
@@ -269,6 +361,37 @@ export function buildFrameList(frames, frameFile) {
   return [...entries, `file '${frameFile(frames.length - 1)}'`, ''].join('\n');
 }
 
+async function renderVideo(
+  sessionDir,
+  { frames: recordedFrames, marks },
+  videoFile,
+) {
+  const frames = hasMarks(marks)
+    ? placeMarksOnFrames(recordedFrames, marks)
+    : recordedFrames;
+  const framesDir = join(sessionDir, FRAMES_FOLDER);
+  rmSync(framesDir, { recursive: true, force: true });
+  mkdirSync(framesDir, { recursive: true });
+  await drawFrames(frames, framesDir, marks.captions.length > 0);
+  writeFileSync(
+    join(framesDir, FRAME_LIST_FILE),
+    buildFrameList(frames, (index) =>
+      join(framesDir, describeFrameFile(index)),
+    ),
+  );
+  encodeVideo(framesDir, frames, join(sessionDir, videoFile));
+  return frames;
+}
+
+// What was cut stays one click away, and a recording with nothing cut keeps no second video.
+async function renderWholeVideo(sessionDir, recorded) {
+  if (!recorded.marks.cut) {
+    rmSync(join(sessionDir, SESSION_FILES.whole), { force: true });
+    return;
+  }
+  await renderVideo(sessionDir, recorded, SESSION_FILES.whole);
+}
+
 async function drawFrames(frames, framesDir, hasCaptionBand) {
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
@@ -294,7 +417,8 @@ function describeFrameFile(index) {
   return `${String(index + 1).padStart(5, '0')}.png`;
 }
 
-function encodeVideo(framesDir, output) {
+// The picture named a second time plays as long again, so the video is ended when its frames do.
+function encodeVideo(framesDir, frames, output) {
   execFileSync(
     readFfmpegPath(),
     [
@@ -309,6 +433,8 @@ function encodeVideo(framesDir, output) {
       join(framesDir, FRAME_LIST_FILE),
       '-vf',
       `fps=${FRAMES_PER_SECOND},format=yuv420p`,
+      '-t',
+      String(frames.reduce((seconds, frame) => seconds + frame.duration, 0)),
       ...H264_OPTIONS,
       output,
     ],
@@ -321,38 +447,37 @@ async function renderSession(sessionDir) {
     readFileSync(join(sessionDir, SESSION_FILES.data), 'utf8'),
   );
   const events = delayOutput(session.events, session.marks?.outputDelays);
-  const { frames: recordedFrames, marks } = startAtFirstFrame(
+  const recorded = startAtFirstFrame(
     planFrames({ ...session, events }),
     session.marks ?? NO_MARKS,
   );
-  const frames = hasMarks(marks)
-    ? placeMarksOnFrames(recordedFrames, marks)
-    : recordedFrames;
-  const framesDir = join(sessionDir, FRAMES_FOLDER);
-  mkdirSync(framesDir, { recursive: true });
-  await drawFrames(frames, framesDir, marks.captions.length > 0);
-  writeFileSync(
-    join(framesDir, FRAME_LIST_FILE),
-    buildFrameList(frames, (index) =>
-      join(framesDir, describeFrameFile(index)),
-    ),
-  );
-  encodeVideo(framesDir, join(sessionDir, SESSION_FILES.mp4));
+  const shown = cutToMarks(recorded.frames, recorded.marks);
+  const drawnFrames = await renderVideo(sessionDir, shown, SESSION_FILES.mp4);
   copyFileSync(
-    join(framesDir, describeFrameFile(frames.length - 1)),
+    join(
+      sessionDir,
+      FRAMES_FOLDER,
+      describeFrameFile(findStillIndex(drawnFrames)),
+    ),
     join(sessionDir, SESSION_FILES.poster),
   );
-  writeCaptions(sessionDir, recordedFrames, marks);
+  await renderWholeVideo(sessionDir, recorded);
+  writeCaptions(sessionDir, shown.frames, shown.marks);
   const silentVideoSeconds = measureMediaSeconds(
     join(sessionDir, SESSION_FILES.mp4),
   );
   writeFileSync(
     join(sessionDir, SESSION_FILES.data),
-    `${JSON.stringify({ ...session, silentVideoSeconds }, null, 2)}\n`,
+    `${JSON.stringify({ ...session, silentVideoSeconds, isStillFromStart: true }, null, 2)}\n`,
   );
   console.log(
-    `  ${frames.length} frames drawn: ${formatSeconds(session.seconds)} recorded, ${formatSeconds(silentVideoSeconds)} of video`,
+    `  ${formatSeconds(session.seconds)} recorded, ${formatSeconds(silentVideoSeconds)} of video`,
   );
+  if (silentVideoSeconds > LONG_VIDEO_SECONDS) {
+    console.warn(
+      `warning: the video runs ${formatSeconds(silentVideoSeconds)}. If only part of it matters, put a start and a stop round that part in its steps`,
+    );
+  }
 }
 
 // A recording placed again without captions keeps no captions file from before.

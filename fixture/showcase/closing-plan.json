@@ -19,6 +19,9 @@
     "change": "A page says when the notes close, and the notes page says when it cannot be read.",
     "why": "Nobody is surprised by an empty page."
   },
+  "lesson": {
+    "whyNone": "A visitor only reads the closing notice, so there is nothing to teach."
+  },
   "evidence": [
     {
       "id": "before-closing",

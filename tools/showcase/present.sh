@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ptah present <pr> [--fresh] [--plan <file>]   with --fresh on either side of <pr>: check review has ended, the gate is green at head and head is pushed, then write the storyboard and render the deck page
 # ptah present <pr> --draft [--plan <file>]     the same before review, without the review and gate checks; publish refuses what it builds
-# ptah present publish <pr>            voice the narration, render the deck page from the storyboard and narration.json, upload it to the PR's deck folder and put it in the PR's description
-# ptah present publish --local <pr>    voice and render it only, into dist/showcase/<pr>/deck/, uploading and posting nothing
-# ptah present publish --draft <pr>    render a draft's deck page unvoiced and upload it to the PR's deck-draft folder, posting nothing
+# ptah present publish <pr>            check a newcomer has followed the lesson, render the page from the storyboard and narration.json, upload it to the PR's deck folder and put it in the PR's description
+# ptah present publish --local <pr>    render it only, into dist/showcase/<pr>/deck/, uploading and posting nothing
+# ptah present publish --draft <pr>    render a draft's page and upload it to the PR's deck-draft folder, posting nothing
 # ptah present stale <pr> [--plan <file>]   list the evidence that changed since its capture, with the commands that capture it again, at any point in review
 # ptah present offline <stub.json>   build the storyboard and deck page from a stub PR and manifest on disk, touching neither GitHub nor the media bucket
 # The present skill runs these in order. When and how: the showcase reference in the ptah plugin.
@@ -15,13 +15,11 @@ readonly TOOLS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$TOOLS_ROOT/tools/lib/project.sh"
 readonly TOOL_NAME="present"
 readonly PRESENT="$TOOLS_ROOT/tools/showcase/present.mjs"
-readonly NARRATION_AUDIO="$TOOLS_ROOT/tools/showcase/narration-audio.mjs"
 readonly DECK_FOLDER_NAME="deck"
 readonly DRAFT_DECK_FOLDER_NAME="deck-draft"
 readonly DECK_PAGE_FILE="index.html"
 readonly DECK_STYLESHEET_FILE="deck.css"
 readonly DECK_CROPS_FOLDER_NAME="crops"
-readonly DECK_NARRATION_FOLDER_NAME="narration"
 
 source "$TOOLS_ROOT/tools/lib/console.sh"
 source "$TOOLS_ROOT/tools/lib/failure.sh"
@@ -34,7 +32,6 @@ readonly DECK_UPLOAD_FILTERS=(
   --include "$DECK_PAGE_FILE"
   --include "$DECK_STYLESHEET_FILE"
   --include "$DECK_CROPS_FOLDER_NAME/*"
-  --include "$DECK_NARRATION_FOLDER_NAME/*"
 )
 
 PULL_REQUEST=""
@@ -55,7 +52,6 @@ publish_deck() {
   parse_publish_arguments "$@"
   cd "$PROJECT_ROOT"
   if $IS_LOCAL; then
-    node "$NARRATION_AUDIO" "$PULL_REQUEST" --local
     node "$PRESENT" render "$PULL_REQUEST"
     say "Nothing uploaded or posted. Open $(deck_folder)/$DECK_PAGE_FILE in a browser."
     return
@@ -66,23 +62,23 @@ publish_deck() {
     return
   fi
   require_storyboard_not_draft "publish --draft to look at it"
+  node "$PRESENT" require-taught "$PULL_REQUEST"
   require_media_storage
   use_replaceable_media_folder "$DECK_FOLDER_NAME"
 
-  node "$NARRATION_AUDIO" "$PULL_REQUEST" "$(media_url_base)"
   node "$PRESENT" render "$PULL_REQUEST"
   publish_replaceable_folder "$(deck_folder)" "${DECK_UPLOAD_FILTERS[@]}"
-  say "The deck: $(deck_url)"
+  say "The presentation: $(deck_url)"
   node "$PRESENT" describe "$PULL_REQUEST" "$(deck_url)"
 }
 
-# Unvoiced and never announced on the PR, since review has not ended and its words are still the drafted ones.
+# Never announced on the PR, since review has not ended and its words are still the drafted ones.
 publish_draft_deck() {
   require_media_storage
   use_replaceable_media_folder "$DRAFT_DECK_FOLDER_NAME"
   node "$PRESENT" render "$PULL_REQUEST"
   publish_replaceable_folder "$(deck_folder)" "${DECK_UPLOAD_FILTERS[@]}"
-  say "The draft deck, posted nowhere: $(deck_url)"
+  say "The draft presentation, posted nowhere: $(deck_url)"
 }
 
 parse_publish_arguments() {

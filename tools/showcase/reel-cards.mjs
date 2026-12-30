@@ -1,6 +1,6 @@
 // What each card in a reel says, and the HTML page it is shot from.
 
-import { escapeHtml } from './deck.mjs';
+import { escapeHtml } from './html-text.mjs';
 import { countWords, limitWords, splitSentences } from './markdown-text.mjs';
 import { isFailedProof, isPlannedProof, shortenCommit } from './storyboard.mjs';
 

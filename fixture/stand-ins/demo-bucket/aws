@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Stands in for the AWS CLI, so ptah demo publishes and removes a demo without AWS: the media stack names a made-up bucket, whose files are kept by their key in fixture/dist/stand-ins/demo-bucket or in STAND_IN_BUCKET, and every voice line is silence.
+# STAND_IN_DEMO_ROOT is the demo folder the made-up stack serves; None is a stack deployed before it had one.
+set -euo pipefail
+
+readonly BUCKET="${STAND_IN_BUCKET:-$(dirname "$0")/../../dist/stand-ins/demo-bucket}"
+readonly BUCKET_URL="s3://fixture-media/"
+readonly DEMO_ROOT="${STAND_IN_DEMO_ROOT:-demo}"
+readonly SILENT_LINE_SECONDS=2
+readonly ARGUMENTS="$*"
+readonly LAST_ARGUMENT="${!#}"
+
+main() {
+  case "$ARGUMENTS" in
+    --version) echo "aws stand-in" ;;
+    *BucketName*) echo fixture-media ;;
+    *MediaDomain*) echo media.example ;;
+    *DemoRoot*) echo "$DEMO_ROOT" ;;
+    "s3 cp --recursive"*) store_folder "${@: -2:1}" ;;
+    "s3 sync --delete"*) remove_files_missing_from "${@: -2:1}" ;;
+    "s3 rm --recursive"*) remove_stored_folder ;;
+    "s3api list-objects-v2"*) name_first_file "$(read_option --prefix "$@")" ;;
+    "polly synthesize-speech"*) write_silence "$LAST_ARGUMENT" ;;
+    *) refuse "nothing stands in for aws $ARGUMENTS" ;;
+  esac
+}
+
+refuse() {
+  echo "aws stand-in: $1" >&2
+  exit 1
+}
+
+read_stored_key() {
+  [[ "$LAST_ARGUMENT" == "$BUCKET_URL"?* ]] || refuse "$LAST_ARGUMENT is not in $BUCKET_URL"
+  echo "${LAST_ARGUMENT#"$BUCKET_URL"}"
+}
+
+store_folder() {
+  local source_folder=$1 key
+  key="$(read_stored_key)"
+  mkdir -p "$BUCKET/$key"
+  cp -r "$source_folder/." "$BUCKET/$key/"
+}
+
+remove_files_missing_from() {
+  local source_folder=$1 key stored_file
+  key="$(read_stored_key)"
+  while read -r stored_file; do
+    [[ -e "$source_folder/$stored_file" ]] || rm "${BUCKET:?}/${key:?}/${stored_file:?}"
+  done < <(find "$BUCKET/$key" -type f -printf '%P\n')
+}
+
+remove_stored_folder() {
+  local key
+  key="$(read_stored_key)"
+  rm -r "${BUCKET:?}/${key:?}"
+}
+
+name_first_file() {
+  local prefix=$1 first_file
+  first_file="$(find "$BUCKET" -type f -path "$BUCKET/$prefix*" -printf '%P\n' | sort | sed -n 1p)"
+  echo "${first_file:-None}"
+}
+
+read_option() {
+  local option=$1
+  shift
+  while [[ "$1" != "$option" ]]; do
+    shift
+  done
+  echo "$2"
+}
+
+write_silence() {
+  local audio_file=$1
+  ffmpeg -v error -y -f lavfi -i anullsrc=r=24000:cl=mono -t "$SILENT_LINE_SECONDS" -f mp3 "$audio_file"
+}
+
+main "$@"

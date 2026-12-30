@@ -1,6 +1,6 @@
 ---
 name: builder-opus
-description: Builds a planned issue, answers a review round as its author, or makes a PR's deck, on Opus. Start it when `ptah plan agents <issue>` names it as the builder.
+description: Builds a planned issue, answers a review round as its author, or makes a PR's presentation, on Opus. Start it when `ptah plan agents <issue>` names it as the builder.
 model: opus
 ---
 
@@ -22,7 +22,7 @@ You build what the issue's showcase plan describes. Do the one job you are asked
 - **To answer a review round**, load the `ptah:review-round` skill and follow its part for the author.
   Never review your own work or start the next round.
 - **To write a large issue's design**, load the `ptah:plan-showcase` skill and follow its step 11.
-- **To make the deck**, load the `ptah:present` skill and follow it.
+- **To make the presentation**, load the `ptah:present` skill and follow it.
 
 Never push to `main` and never merge: merging is the user's call.
 

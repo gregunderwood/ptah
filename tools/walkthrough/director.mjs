@@ -9,12 +9,14 @@ import {
   planTyping,
   scrollMilliseconds,
 } from '../showcase/pacing.mjs';
+import { coverBoxes } from '../showcase/camera-view.mjs';
 import { findCaptionBandPixels } from '../showcase/caption-placement.mjs';
 import {
   findRestingPoint,
   isCursorOver,
 } from '../showcase/cursor-placement.mjs';
 import { CaptionStage } from './caption-stage.mjs';
+import { CAMERA_MOVE_MILLISECONDS } from './close-ups.mjs';
 import { renderCursor, renderSpotlight } from './overlays.mjs';
 import { scrollIntoViewSmoothly } from './smooth-scroll.mjs';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -73,12 +75,16 @@ export class Director {
     captions: [],
     captionPlacements: [],
     timelapses: [],
+    zooms: [],
+    drawnLaterCaptions: [],
     actions: [],
     scenes: [],
     endMilliseconds: 0,
   };
   cursorPoint;
   cursorOverlay = null;
+  viewChangedAtMilliseconds = null;
+  zoom = null;
   caption;
   players = {
     caption: (step, nextStep) => this.playCaption(step, nextStep),
@@ -113,11 +119,13 @@ export class Director {
     this.timeline.endMilliseconds = this.elapsedMilliseconds();
     this.timeline.captions = this.caption.listCaptions();
     this.timeline.captionPlacements = this.caption.listPlacements();
+    this.timeline.drawnLaterCaptions = this.caption.listDrawnLater();
     return this.timeline;
   }
 
   async playScene(scene) {
     const fromMilliseconds = this.elapsedMilliseconds();
+    this.caption.isDrawnLater = scene.steps.some((step) => step.zoom);
     await this.showChapter(scene);
     for (const [index, step] of scene.steps.entries()) {
       await this.playStep(step, scene.steps[index + 1]);
@@ -146,12 +154,65 @@ export class Director {
   async playStep(step, nextStep) {
     const startedAtMilliseconds = this.elapsedMilliseconds();
     const player = this.players[step.verb];
+    this.zoom = null;
+    if (await this.isZoomedFromStart(step, nextStep)) {
+      await this.startZoom(step, nextStep);
+    }
     const plannedMilliseconds = await player(step, nextStep);
+    if (this.zoom) this.endZoom();
     this.timeline.actions.push({
       verb: step.verb,
       startedAtMilliseconds,
       endedAtMilliseconds: this.elapsedMilliseconds(),
       plannedMilliseconds,
+    });
+  }
+
+  // A caption is there to be read at once, so it never waits for a part that is still to appear. A wait zooms by itself, within its own timeout.
+  async isZoomedFromStart(step, nextStep) {
+    if (!step.zoom || step.verb === 'waitFor') return false;
+    if (step.verb !== 'caption') return true;
+    const isOnPage = await (
+      await this.findZoomTarget(step, nextStep)
+    ).isVisible();
+    if (!isOnPage) {
+      console.warn(
+        `warning: what the caption "${step.text}" zooms on is not on the page yet, so the whole page is shown with it`,
+      );
+    }
+    return isOnPage;
+  }
+
+  // The page is scrolled first, so the picture moves in on where the part will stay.
+  async startZoom(step, nextStep) {
+    const box = await this.bringIntoView(
+      await this.findZoomTarget(step, nextStep),
+    );
+    await this.waitForPageToSettle();
+    this.openZoom([box]);
+  }
+
+  openZoom(boxes) {
+    this.viewChangedAtMilliseconds = null;
+    this.zoom = { boxes, fromMilliseconds: this.elapsedMilliseconds() };
+  }
+
+  findZoomTarget(step, nextStep) {
+    if (typeof step.zoom === 'function') return step.zoom(this.page);
+    const subject = step.verb === 'caption' ? nextStep : step;
+    return subject.target
+      ? subject.target(this.page)
+      : this.pageParts.findSelect(this.page, subject.field);
+  }
+
+  // A press that opens another page or a dialog ends its close-up there, since what it showed has gone.
+  endZoom() {
+    const { boxes, fromMilliseconds } = this.zoom;
+    this.timeline.zooms.push({
+      box: coverBoxes(boxes),
+      fromMilliseconds,
+      toMilliseconds:
+        this.viewChangedAtMilliseconds ?? this.elapsedMilliseconds(),
     });
   }
 
@@ -218,6 +279,7 @@ export class Director {
       },
     );
     const toMilliseconds = this.elapsedMilliseconds();
+    await this.keepInCloseUp(target);
     const timelapse = step.isTimelapse
       ? planTimelapse(toMilliseconds - fromMilliseconds)
       : null;
@@ -229,11 +291,43 @@ export class Director {
         label: timelapse.label,
       });
     }
-    return { realWait: toMilliseconds - fromMilliseconds };
+    const hold = await this.holdShortCloseUp();
+    return { realWait: toMilliseconds - fromMilliseconds, hold };
+  }
+
+  // A wait that is over at once would end its close-up before the picture had moved in.
+  async holdShortCloseUp() {
+    if (!this.zoom) return 0;
+    const shownFor = this.elapsedMilliseconds() - this.zoom.fromMilliseconds;
+    const longEnough =
+      CAMERA_MOVE_MILLISECONDS + emphasisHoldMilliseconds(this.tempo);
+    const hold = Math.max(longEnough - shownFor, 0);
+    await pause(hold);
+    return hold;
+  }
+
+  // What a wait waits for may grow or move as it arrives, so the close-up is made wide enough for where it ended up.
+  async keepInCloseUp(target) {
+    if (!this.zoom || !(await target.isVisible())) return;
+    const box = await target.boundingBox();
+    if (!box) return;
+    this.zoom.boxes.push(box);
+    const viewport = this.page.viewportSize();
+    const isOffScreen =
+      box.y < 0 ||
+      box.x < 0 ||
+      box.x + box.width > viewport.width ||
+      box.y + box.height > viewport.height;
+    if (isOffScreen) {
+      console.warn(
+        `warning: what a zoomed wait waits for ends partly off the screen, so not all of it is recorded: ${target}`,
+      );
+    }
   }
 
   // The text is read once the target is in view, so the recording shows it. Gives back when the watched wait began, which for a target already there is then too.
-  async waitUntilShowing(target, { text, timeoutMilliseconds }) {
+  async waitUntilShowing(target, step) {
+    const { text, timeoutMilliseconds } = step;
     const lookedFromMilliseconds = this.elapsedMilliseconds();
     const findTimeLeft = () =>
       findTimeLeftOf(
@@ -242,7 +336,18 @@ export class Director {
       );
     const wasOnPage = await target.isVisible();
     await target.waitFor({ state: 'visible', timeout: findTimeLeft() });
+    if (step.zoom) {
+      await this.bringIntoView(this.findZoomTarget(step), {
+        timeout: findTimeLeft(),
+      });
+    }
     const box = await this.bringIntoView(target, { timeout: findTimeLeft() });
+    if (step.zoom) {
+      const zoomedBox = await this.findZoomTarget(step).boundingBox({
+        timeout: findTimeLeft(),
+      });
+      this.openZoom([box, zoomedBox ?? box]);
+    }
     const inViewMilliseconds = this.elapsedMilliseconds();
     await this.caption.keepClearOf(box);
     await expect(target.filter({ visible: true })).toContainText(text, {
@@ -272,6 +377,7 @@ export class Director {
 
   async pointAndAct(target, act, { isNavigating } = { isNavigating: false }) {
     const box = await this.bringIntoView(target);
+    this.zoom?.boxes.push(box);
     await this.caption.keepClearOf(box);
     const hover = hoverMilliseconds(this.tempo);
     const glide = await this.moveCursor(centreOf(box), {
@@ -280,9 +386,10 @@ export class Director {
     });
     await pause(hover);
     const viewBefore = await this.readView();
+    const actedAtMilliseconds = this.elapsedMilliseconds();
     await act();
     if (isNavigating) await this.waitForUrlToChange(viewBefore.url);
-    await this.hideCaptionIfViewChanged(viewBefore);
+    await this.leaveChangedView(viewBefore, actedAtMilliseconds);
     return { glide, hover };
   }
 
@@ -329,9 +436,10 @@ export class Director {
   }
 
   // A caption describes what was on screen, so it goes when a click moves to another page or closes a dialog.
-  async hideCaptionIfViewChanged(viewBefore) {
+  async leaveChangedView(viewBefore, actedAtMilliseconds) {
     await this.waitForPageToSettle();
     if (hasViewChanged(viewBefore, await this.readView())) {
+      this.viewChangedAtMilliseconds = actedAtMilliseconds;
       await this.caption.hide();
     }
   }

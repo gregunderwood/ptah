@@ -1,3 +1,7 @@
+import {
+  LESSON_MARKER,
+  readLessonComment,
+} from '../lesson/lesson-evidence.mjs';
 import { API_EXAMPLES_KIND, API_EXAMPLES_MARKER } from './api-examples.mjs';
 import { RED_GREEN_KIND, RED_GREEN_MARKER } from './red-green-proof.mjs';
 import {
@@ -51,10 +55,15 @@ const SCENARIOS_DATA_LINK = /\[scenarios\.json\]\((https:[^)\s]+)\)/;
 const PNG_EXTENSION = /\.png$/;
 const TERMINAL_MARKER = /^<!-- showcase-terminal:([a-z0-9-]+) -->/;
 const TERMINAL_DATA_LINK = /\[terminal\.json\]\((https:[^)\s]+)\)/;
+const WHOLE_RECORDING_LINK = /\[Watch the whole recording\]\((https:[^)\s]+)\)/;
 const CONSOLE_COMMAND = /^`{3,}console\n\$ (.+)$/m;
 const SECONDS_PER_MINUTE = 60;
 
 const READERS = [
+  {
+    marker: LESSON_MARKER,
+    read: readLessonComment,
+  },
   {
     marker: WALKTHROUGH_MARKER,
     read: readWalkthroughComment,
@@ -135,7 +144,9 @@ function readTerminalComment(body) {
       commentMarker: describeTerminalMarker(id),
       command,
       ...describeSpoken(body),
-      files: describeMediaFiles(dataUrl.slice(0, dataUrl.lastIndexOf('/'))),
+      files: describeMediaFiles(dataUrl.slice(0, dataUrl.lastIndexOf('/')), {
+        isCut: WHOLE_RECORDING_LINK.test(body),
+      }),
       summary: command ? `$ ${command}` : '',
     },
   ];

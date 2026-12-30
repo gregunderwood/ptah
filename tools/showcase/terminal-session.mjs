@@ -41,6 +41,7 @@ export const SESSION_FILES = {
   cast: 'terminal.cast',
   data: 'terminal.json',
   mp4: 'terminal.mp4',
+  whole: 'terminal.whole.mp4',
   gif: 'terminal.gif',
   poster: 'terminal.png',
   player: 'index.html',
@@ -554,15 +555,30 @@ export function describeTerminalMarker(id) {
   return `${TERMINAL_MARKER_PREFIX}${id} -->`;
 }
 
-export function describeMediaFiles(mediaUrl) {
+export function describeMediaFiles(mediaUrl, { isCut = false } = {}) {
   return {
     data: `${mediaUrl}/${SESSION_FILES.data}`,
     cast: `${mediaUrl}/${SESSION_FILES.cast}`,
     mp4: `${mediaUrl}/${SESSION_FILES.mp4}`,
+    ...(isCut ? { whole: `${mediaUrl}/${SESSION_FILES.whole}` } : {}),
     gif: `${mediaUrl}/${SESSION_FILES.gif}`,
     poster: `${mediaUrl}/${SESSION_FILES.poster}`,
     player: `${mediaUrl}/${SESSION_FILES.player}`,
   };
+}
+
+export function isCutToMarks(session) {
+  return Boolean(session?.marks?.cut);
+}
+
+// How long the part between the marks ran, before any wait in it was squeezed.
+export function countShownSeconds(session) {
+  const { startMilliseconds = 0, stopMilliseconds } = session.marks.cut;
+  const endSeconds =
+    stopMilliseconds === undefined
+      ? session.seconds
+      : stopMilliseconds / MILLISECONDS_PER_SECOND;
+  return endSeconds - startMilliseconds / MILLISECONDS_PER_SECOND;
 }
 
 export function renderTerminalComment({
@@ -572,7 +588,7 @@ export function renderTerminalComment({
   mediaUrl,
   spokenVideoSeconds = null,
 }) {
-  const files = describeMediaFiles(mediaUrl);
+  const files = describeMediaFiles(mediaUrl, { isCut: isCutToMarks(session) });
   const isSpoken = spokenVideoSeconds !== null;
   return [
     describeTerminalMarker(session.id),
@@ -589,11 +605,16 @@ export function renderTerminalComment({
     ...(isSpoken ? [SPOKEN_VIDEO_NOTE, ''] : []),
     `**[Watch in the player](${files.player})**, with speed from 0.25× to 2× and frame stepping.`,
     '',
+    ...(files.whole ? [describeWhole(session, files.whole), ''] : []),
     `**[Download the mp4](${files.mp4})**, 1920 × 1080. The recording as an asciicast: [${SESSION_FILES.cast}](${files.cast}). The session and its whole transcript: [${SESSION_FILES.data}](${files.data}).`,
     '',
     renderTranscriptDetails(session.transcript),
     '',
   ].join('\n');
+}
+
+function describeWhole(session, wholeUrl) {
+  return `Only the ${formatSeconds(countShownSeconds(session))} between its marks are shown, of ${formatSeconds(session.seconds)} recorded. **[Watch the whole recording](${wholeUrl})**, without sound.`;
 }
 
 export function describeRun(session, spokenVideoSeconds = null) {
@@ -728,7 +749,9 @@ export function buildTerminalManifestItem({
     commentMarker: describeTerminalMarker(session.id),
     command: session.commandLine,
     ...(isSpoken ? { isSpoken: true } : {}),
-    files: describeMediaFiles(mediaUrl),
+    files: {
+      ...describeMediaFiles(mediaUrl, { isCut: isCutToMarks(session) }),
+    },
     summary: `$ ${session.commandLine}: ${formatSeconds(session.seconds)}, exit ${session.exitCode}`,
   };
 }

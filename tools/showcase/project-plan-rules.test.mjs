@@ -235,3 +235,42 @@ describe("checking each item against its own app's adapter", () => {
     ]);
   });
 });
+
+describe('a lesson in a project', () => {
+  const planLesson = (lesson) => ({ lesson, evidence: [] });
+
+  it('is recorded from a script beside the walkthroughs, named as a lesson', () => {
+    assert.deepEqual(
+      findProjectPlanProblems(
+        planLesson({ script: 'e2e/walkthroughs/add-a-note.lesson.walk.ts' }),
+        buildConfig(),
+      ),
+      [],
+    );
+    assert.deepEqual(
+      findProjectPlanProblems(
+        planLesson({ script: 'e2e/walkthroughs/add-a-note.walk.ts' }),
+        buildConfig(),
+      ),
+      ['lesson: script must be e2e/walkthroughs/<name>.lesson.walk.ts'],
+    );
+  });
+
+  it('needs the walkthrough recorder, or a reason there is none', () => {
+    const config = buildConfig({ walkthroughs: undefined });
+    assert.match(
+      findProjectPlanProblems(
+        planLesson({ script: 'e2e/walkthroughs/add-a-note.lesson.walk.ts' }),
+        config,
+      )[0],
+      /has no walkthroughs section, which a lesson is recorded with/,
+    );
+    assert.deepEqual(
+      findProjectPlanProblems(
+        planLesson({ whyNone: 'It has no screen.' }),
+        config,
+      ),
+      [],
+    );
+  });
+});

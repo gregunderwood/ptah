@@ -19,6 +19,13 @@
     "change": "The notes are listed at the command line and on their own page.",
     "why": "Anyone can check what is left to do in a second."
   },
+  "lesson": {
+    "audience": "Somebody who keeps notes and has never opened the app.",
+    "outcome": "Add a note to the list, and check that it was saved.",
+    "words": ["a note"],
+    "steps": ["Type the note", "Add it"],
+    "script": "walkthroughs/add-a-note.lesson.walk.mjs"
+  },
   "evidence": [
     {
       "id": "notes-listed",

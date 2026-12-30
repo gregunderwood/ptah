@@ -1,5 +1,5 @@
-// Voices each slide's narration in the configured voice, one clip per slide named by its words and voice, so a republish voices only words that changed.
-// Usage, from ptah present and ptah reel:
+// Voices each scene's narration in the configured voice, one clip per slide named by its words and voice, so a republish voices only words that changed.
+// Usage, from ptah reel:
 //   narration-audio.mjs <pr> --local             voice into dist/showcase/<pr>/deck/narration/, rendering muted where the voice cannot run
 //   narration-audio.mjs <pr> <deck url base>     the same, reusing a clip the published deck already has, and failing if the voice cannot run
 
@@ -34,7 +34,7 @@ const MILLISECONDS_PER_SECOND = 1000;
 const LOCAL_OPTION = '--local';
 const DECK_FOLDER = 'deck';
 
-const USAGE = `Usage, from ptah present and ptah reel:
+const USAGE = `Usage, from ptah reel:
   narration-audio.mjs <pr> --local
   narration-audio.mjs <pr> <deck url base>`;
 
@@ -68,7 +68,7 @@ export function listNarratedScenes(storyboard, voice = POLLY_VOICE) {
     }));
 }
 
-// Only a clip voiced from the scene's words as they are now, in one of the voices given, is linked, so an edited slide never plays its old words.
+// Only a clip voiced from the scene's words as they are now, in one of the voices given, is linked, so an edited scene never plays its old words.
 export function findVoicedClips(storyboard, deckDir, voices = [POLLY_VOICE]) {
   return Object.fromEntries(
     storyboard.scenes.flatMap((scene) => {

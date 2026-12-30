@@ -54,6 +54,14 @@ export function renderCaption(text, fontPixels, box, isEntering) {
 <div class="caption">${escapeHtml(text)}</div>`;
 }
 
+export function renderCaptionPage(text, fontPixels, box) {
+  return `
+<!doctype html>
+<style>
+  html, body { margin: 0; background: transparent; }
+</style>${renderCaption(text, fontPixels, box, false)}`;
+}
+
 // The page's own cursor animation is capped at 400 ms, too short for a long glide, so the walkthrough draws its own.
 export function renderCursor(move) {
   const rippleDelay = move.glideMilliseconds;
