@@ -211,12 +211,14 @@ async function renderVideo({ folder, name, composedLines }) {
 }
 
 function describeSpokenLine({ line, composed, startFrame }) {
+  const startsAt = startFrame / FRAMES_PER_SECOND;
   return {
     id: line.id,
     stepNumber: line.stepNumber ?? null,
     say: line.say,
-    startsAt: startFrame / FRAMES_PER_SECOND,
+    startsAt,
     seconds: composed.frames / FRAMES_PER_SECOND,
+    pressesAt: composed.presses.map((atSeconds) => startsAt + atSeconds),
   };
 }
 

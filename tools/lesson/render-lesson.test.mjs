@@ -176,8 +176,8 @@ describe('rendering a lesson', { skip: !canPlayInChrome() }, () => {
   });
 
   it('outlines the button before it is pressed, and shows what the press did only after', () => {
-    const { startsAt, seconds } = findLine(PRESSED_LINE);
-    const beforePress = startsAt + SPOKEN_SECONDS;
+    const { startsAt, seconds, pressesAt } = findLine(PRESSED_LINE);
+    const [beforePress] = pressesAt;
     assert.equal(hasOutline(video, startsAt + 0.05), false);
     assert.equal(hasOutline(video, beforePress), true);
     assert.equal(readColour(video, beforePress, FRAME_CENTRE), 'red');
