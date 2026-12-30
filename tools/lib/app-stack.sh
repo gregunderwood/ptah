@@ -43,7 +43,8 @@ describe_app_label() {
 }
 
 start_app() {
-  local checkout=$1 side=$2 ready_url=$3
+  local checkout=$1 side=$2
+  local ready_urls=("${@:3}")
   local log_name
   log_name="$(describe_app_label "$side")-app.log"
   say "Starting $(describe_app) for $side, from $(git -C "$checkout" rev-parse --short HEAD), on ports $SERVER_PORT and $WEB_PORT"
@@ -54,7 +55,24 @@ start_app() {
   APP_CHECKOUT="$checkout"
   APP_SIDE="$side"
   remember_stack_process_group "$APP_PROCESS"
-  wait_until_answering "$ready_url" "$APP_PROCESS" "$log_name"
+  local ready_url
+  for ready_url in "${ready_urls[@]}"; do
+    wait_until_answering "$ready_url" "$APP_PROCESS" "$log_name"
+  done
+}
+
+web_ready_url() {
+  echo "http://localhost:$WEB_PORT$PTAH_APP_READY_PATH"
+}
+
+# An app can answer API requests while it is still setting itself up, and starts its web last.
+list_api_ready_urls() {
+  echo "http://127.0.0.1:$SERVER_PORT$PTAH_APP_API_READY_PATH"
+  ! does_app_serve_pages || web_ready_url
+}
+
+does_app_serve_pages() {
+  [[ -n "$PTAH_SCREENSHOTS_WEB_PORT" ]]
 }
 
 wait_until_answering() {

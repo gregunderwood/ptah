@@ -1,6 +1,6 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -88,5 +88,40 @@ describe('two apps started for one side, without and with seeded history', () =>
   it('keeps each app’s log apart', () => {
     assert.ok(existsSync(join(workDir, 'after-app.log')));
     assert.ok(existsSync(join(workDir, 'after-history-app.log')));
+  });
+});
+
+describe('the addresses that must answer before API requests are sent', () => {
+  function listApiReadyUrls(screenshotsWebPort) {
+    const listing = spawnSync(
+      'bash',
+      ['-c', 'source "$TOOLS_LIB_DIR/app-stack.sh"; list_api_ready_urls'],
+      {
+        encoding: 'utf8',
+        env: {
+          PATH: process.env.PATH,
+          TOOLS_LIB_DIR,
+          SERVER_PORT: '8611',
+          WEB_PORT: '8610',
+          PTAH_APP_API_READY_PATH: '/api/health',
+          PTAH_APP_READY_PATH: '/home',
+          PTAH_SCREENSHOTS_WEB_PORT: screenshotsWebPort,
+        },
+      },
+    );
+    return listing.stdout.trim().split('\n');
+  }
+
+  it('are the server, then the web, for an app that serves pages', () => {
+    assert.deepEqual(listApiReadyUrls('8610'), [
+      'http://127.0.0.1:8611/api/health',
+      'http://localhost:8610/home',
+    ]);
+  });
+
+  it('are the server alone for an app with no screenshots ports', () => {
+    assert.deepEqual(listApiReadyUrls(''), [
+      'http://127.0.0.1:8611/api/health',
+    ]);
   });
 });

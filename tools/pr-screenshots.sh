@@ -207,7 +207,7 @@ shoot_checkout() {
   local checkout=$1 side=$2
   local item_indexes=("${@:3}")
   say "Screenshots of $side$(describe_history "$SHOULD_SEED_HISTORY")$(describe_on_app), from $(git -C "$checkout" rev-parse --short HEAD)"
-  start_app "$checkout" "$side" "http://localhost:$WEB_PORT$PTAH_APP_READY_PATH"
+  start_app "$checkout" "$side" "$(web_ready_url)"
   take_screenshots "$side" "${item_indexes[@]}"
   stop_app
 }
