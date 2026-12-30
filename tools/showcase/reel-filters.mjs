@@ -189,18 +189,8 @@ export function buildClipArguments({
   holds = [],
   output,
 }) {
-  const holdsInside = holds.filter((hold) => hold.atSeconds < recordedSeconds);
-  const heldInsideSeconds = holdsInside.reduce(
-    (sum, hold) => sum + hold.seconds,
-    0,
-  );
-  const endHoldSeconds = Math.max(
-    seconds - recordedSeconds - heldInsideSeconds,
-    0,
-  );
-  const framed = `[0:v]fps=${FRAMES_PER_SECOND},scale=${FRAME_SIZE.width}:${FRAME_SIZE.height},setsar=1`;
   const filter = [
-    ...buildHeldClipFilters(framed, holdsInside, endHoldSeconds),
+    ...buildHeldClipFilters({ seconds, recordedSeconds, holds }),
     `[clip][1:v]overlay=0:0,${buildFadeFilter(seconds)},format=yuv420p[segment]`,
   ].join(';');
   return [
@@ -217,11 +207,45 @@ export function buildClipArguments({
   ];
 }
 
+// The recording as it was made, with nothing drawn over it, holding a frame wherever a line needs longer to be said.
+export function buildHeldVideoArguments({
+  video,
+  seconds,
+  recordedSeconds,
+  holds,
+  output,
+}) {
+  const filter = [
+    ...buildHeldClipFilters({ seconds, recordedSeconds, holds }),
+    '[clip]format=yuv420p[segment]',
+  ].join(';');
+  return [
+    '-v',
+    'error',
+    '-y',
+    '-i',
+    video,
+    '-filter_complex',
+    filter,
+    ...buildEncodeArguments(output),
+  ];
+}
+
 // The clip is cut at each hold inside it, each piece's last frame held, and the pieces joined again; a hold at its end is the end hold.
-function buildHeldClipFilters(framed, holds, endHoldSeconds) {
-  if (holds.length === 0)
+function buildHeldClipFilters({ seconds, recordedSeconds, holds }) {
+  const holdsInside = holds.filter((hold) => hold.atSeconds < recordedSeconds);
+  const heldInsideSeconds = holdsInside.reduce(
+    (sum, hold) => sum + hold.seconds,
+    0,
+  );
+  const endHoldSeconds = Math.max(
+    seconds - recordedSeconds - heldInsideSeconds,
+    0,
+  );
+  const framed = `[0:v]fps=${FRAMES_PER_SECOND},scale=${FRAME_SIZE.width}:${FRAME_SIZE.height},setsar=1`;
+  if (holdsInside.length === 0)
     return [`${framed}${buildHold(endHoldSeconds)}[clip]`];
-  const pieces = listHeldPieces(holds, endHoldSeconds);
+  const pieces = listHeldPieces(holdsInside, endHoldSeconds);
   const pieceLabels = pieces.map((piece, index) => `[piece${index}]`);
   return [
     `${framed},split=${pieces.length}${pieces.map((piece, index) => `[whole${index}]`).join('')}`,

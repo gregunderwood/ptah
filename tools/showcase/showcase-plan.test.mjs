@@ -264,11 +264,33 @@ describe('validatePlan', () => {
   });
 
   it('refuses details on a kind that takes none', () => {
-    const terminal = buildEvidenceOfEveryKind()[7];
-    terminal.details = { pages: ['x'] };
+    const timeline = buildEvidenceOfEveryKind().find(
+      (item) => item.kind === 'event-timeline',
+    );
+    timeline.details = { pages: ['x'] };
     assert.match(
-      validatePlan(buildPlan({ evidence: [terminal] })).join('\n'),
+      validatePlan(buildPlan({ evidence: [timeline] })).join('\n'),
       /details must be \{\} for this kind, but has pages/,
+    );
+  });
+
+  it('takes a plain command’s lines on a terminal item, and refuses a step that types', () => {
+    const terminal = buildEvidenceOfEveryKind()[7];
+    const validateSteps = (steps) =>
+      validatePlan(
+        buildPlan({ evidence: [{ ...terminal, details: { steps } }] }),
+      ).join('\n');
+    assert.equal(
+      validateSteps(['say It is built.', 'timelapse Built', 'say It is done.']),
+      '',
+    );
+    assert.match(
+      validateSteps(['say It is built.', 'type make']),
+      /details\.steps line 2: type is for a typed session/,
+    );
+    assert.match(
+      validateSteps([]),
+      /details\.steps must list at least one line/,
     );
   });
 

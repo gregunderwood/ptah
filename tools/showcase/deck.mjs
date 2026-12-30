@@ -8,7 +8,9 @@ import {
 } from './storyboard.mjs';
 import { limitToSentences } from './markdown-text.mjs';
 import { ANSWER_LABELS, UNANSWERED_TEXT } from './review-rounds.mjs';
+import { FRAME_SIZE } from './video-encoding.mjs';
 import { formatClock } from './walkthrough-media.mjs';
+import { FORM_FACTORS } from '../lib/full-page-screenshot.mjs';
 import {
   DECK_PAGE_FILE,
   DECK_STYLESHEET_FILE,
@@ -16,6 +18,9 @@ import {
   SLIDE_WIDTH,
   renderDeckPage,
 } from './deck-player.mjs';
+
+// The folder beside the deck page that holds the presenter's crops, uploaded with it.
+export const CROPS_FOLDER = 'crops';
 
 const COVER_SLIDE_ID = 'cover';
 
@@ -47,6 +52,11 @@ const SLIDE_RENDERERS = {
   next: renderNextBody,
 };
 
+const PICTURE_TO_CROP_FINDERS = {
+  screenshots: findScreenshotToCrop,
+  terminal: findRecordingToCrop,
+};
+
 const STATEMENT_CLASSES = {
   [ACTS.problem]: 'dark',
   [ACTS.change]: 'accent',
@@ -65,7 +75,9 @@ export function renderDeck(storyboard, { narrationClips = {} } = {}) {
     [DECK_PAGE_FILE]: renderDeckPage({
       title: escapeHtml(describeDeckTitle(storyboard)),
       slides,
-      isNarrated: Object.keys(narrationClips).length > 0,
+      isNarrated:
+        Object.keys(narrationClips).length > 0 ||
+        storyboard.scenes.some((scene) => scene.content?.isSpoken),
     }),
     [DECK_STYLESHEET_FILE]: DECK_CSS,
   };
@@ -101,6 +113,7 @@ function listSceneMedia(scene) {
       content.phone.before,
       content.desktop.after,
       content.phone.after,
+      content.focus?.url,
     ].map(describeImage);
   }
   if (scene.layout === 'walkthrough') {
@@ -117,6 +130,46 @@ function listSceneMedia(scene) {
     ];
   }
   return [];
+}
+
+// Every full-page shot and terminal recording is shrunk to fit its slide until the presenter points the slide at a crop.
+export function listPicturesToCrop(storyboard) {
+  return storyboard.scenes.flatMap((scene) => {
+    const picture = PICTURE_TO_CROP_FINDERS[scene.layout]?.(scene.content);
+    return picture?.url ? [{ sceneId: scene.id, ...picture }] : [];
+  });
+}
+
+function findScreenshotToCrop(content) {
+  if (content.focus) return null;
+  const box = content.hasBefore
+    ? IMAGE_BOXES.desktopPair
+    : IMAGE_BOXES.desktopAlone;
+  return {
+    name: 'the desktop screenshot',
+    url: content.desktop.after ?? content.desktop.before,
+    cropField: 'focus',
+    drawnPercent: describeDrawnPercent(box, FORM_FACTORS.desktop.width),
+  };
+}
+
+function findRecordingToCrop(content) {
+  if (!content.picture || isCrop(content.picture)) return null;
+  const box = content.video ? IMAGE_BOXES.video : IMAGE_BOXES.terminalStill;
+  return {
+    name: 'the terminal recording',
+    url: content.picture,
+    cropField: 'picture',
+    drawnPercent: describeDrawnPercent(box, FRAME_SIZE.width),
+  };
+}
+
+function describeDrawnPercent(box, pictureWidth) {
+  return Math.round((box.width / pictureWidth) * 100);
+}
+
+function isCrop(url) {
+  return url.startsWith(`${CROPS_FOLDER}/`);
 }
 
 function describeImage(url) {
@@ -151,7 +204,7 @@ function describeCoverNotes(storyboard) {
   }
   if (storyboard.leftOut.length > 0) {
     sentences.push(
-      `Planned but left out, because nothing captured it: ${storyboard.leftOut.map((item) => `${item.id} (${item.reason})`).join('; ')}.`,
+      `Left out: ${storyboard.leftOut.map((item) => `${item.id} (${item.reason})`).join('; ')}.`,
     );
   }
   return sentences.join(' ');
@@ -310,8 +363,10 @@ function renderWalkthroughBody(scene) {
         alt: scene.onScreen,
         box: IMAGE_BOXES.video,
         classes: 'video-frame',
+        isSpoken: content.isSpoken,
       }),
       '<div class="media-side">',
+      describeSound(content),
       ...(chapterLines.length > 0
         ? ['<ol class="chapters">', ...chapterLines, '</ol>']
         : []),
@@ -369,8 +424,10 @@ function renderTerminalBody(scene) {
         alt: scene.onScreen,
         box: IMAGE_BOXES.video,
         classes: 'video-frame',
+        isSpoken: content.isSpoken,
       }),
       '<div class="media-side">',
+      describeSound(content),
       content.command
         ? `<p class="command">$ ${escapeHtml(content.command)}</p>`
         : '',
@@ -380,6 +437,11 @@ function renderTerminalBody(scene) {
       '</div>',
     ],
   };
+}
+
+function describeSound(content) {
+  if (!content.video || !content.isSpoken) return '';
+  return '<p class="side-fact">Sound on: the video speaks its captions</p>';
 }
 
 function describeTerminalOutcome(content) {
@@ -549,10 +611,11 @@ function renderImage({ url, alt, box, classes }) {
   return `<img class="${classes}" src="${escapeAttribute(url)}" alt="${escapeAttribute(alt)}" style="${describeBoxSize(box)}">`;
 }
 
-function renderVideo({ url, poster, alt, box, classes }) {
+function renderVideo({ url, poster, alt, box, classes, isSpoken = false }) {
   if (!url) return renderImage({ url: poster, alt, box, classes });
   const posterAttribute = poster ? ` poster="${escapeAttribute(poster)}"` : '';
-  return `<video class="${classes}" src="${escapeAttribute(url)}"${posterAttribute} controls playsinline preload="none" aria-label="${escapeAttribute(alt)}" style="${describeBoxSize(box)}"></video>`;
+  const spokenAttribute = isSpoken ? ' data-spoken' : '';
+  return `<video class="${classes}" src="${escapeAttribute(url)}"${posterAttribute}${spokenAttribute} controls playsinline preload="none" aria-label="${escapeAttribute(alt)}" style="${describeBoxSize(box)}"></video>`;
 }
 
 function describeBoxSize(box) {

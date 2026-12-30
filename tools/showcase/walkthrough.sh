@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # ptah walkthrough [--app <name>] [--plan <file>] <pr> [name...]
-# ptah walkthrough --local [--app <name>] [--plan <file>] [name...]
+# ptah walkthrough --local [--voiced] [--app <name>] [--plan <file>] [name...]
 # ptah walkthrough --local --box <address> <demo>...
 # ptah walkthrough --local --fast-scenes <recording folder> [scene title...]
 # Records the showcase plan's walkthroughs, or the named ones, with the project's recorder, uploads them with a player page, and posts them on the PR.
 # A name is a plan item's id or a walkthrough's file name without its suffix; each is recorded under its plan id.
 # Each plan item is recorded by its own app's recorder, from that app's folder; a file name given by hand is --app's, the default app's unless named.
-# With --local it records them and writes the player page, and uploads and posts nothing; with no plan or names it records every walkthrough of --app's.
+# Each video on a PR speaks its captions as each step happens; one that cannot be voiced is posted silent, with a warning.
+# With --local it records them and writes the player page, and uploads and posts nothing; with no plan or names it records every walkthrough of --app's; the videos are silent unless --voiced is given.
 # With --box it records the named demos on a dev box the adapter lists, with no stack, and writes an mp4 and a GIF for each, uploading nothing.
 # With --fast-scenes it renders a finished recording again with exactly the scenes named playing fast, from its real-time video and timeline, recording nothing.
 # When and how to use it: the showcase reference in the ptah plugin.
 
 set -euo pipefail
 
-readonly USAGE="Usage: ptah walkthrough [--app <name>] [--plan <file>] <pr> [name...]   or   ptah walkthrough --local [--app <name>] [--plan <file>] [name...]   or   ptah walkthrough --local --box <address> <demo>...   or   ptah walkthrough --local --fast-scenes <recording folder> [scene title...]"
+readonly USAGE="Usage: ptah walkthrough [--app <name>] [--plan <file>] <pr> [name...]   or   ptah walkthrough --local [--voiced] [--app <name>] [--plan <file>] [name...]   or   ptah walkthrough --local --box <address> <demo>...   or   ptah walkthrough --local --fast-scenes <recording folder> [scene title...]"
 readonly TOOLS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$TOOLS_ROOT/tools/lib/project.sh"
 readonly TOOL_NAME="walkthrough"
@@ -30,6 +31,7 @@ readonly DEMO_RECORDINGS_FOLDER="$PROJECT_ROOT/$PTAH_DEMOS_RECORDINGS_FOLDER"
 source "$TOOLS_ROOT/tools/lib/console.sh"
 source "$TOOLS_ROOT/tools/lib/failure.sh"
 source "$TOOLS_ROOT/tools/lib/ffmpeg.sh"
+source "$TOOLS_ROOT/tools/lib/spoken-recording.sh"
 source "$TOOLS_ROOT/tools/lib/pull-request-media.sh"
 source "$TOOLS_ROOT/tools/lib/stack-lock.sh"
 
@@ -72,8 +74,9 @@ record_walkthroughs_on_stack() {
   trap tear_down EXIT
 
   record_walkthroughs
-  write_player
   convert_videos_to_gifs
+  if is_recording_spoken; then speak_walkthroughs; fi
+  write_player
   if $IS_LOCAL; then
     say_nothing_posted
     return
@@ -87,6 +90,7 @@ parse_arguments() {
   while [[ "${1:-}" == --* ]]; do
     case "$1" in
       --local) IS_LOCAL=true && PULL_REQUEST="local" ;;
+      --voiced) IS_VOICED_LOCALLY=true ;;
       --plan) PLAN_FILE="$(realpath "${2:?$USAGE}")" && shift ;;
       --app) REQUESTED_APP="${2:?$USAGE}" && shift ;;
       --box) BOX_ADDRESS="${2:?$USAGE}" && shift ;;
@@ -95,6 +99,7 @@ parse_arguments() {
     esac
     shift
   done
+  if $IS_VOICED_LOCALLY; then require_voicing_a_local_run; fi
   if [[ -n "$RECORDING_FOLDER" ]]; then
     parse_fast_scene_arguments "$@"
     return
@@ -109,6 +114,11 @@ parse_arguments() {
     shift
   fi
   REQUESTED_NAMES=("$@")
+}
+
+require_voicing_a_local_run() {
+  $IS_LOCAL || fail "--voiced is for --local; a PR's walkthroughs are always voiced"
+  [[ -z "$BOX_ADDRESS$RECORDING_FOLDER" ]] || fail "--voiced goes with walkthroughs only; ptah demo speaks a demo's clips itself"
 }
 
 parse_demo_arguments() {
@@ -229,12 +239,20 @@ write_player() {
     "${named_recordings[@]}"
 }
 
+# Made before a step is held for its line, so the silent GIF keeps the recording's own pace.
 convert_videos_to_gifs() {
   say "Converting the walkthroughs to GIFs"
-  local video
-  for video in "$PLAYER_FOLDER"/*.mp4; do
-    convert_to_gif "$video"
-    echo "  $(basename "${video%.mp4}.gif")"
+  local name
+  for name in "${WALKTHROUGHS[@]}"; do
+    convert_final_video_to_gif "$WORK_DIR/recordings/$name"
+    echo "  $name.gif"
+  done
+}
+
+speak_walkthroughs() {
+  local name
+  for name in "${WALKTHROUGHS[@]}"; do
+    speak_recording walkthrough "$name" "$WORK_DIR/recordings/$name"
   done
 }
 

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { BENCH_RESULTS, describeBenchLead } from './bench-runs.mjs';
 import { findClosedIssue, readCapturePlan } from './capture-plan.mjs';
 import {
   KINDS_OF_WORK,
@@ -10,13 +11,26 @@ import {
   findReviewRoundCap,
   isDocsOnly,
 } from './showcase-plan.mjs';
-import { listDeckMedia, renderDeck } from './deck.mjs';
+import {
+  CROPS_FOLDER,
+  listDeckMedia,
+  listPicturesToCrop,
+  renderDeck,
+} from './deck.mjs';
 import { DECK_PAGE_FILE } from './deck-player.mjs';
 import {
   combineEvidence,
   readEvidenceFromComments,
 } from './evidence-comments.mjs';
-import { fetchPlanIfAny, gitHubIssueComments } from './plan-comment.mjs';
+import {
+  fetchPlanIfAny,
+  gitHubDescriptions,
+  gitHubIssueComments,
+} from './plan-comment.mjs';
+import {
+  DamagedSectionError,
+  placePresentationSection,
+} from './presentation-section.mjs';
 import { describeReviewState } from './review-rounds.mjs';
 import {
   NARRATION_FILE,
@@ -27,6 +41,7 @@ import {
 } from './narration.mjs';
 import { findVoicedClips } from './narration-audio.mjs';
 import { listNarrationVoices } from './voices/voice-providers.mjs';
+import { capitalize } from './markdown-text.mjs';
 import { manifestPath } from './showcase-manifest.mjs';
 import { readChangedFilesSinceCapture } from './capture-changes.mjs';
 import { buildStoryboard, shortenCommit } from './storyboard.mjs';
@@ -37,13 +52,13 @@ import {
 } from '../config/project-config.mjs';
 
 export const PRESENTATION_MARKER = '<!-- showcase-presentation -->';
+export const PRESENTATION_POINTER = `${PRESENTATION_MARKER}\nThe presentation is in this pull request’s description, under **Presentation**.`;
 
 const SECONDS_PER_MINUTE = 60;
 const EVIDENCE_DATA_FILES = ['data', 'chapters'];
 const FRESH_OPTION = '--fresh';
 const DRAFT_OPTION = '--draft';
 const PLAN_OPTION = '--plan';
-const CROPS_FOLDER = 'crops';
 const SUCCESS = 'success';
 const COMPLETED = 'completed';
 
@@ -54,7 +69,7 @@ const USAGE = `Usage, from ptah present:
   present.mjs stale <pr> [--plan <file>]
                                         list the evidence that changed since its capture, with the commands that capture it again, at any point in review
   present.mjs render <pr>               render the deck page again from storyboard.json and narration.json
-  present.mjs comment <pr> <deck url>   post or update the Presentation comment
+  present.mjs describe <pr> <deck url>  put the deck in the PR's description
   present.mjs offline <stub.json>       build the storyboard and deck page from a stub PR and evidence manifest on disk, touching neither GitHub nor the media bucket`;
 
 const GATHER_COMMAND = 'gather';
@@ -68,7 +83,7 @@ const COMMANDS = {
   },
   stale: { argumentCount: 1, options: [PLAN_OPTION], run: listStaleEvidence },
   render: { argumentCount: 1, options: [], run: renderFromStoryboard },
-  comment: { argumentCount: 2, options: [], run: postPresentationComment },
+  describe: { argumentCount: 2, options: [], run: describeDeckOnPullRequest },
 };
 
 export function parseArguments(commandLine) {
@@ -201,17 +216,11 @@ export function mediaFileName(url) {
   return pathParts.slice(-2).join('-');
 }
 
-export function renderPresentationComment(storyboard, deckUrl) {
-  const source = storyboard.issue
-    ? `the showcase plan on #${storyboard.issue} and the evidence on this PR`
-    : 'the evidence on this PR';
+export function renderPresentationSection(storyboard, deckUrl) {
   const lines = [
-    PRESENTATION_MARKER,
     '## Presentation',
     '',
-    `**[Open the deck](${deckUrl})**: ${storyboard.scenes.length + 1} slides with speaker notes that tell this PR's story for ${storyboard.audience}. Built at \`${shortenCommit(storyboard.head)}\` from ${source}, by the \`present\` skill.`,
-    '',
-    'The arrow keys or a swipe move between slides, N shows the speaker notes, and printing the page saves a PDF of one slide a page. A voiced deck can be heard with Listen on each slide, or with Play all, which reads it through.',
+    `**[Open the presentation](${deckUrl})**: ${storyboard.scenes.length + 1} slides, built at \`${shortenCommit(storyboard.head)}\` on ${describeBuildTime(storyboard.builtAt)}. Play all reads it aloud, the arrow keys or a swipe move between slides, and N shows the speaker notes.`,
   ];
   if (storyboard.stale.length > 0) {
     lines.push(
@@ -222,10 +231,15 @@ export function renderPresentationComment(storyboard, deckUrl) {
   if (storyboard.leftOut.length > 0) {
     lines.push(
       '',
-      `Planned but not in the deck, since nothing captured it: ${storyboard.leftOut.map((item) => `\`${item.id}\` (${item.reason})`).join(', ')}.`,
+      `Not in the deck: ${storyboard.leftOut.map((item) => `\`${item.id}\` (${item.reason})`).join(', ')}.`,
     );
   }
-  return lines.join('\n') + '\n';
+  return lines.join('\n');
+}
+
+function describeBuildTime(builtAt) {
+  const [day, time] = new Date(builtAt).toISOString().split('T');
+  return `${day} at ${time.slice(0, 'HH:MM'.length)} UTC`;
 }
 
 export function describeDocsOnlyRefusal(reviewState) {
@@ -235,21 +249,49 @@ export function describeDocsOnlyRefusal(reviewState) {
   return `the showcase plan says this PR is docs-only, so it has no presentation and review stops at round ${REVIEW_ROUND_CAPS[KINDS_OF_WORK.docsOnly]} at the latest. ${reviewNote}`;
 }
 
-export async function publishMarkedComment(
+// The description is read just before it is written, so an edit somebody made since the deck was built stays.
+export async function publishPresentation(
   pullRequest,
-  marker,
-  body,
+  section,
+  deckUrl,
+  descriptions,
   issueComments,
 ) {
-  const existingComment = (await issueComments.list(pullRequest)).find(
-    (comment) => (comment.body ?? '').startsWith(marker),
+  const currentDescription = await descriptions.read(pullRequest);
+  const placed = placeOrExplain(
+    pullRequest,
+    currentDescription,
+    section,
+    deckUrl,
   );
-  if (existingComment) {
-    await issueComments.update(existingComment.id, body);
-    return { action: 'updated', commentId: existingComment.id };
+  if (placed.description !== currentDescription) {
+    await descriptions.write(pullRequest, placed.description);
   }
-  const createdComment = await issueComments.create(pullRequest, body);
-  return { action: 'posted', commentId: createdComment.id };
+  await pointOldCommentsAtDescription(pullRequest, issueComments);
+  return placed;
+}
+
+function placeOrExplain(pullRequest, description, section, deckUrl) {
+  try {
+    return placePresentationSection(description, section, deckUrl);
+  } catch (error) {
+    if (!(error instanceof DamagedSectionError)) throw error;
+    throw new Error(
+      `the deck is published, at ${deckUrl}, but the description of #${pullRequest} was left as it is. ${capitalize(error.message)}, then run ptah present publish ${pullRequest} again.`,
+    );
+  }
+}
+
+// Decks were linked from a comment before, and one left as it was would show an old commit.
+async function pointOldCommentsAtDescription(pullRequest, issueComments) {
+  const outdatedComments = (await issueComments.list(pullRequest)).filter(
+    (comment) =>
+      (comment.body ?? '').startsWith(PRESENTATION_MARKER) &&
+      comment.body !== PRESENTATION_POINTER,
+  );
+  for (const comment of outdatedComments) {
+    await issueComments.update(comment.id, PRESENTATION_POINTER);
+  }
 }
 
 async function gatherAndRender(
@@ -281,7 +323,7 @@ async function gatherAndRender(
   const storyboard = warnOfOrphanedEdits(
     applyNarration(draftStoryboard, readNarration(paths.narration)),
   );
-  await warnOfUnreachableMedia(listDeckMedia(storyboard));
+  await warnOfUnreachableMedia(listDeckMedia(storyboard), paths.deckDir);
   writeDeckFiles(storyboard, paths, config.narration);
   reportGathered(storyboard, paths);
 }
@@ -515,15 +557,24 @@ async function fetchEvidenceData(evidence) {
   return evidenceData;
 }
 
-async function warnOfUnreachableMedia(media) {
+async function warnOfUnreachableMedia(media, deckDir) {
   for (const medium of media) {
-    const response = await fetch(medium.url, { method: 'HEAD' });
-    if (!response.ok) {
+    const problem = await findMediaProblem(medium.url, deckDir);
+    if (problem) {
       console.warn(
-        `warning: ${medium.url} answered ${response.status}, so its slide will show a broken ${medium.role}`,
+        `warning: ${medium.url} ${problem}, so its slide will show a broken ${medium.role}`,
       );
     }
   }
+}
+
+// A crop is a file beside the deck page, named the way the page loads it, and is uploaded with it.
+export async function findMediaProblem(url, deckDir) {
+  if (!WEB_ADDRESS.test(url)) {
+    return existsSync(resolve(deckDir, url)) ? null : `is not in ${deckDir}`;
+  }
+  const response = await fetch(url, { method: 'HEAD' });
+  return response.ok ? null : `answered ${response.status}`;
 }
 
 // To try an adapter or the tools, a stub stands in for the PR, its comments and its manifest, and relative media paths are read as the deck page loads them.
@@ -593,6 +644,12 @@ function reportGathered(storyboard, paths) {
     ...describeEvidenceFreshness(storyboard),
     ...describeLeftOut(storyboard),
   ]);
+  printLines([
+    ...describeNotRun(storyboard),
+    ...describeUnclearChecks(storyboard),
+    ...describeUncountedBenchRuns(storyboard),
+    ...describePicturesToCrop(storyboard),
+  ]);
   console.log(
     `\nWrite the narration in ${paths.narration}, by scene id, then ptah present publish --local ${storyboard.pullRequest} to look at it, and ptah present publish ${storyboard.pullRequest} to upload it.`,
   );
@@ -626,6 +683,49 @@ export function describeLeftOut(storyboard) {
   );
 }
 
+export function describeUncountedBenchRuns(storyboard) {
+  return (storyboard.uncountedBenchRuns ?? []).map((run) =>
+    run.hasFailed ? describeFailedBenchRun(run) : describeUnstatedResult(run),
+  );
+}
+
+function describeFailedBenchRun({ benchRun, host }) {
+  return `A bench run failed, so no bench run on ${host} proves a safety item: ${benchRun}`;
+}
+
+function describeUnstatedResult({ benchRun, host }) {
+  const leads = Object.values(BENCH_RESULTS)
+    .map((result) => describeBenchLead(host, result))
+    .join(' or ');
+  return `No bench run on ${host} proves a safety item, since this one does not open with ${leads}, followed by what was seen: ${benchRun}`;
+}
+
+export function describeUnclearChecks(storyboard) {
+  return (storyboard.unclearChecks ?? []).map(
+    (check) =>
+      `Shown as verified, but it may say a check was not run, so judge it yourself: ${check}`,
+  );
+}
+
+export function describeNotRun(storyboard) {
+  return (storyboard.notRun ?? []).map(
+    (check) =>
+      `Not shown as verified, since the PR body says it was not run: ${check}`,
+  );
+}
+
+export function describePicturesToCrop(storyboard) {
+  const pictures = listPicturesToCrop(storyboard);
+  if (pictures.length === 0) return [];
+  return [
+    `\nToo small to read on a slide: save a crop of the part that matters in ${CROPS_FOLDER}/, beside the deck page, and name it in ${NARRATION_FILE}:`,
+    ...pictures.map(
+      (picture) =>
+        `  ${picture.sceneId}: ${picture.name}, drawn at ${picture.drawnPercent}% of its size at most. Set content.${picture.cropField}, from ${picture.url}`,
+    ),
+  ];
+}
+
 function printLines(lines) {
   for (const line of lines) console.log(line);
 }
@@ -653,19 +753,20 @@ function renderFromStoryboard(pullRequestNumber, { config }) {
   console.log(`Rendered the deck page: ${paths.deckPage}`);
 }
 
-async function postPresentationComment(pullRequestNumber, deckUrl) {
+async function describeDeckOnPullRequest(pullRequestNumber, deckUrl) {
   const paths = describePresentPaths(pullRequestNumber);
   const { storyboard } = readNarratedStoryboard(paths);
-  const body = renderPresentationComment(storyboard, deckUrl);
-  const outcome = await publishMarkedComment(
+  const { placement, removedText } = await publishPresentation(
     pullRequestNumber,
-    PRESENTATION_MARKER,
-    body,
+    renderPresentationSection(storyboard, deckUrl),
+    deckUrl,
+    gitHubDescriptions,
     gitHubIssueComments,
   );
   console.log(
-    `The Presentation comment was ${outcome.action} on #${pullRequestNumber}, as comment ${outcome.commentId}.`,
+    `The Presentation section of #${pullRequestNumber}'s description was ${placement}.`,
   );
+  if (removedText) console.log(`It took the place of:\n${removedText}`);
 }
 
 function runGit(gitArguments) {

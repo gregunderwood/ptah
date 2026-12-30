@@ -1,0 +1,7 @@
+say The server is packaged for production, a build of about two and a half minutes.
+timelapse Bundle written
+say The bundle is written, and its production dependencies are being installed.
+timelapse Dependencies installed
+say Every file in the package is checked against the bundle.
+timelapse Package ready
+say The package is ready, as one archive.

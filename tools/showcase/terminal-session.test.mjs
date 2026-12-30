@@ -582,10 +582,10 @@ describe('a recorded session', () => {
 });
 
 describe('describing how a session ran', () => {
-  it('says the mp4 shows it as it ran, pauses aside', () => {
+  it('gives its recorded length, pauses aside', () => {
     assert.equal(
       describeRun({ seconds: 15, exitCode: 0 }),
-      'it ran for 15.0 s as shown and exited 0. A pause longer than 2 s is cut to 2 s.',
+      'it ran for 15.0 s as recorded and exited 0. A pause longer than 2 s is cut to 2 s.',
     );
   });
 
@@ -602,6 +602,31 @@ describe('describing how a session ran', () => {
         },
       }),
       'it ran for 15.0 s as recorded and exited 0. A pause longer than 2 s is cut to 2 s, and a timelapse squeezes 8.0 s of it into 2.0 s, labelled in the video.',
+    );
+  });
+
+  const BURST_SESSION = {
+    seconds: 4,
+    exitCode: 0,
+    marks: {
+      captions: [],
+      timelapses: [],
+      outputDelays: [{ milliseconds: 995 }, { milliseconds: 4005 }],
+    },
+    silentVideoSeconds: 12,
+  };
+
+  it('says how long output was held back, and how long the video runs', () => {
+    assert.equal(
+      describeRun(BURST_SESSION),
+      'it ran for 4.0 s as recorded and exited 0. A pause longer than 2 s is cut to 2 s, and output printed close together is held back, 5.0 s in all, so each caption can be read. The video runs for 12.0 s, resting on its last frame.',
+    );
+  });
+
+  it('tells the silent GIF’s length from the spoken video’s', () => {
+    assert.match(
+      describeRun(BURST_SESSION, 20.4),
+      /The GIF runs for 12\.0 s, resting on its last frame, and the video for 20\.4 s, holding each step until its line is said\.$/,
     );
   });
 });
