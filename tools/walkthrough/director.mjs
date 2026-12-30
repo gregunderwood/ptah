@@ -186,12 +186,11 @@ export class Director {
     };
   }
 
-  // The wait is watched where it happens, and a time-lapse's badge says what the caption would.
+  // The wait is watched where it happens, a time-lapse too, under the caption that says what is happening.
   async playWaitFor(step) {
     const box = await this.bringIntoView(step.target(this.page));
     const fromMilliseconds = this.elapsedMilliseconds();
     await this.caption.keepClearOf(box);
-    if (step.isTimelapse) await this.caption.hide();
     await expect(step.target(this.page)).toContainText(step.text, {
       timeout: step.timeoutMilliseconds,
     });

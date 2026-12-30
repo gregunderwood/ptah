@@ -2,13 +2,22 @@ import { isAsExpected } from './api-examples.mjs';
 import { findClosedIssue } from './capture-plan.mjs';
 import { findReviewRoundCap } from './showcase-plan.mjs';
 import { VERDICTS, describeRun } from './red-green-proof.mjs';
-import { describeNotRunCheck, isNotRunCheck } from './not-run-checks.mjs';
+import { CHECK_READINGS, readCheck } from './not-run-checks.mjs';
+import {
+  BENCH_RUN,
+  RUN_RESULTS,
+  SCENARIO_RUN,
+  hasFailed,
+  haveAllPassed,
+  namesHost,
+  readRun,
+} from './run-results.mjs';
 import {
   SCENARIO_COMPARISON_KIND,
   SCENARIO_OUTCOMES,
   hasFailedAtHead,
   hasPassedAtHead,
-  readScenarioRunLead,
+  isSameScenario,
   readScenariosNamed,
 } from './scenario-comparison.mjs';
 import { listMaskedCredentials } from './terminal-session.mjs';
@@ -25,6 +34,7 @@ import {
   splitSentences,
   toPlainText,
 } from './markdown-text.mjs';
+import { dropPresentationSection } from './presentation-section.mjs';
 import {
   ANSWER_LABELS,
   OUTCOMES,
@@ -60,7 +70,7 @@ const NEXT_STEP_WORDS_AT_MOST = 24;
 const SPEAKER_NOTES_LENGTH_AT_MOST = 4000;
 const SLIDE_ID_LENGTH_AT_MOST = 64;
 const RESERVED_SLIDE_IDS = ['cover'];
-const BENCH_LEAD = /^(?:\*\*)?Bench run on ([A-Za-z0-9_-]+)(?::\*\*|\*\*:|:)/;
+const CHECK_WORDS_AT_MOST = 30;
 const CONVENTIONAL_PREFIX = /^\w+(\([^)]*\))?!?:\s*/;
 const CLOSING_KEYWORD =
   /^\s*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#\d+\.?\s*$/i;
@@ -69,6 +79,7 @@ const SCREENSHOT_KEY = /^(.*)-(desktop|phone)-(before|after)$/;
 const HOME_PAGE_ARGUMENT = '/';
 const GATE_CHECK = /\bgate\b|run-many/i;
 const CHECK_START = /^[A-Z0-9`]/;
+const STARTS_WITH_WATCH = /^watch\b/i;
 const SLIDE_ID_UNSAFE = /[^A-Za-z0-9_-]+/g;
 const PLAN_EVIDENCE_ID = 'showcase-plan';
 const NOT_CAPTURED_REASON =
@@ -183,7 +194,9 @@ export function buildStoryboard(inputs) {
     recaptureCommands: [...new Set(stale.map((item) => item.command))],
     captured: (inputs.evidence ?? []).map((item) => item.id),
     leftOut: listLeftOutEvidence(context, scenes),
-    notRun: listNotRunChecks(context),
+    notRun: listChecksRead(context, CHECK_READINGS.notMade),
+    unclearChecks: listChecksRead(context, CHECK_READINGS.unclear),
+    uncountedRuns: listUncountedRuns(context),
   };
 }
 
@@ -797,7 +810,9 @@ function buildProblemFromPullRequest(context) {
 }
 
 function readWhyParagraph(body) {
-  const paragraphs = (body ?? '').split(/\n\s*\n/).map((text) => text.trim());
+  const paragraphs = dropPresentationSection(body)
+    .split(/\n\s*\n/)
+    .map((text) => text.trim());
   const firstProse = paragraphs.find(
     (paragraph) =>
       paragraph !== '' &&
@@ -860,6 +875,12 @@ function buildScreenshotScenes(context, item) {
   });
 }
 
+// Said before the video plays, so it tells the viewer what to look for and leaves what happens to the video.
+function introduceVideo(proves) {
+  if (STARTS_WITH_WATCH.test(proves)) return proves;
+  return `Watch for this. ${proves}`;
+}
+
 function buildWalkthroughScenes(context, item) {
   const planItem = findPlanItem(context, item);
   const files = item.files ?? {};
@@ -876,12 +897,15 @@ function buildWalkthroughScenes(context, item) {
     act: ACTS.seeIt,
     layout: 'walkthrough',
     onScreen: makeHeadline(proves, ON_SCREEN_WORDS_AT_MOST),
-    narration: `${proves}${chapterList ? ` It runs in ${chapters.length} chapters: ${chapterList}.` : ''} Real waits are sped up and labelled with their real length.`,
+    narration: files.mp4
+      ? introduceVideo(proves)
+      : `${proves}${chapterList ? ` It runs in ${chapters.length} chapters: ${chapterList}.` : ''} Real waits are sped up and labelled with their real length.`,
     evidence: [referToEvidence(context, item)],
     content: {
       video: files.mp4 ?? null,
       picture,
       player: files.player ?? null,
+      ...(item.isSpoken ? { isSpoken: true } : {}),
       chapters: chapters.map(({ title, seconds }) => ({ title, seconds })),
     },
   });
@@ -1004,13 +1028,16 @@ function buildTerminalScenes(context, item) {
       act: ACTS.seeIt,
       layout: 'terminal',
       onScreen: makeHeadline(proves, ON_SCREEN_WORDS_AT_MOST),
-      narration: `${proves} ${narrateSession(session)}`.trim(),
+      narration: files.mp4
+        ? introduceVideo(proves)
+        : `${proves} ${narrateSession(session)}`.trim(),
       evidence: [referToEvidence(context, item)],
       content: {
         command: readTerminalCommand(context, item),
         video: files.mp4 ?? null,
         picture,
         player: files.player ?? null,
+        ...(item.isSpoken ? { isSpoken: true } : {}),
         exitCode: session?.exitCode ?? null,
         seconds: session?.seconds ?? null,
         maskedCredentials: session ? listMaskedCredentials(session) : [],
@@ -1099,25 +1126,30 @@ function buildSafetyScenes(context) {
 
 // The plan is written before the work, so a proof counts only once the PR shows it ran, never from prose.
 function findProofStatus(context, proof) {
-  const runStatuses = [
-    ...readScenariosNamed(proof, context.project.scenarios?.runCommand).map(
-      (scenario) => findScenarioStatus(context, scenario),
+  const redGreenRun = findCurrentRedGreenRun(context, proof);
+  if (redGreenRun) return describeShownStatus(redGreenRun);
+  return combineRunStatuses([
+    ...listScenariosNamed(context, proof).map((scenario) =>
+      findScenarioStatus(context, scenario),
     ),
     ...listTerminalItemsNamed(context, proof).map((planItem) =>
       findRecordingStatus(context, planItem),
     ),
-  ];
-  if (runStatuses.length > 0) return combineRunStatuses(runStatuses);
-  return describeShownStatus(findProofShown(context, proof));
+    ...listBenchStatuses(context, proof),
+  ]);
+}
+
+function listScenariosNamed(context, proof) {
+  return readScenariosNamed(proof, context.project.scenarios?.runCommand);
 }
 
 // A proof that names several runs counts only once each one has passed, and has failed once any one has.
 function combineRunStatuses(statuses) {
   const failedStatus = statuses.find(isFailedProof);
   if (failedStatus) return failedStatus;
-  if (!statuses.every((status) => status.shownBy)) {
-    return describeShownStatus(null);
-  }
+  const areAllShown =
+    statuses.length > 0 && statuses.every((status) => status.shownBy);
+  if (!areAllShown) return describeShownStatus(null);
   return describeShownStatus(
     statuses.map((status) => status.shownBy).join(', and '),
   );
@@ -1139,7 +1171,7 @@ export function isPlannedProof(proof) {
   return proof.shownBy === null && !isFailedProof(proof);
 }
 
-// A captured comparison outranks a hand-run bullet, and one that failed at head outranks one that passed.
+// A scenario that failed anywhere has failed, and one played by hand with no stated pass proves nothing.
 function findScenarioStatus(context, scenario) {
   const comparedRuns = listCurrentComparedRuns(context, scenario);
   const failedRun = comparedRuns.find(({ compared }) =>
@@ -1151,13 +1183,31 @@ function findScenarioStatus(context, scenario) {
   const passedRun = comparedRuns.find(({ compared }) =>
     hasPassedAtHead(compared),
   );
-  if (passedRun) {
+  const runsByHand = listRuns(context, SCENARIO_RUN).filter(({ name }) =>
+    isSameScenario(name, scenario),
+  );
+  const isPlayedByHand = runsByHand.length > 0;
+  if (passedRun && (!isPlayedByHand || haveAllPassed(runsByHand))) {
     return describeShownStatus(describePassedScenario(context, passedRun));
   }
+  return findHandRunStatus(runsByHand, `the scenario run of ${scenario}`);
+}
+
+function listBenchStatuses(context, proof) {
+  const benchRuns = listRuns(context, BENCH_RUN).filter(({ name }) =>
+    namesHost(proof, name),
+  );
+  if (benchRuns.length === 0) return [];
+  const { name } = benchRuns.find(hasFailed) ?? benchRuns[0];
+  return [findHandRunStatus(benchRuns, `the bench run on ${name}`)];
+}
+
+function findHandRunStatus(runs, describedRun) {
+  if (runs.some(hasFailed)) {
+    return describeFailedStatus(`${describedRun} in Verified locally`);
+  }
   return describeShownStatus(
-    listScenariosRunByHand(context).includes(scenario)
-      ? `the scenario run of ${scenario} in Verified locally`
-      : null,
+    haveAllPassed(runs) ? `${describedRun} in Verified locally` : null,
   );
 }
 
@@ -1197,10 +1247,6 @@ function describeCapturedAt(context, item) {
     : capturedAt;
 }
 
-function listScenariosRunByHand(context) {
-  return listRunBullets(context).map(readScenarioRunLead).filter(Boolean);
-}
-
 function listTerminalItemsNamed(context, proof) {
   const plainProof = proof.replaceAll('`', '').trim();
   return listPlanItemsOfKind(context, 'terminal').filter((planItem) => {
@@ -1234,14 +1280,6 @@ function findRecordingStatus(context, planItem) {
     : describeFailedStatus(outcome);
 }
 
-function findProofShown(context, proof) {
-  const redGreenRun = findCurrentRedGreenRun(context, proof);
-  if (redGreenRun) return redGreenRun;
-  const benchHost = findBenchHostNamed(context, proof);
-  if (benchHost) return `the bench run on ${benchHost} in Verified locally`;
-  return null;
-}
-
 function findCurrentRedGreenRun(context, proof) {
   const redGreenItems = context.evidence.filter(
     (item) => item.kind === 'red-green' && !isStale(context, item),
@@ -1268,24 +1306,39 @@ function isSameSpec(specPath, proof) {
   return proof.replaceAll('`', '').trim() === specPath;
 }
 
-function findBenchHostNamed(context, proof) {
-  return (
-    listBenchHosts(context).find((host) =>
-      new RegExp(`\\b${host}\\b`, 'i').test(proof),
-    ) ?? null
+// Only a run some safety proof counts on is worth telling the author about.
+function listUncountedRuns(context) {
+  const proofs = listPlanItemsOfKind(context, 'safety').flatMap(
+    (planItem) => planItem.details.provenBy,
   );
+  const scenariosNamed = proofs.flatMap((proof) =>
+    listScenariosNamed(context, proof),
+  );
+  const runsNamed = [
+    ...listRuns(context, BENCH_RUN).filter(({ name }) =>
+      proofs.some((proof) => namesHost(proof, name)),
+    ),
+    ...listRuns(context, SCENARIO_RUN).filter(({ name }) =>
+      scenariosNamed.some((scenario) => isSameScenario(name, scenario)),
+    ),
+  ];
+  return runsNamed
+    .filter(({ result }) => result !== RUN_RESULTS.passed)
+    .map((run) => ({
+      runKind: run.runKind,
+      name: run.name,
+      bullet: describeCheckBriefly(run.bullet),
+      hasFailed: hasFailed(run),
+    }));
 }
 
-function listBenchHosts(context) {
-  return listRunBullets(context)
-    .map((bullet) => BENCH_LEAD.exec(bullet)?.[1])
-    .filter(Boolean);
-}
-
-function listRunBullets(context) {
+function listRuns(context, runKind) {
   return readBullets(
     readSection(context.pullRequest.body, 'Verified locally'),
-  ).filter((bullet) => !isNotRunCheck(bullet));
+  ).flatMap((bullet) => {
+    const run = readRun(runKind, bullet);
+    return run ? [{ bullet, ...run }] : [];
+  });
 }
 
 function narrateProofs(proofs) {
@@ -1316,7 +1369,10 @@ function readCheckBullets(context) {
 // The gate is shown from GitHub's check at head, never from the body's prose, which may describe an older commit.
 function buildVerifiedScenes(context) {
   const checks = readCheckBullets(context)
-    .filter((bullet) => !isGateCheck(bullet) && !isNotRunCheck(bullet))
+    .filter(
+      (bullet) =>
+        !isGateCheck(bullet) && readCheck(bullet) !== CHECK_READINGS.notMade,
+    )
     .map(describeCheck);
   const gate = context.gate ? describeGatePassed(context.gate) : null;
   const roundCap = findReviewRoundCap(context.plan);
@@ -1381,10 +1437,14 @@ function isCheckBullet(bullet) {
   return CHECK_START.test(readBoldLead(bullet) ?? bullet);
 }
 
-function listNotRunChecks(context) {
+function listChecksRead(context, reading) {
   return readCheckBullets(context)
-    .filter(isNotRunCheck)
-    .map(describeNotRunCheck);
+    .filter((bullet) => readCheck(bullet) === reading)
+    .map(describeCheckBriefly);
+}
+
+function describeCheckBriefly(bullet) {
+  return limitWords(toPlainText(bullet), CHECK_WORDS_AT_MOST);
 }
 
 function isGateCheck(bullet) {
@@ -1397,7 +1457,7 @@ function describeCheck(bullet) {
   return {
     lead: toPlainText(lead ?? readFirstSentence(bullet)).replace(/[.:]$/, ''),
     detail: lead ? readFirstSentence(rest.split('\n')[0]) : '',
-    isBench: BENCH_LEAD.test(bullet),
+    isBench: readRun(BENCH_RUN, bullet) !== null,
   };
 }
 

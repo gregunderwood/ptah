@@ -20,9 +20,6 @@ const FAILING_OUTCOMES = [
   SCENARIO_OUTCOMES.unplayedAtHead,
 ];
 const SCENARIO_NAME = '[A-Za-z0-9][\\w-]*';
-const SCENARIO_RUN_LEAD = new RegExp(
-  `^(?:\\*\\*)?Scenario run:(?:\\*\\*)?\\s+\`?(${SCENARIO_NAME})`,
-);
 const REGULAR_EXPRESSION_SYNTAX = /[.*+?^${}()|[\]\\]/g;
 
 export function hasPassedAtHead(compared) {
@@ -43,6 +40,6 @@ export function readScenariosNamed(proof, runCommand) {
   return [...new Set([...namedRuns].map(([, scenario]) => scenario))];
 }
 
-export function readScenarioRunLead(bullet) {
-  return SCENARIO_RUN_LEAD.exec(bullet)?.[1] ?? null;
+export function isSameScenario(name, scenario) {
+  return name.toLowerCase() === scenario.toLowerCase();
 }

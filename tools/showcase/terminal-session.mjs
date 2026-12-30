@@ -1,6 +1,6 @@
 // Turns a command recorded by script(1) into a masked asciicast, its transcript, the Terminal comment and the manifest item, for ptah terminal.
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
@@ -13,6 +13,7 @@ import {
 } from './api-examples.mjs';
 import { readCapturePlan, selectEvidence } from './capture-plan.mjs';
 import { capitalize } from './markdown-text.mjs';
+import { SPOKEN_CAPTIONS_FILE, SPOKEN_VIDEO_NOTE } from './spoken-captions.mjs';
 import { TerminalScreen } from './terminal-screen.mjs';
 import {
   ASSIGNMENT_INSIDE_WORD,
@@ -88,7 +89,7 @@ const CREDENTIAL_PATTERNS = [
 const USAGE = `Usage, from ptah terminal:
   terminal-session.mjs check [--local] -- <command>...
   terminal-session.mjs masked-variables -- <command>...
-  terminal-session.mjs plan-item (--pull-request <pr> | --plan <file>) --id <id> --out <item.json>
+  terminal-session.mjs plan-item (--pull-request <pr> | --plan <file>) --id <id> --out <item.json> --steps-out <steps file>
   terminal-session.mjs convert --timing <file> --io <file> --id <id> --out-dir <dir> -- <command>...
   terminal-session.mjs report --item <item.json> --out-dir <dir> --pull-request <pr> --commit <sha> --media-url <url>`;
 
@@ -463,7 +464,7 @@ export function buildSession({
   const outputEvents = shortenPauses(recording.events);
   const commandShown = findTypedSession(commandWords)
     ? []
-    : [{ seconds: 0, type: 'o', text: `${PROMPT}${commandLine}${LINE_END}` }];
+    : [{ seconds: 0, type: 'o', text: showCommand(commandLine) }];
   const outputStartsAt = commandShown.length > 0 ? PROMPT_SECONDS : 0;
   const maskedOutput = maskSecrets(
     outputEvents.map((event) => event.text),
@@ -498,6 +499,14 @@ export function buildSession({
     events,
     transcript: readTranscript(events),
   };
+}
+
+function showCommand(commandLine) {
+  return `${PROMPT}${commandLine}${LINE_END}`;
+}
+
+export function isOpeningWithCommand({ commandLine, events }) {
+  return events[0]?.text === showCommand(commandLine);
 }
 
 function combineMasked(maskedCommand, maskedOutput, field) {
@@ -556,8 +565,15 @@ export function describeMediaFiles(mediaUrl) {
   };
 }
 
-export function renderTerminalComment({ session, planItem, commit, mediaUrl }) {
+export function renderTerminalComment({
+  session,
+  planItem,
+  commit,
+  mediaUrl,
+  spokenVideoSeconds = null,
+}) {
   const files = describeMediaFiles(mediaUrl);
+  const isSpoken = spokenVideoSeconds !== null;
   return [
     describeTerminalMarker(session.id),
     `## Terminal: \`${session.id}\``,
@@ -566,10 +582,11 @@ export function renderTerminalComment({ session, planItem, commit, mediaUrl }) {
     '',
     fence('console', `$ ${session.commandLine}`),
     '',
-    `Recorded at \`${commit}\` by \`ptah terminal\`: ${describeRun(session)} ${describeMasking(session)}`,
+    `Recorded at \`${commit}\` by \`ptah terminal\`: ${describeRun(session, spokenVideoSeconds)} ${describeMasking(session)}`,
     '',
     `<img src="${files.gif}" width="${GIF_WIDTH}">`,
     '',
+    ...(isSpoken ? [SPOKEN_VIDEO_NOTE, ''] : []),
     `**[Watch in the player](${files.player})**, with speed from 0.25× to 2× and frame stepping.`,
     '',
     `**[Download the mp4](${files.mp4})**, 1920 × 1080. The recording as an asciicast: [${SESSION_FILES.cast}](${files.cast}). The session and its whole transcript: [${SESSION_FILES.data}](${files.data}).`,
@@ -579,17 +596,44 @@ export function renderTerminalComment({ session, planItem, commit, mediaUrl }) {
   ].join('\n');
 }
 
-export function describeRun(session) {
+export function describeRun(session, spokenVideoSeconds = null) {
   const exit =
     session.exitCode === null
       ? 'its exit code was not recorded'
       : `exited ${session.exitCode}`;
-  const pauseCut = `A pause longer than ${PAUSE_SECONDS_AT_MOST} s is cut to ${PAUSE_SECONDS_AT_MOST} s`;
-  const timelapses = session.marks?.timelapses ?? [];
-  if (timelapses.length === 0) {
-    return `it ran for ${formatSeconds(session.seconds)} as shown and ${exit}. ${pauseCut}.`;
+  return [
+    `it ran for ${formatSeconds(session.seconds)} as recorded and ${exit}.`,
+    `${describeRetiming(session.marks)}.`,
+    describeVideoLength(session.silentVideoSeconds, spokenVideoSeconds),
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+// Everything that makes the video's time differ from the session's own.
+function describeRetiming({ timelapses = [], outputDelays = [] } = {}) {
+  return [
+    `A pause longer than ${PAUSE_SECONDS_AT_MOST} s is cut to ${PAUSE_SECONDS_AT_MOST} s`,
+    ...(timelapses.length > 0 ? [describeSqueezedStretches(timelapses)] : []),
+    ...(outputDelays.length > 0 ? [describeHeldBackOutput(outputDelays)] : []),
+  ].join(', and ');
+}
+
+function describeHeldBackOutput(outputDelays) {
+  const heldBackMilliseconds = outputDelays.reduce(
+    (sum, delay) => sum + delay.milliseconds,
+    0,
+  );
+  return `output printed close together is held back, ${formatSeconds(heldBackMilliseconds / MILLISECONDS_PER_SECOND)} in all, so each caption can be read`;
+}
+
+function describeVideoLength(silentVideoSeconds, spokenVideoSeconds) {
+  if (!silentVideoSeconds) return '';
+  const silentLength = formatSeconds(silentVideoSeconds);
+  if (spokenVideoSeconds === null) {
+    return `The video runs for ${silentLength}, resting on its last frame.`;
   }
-  return `it ran for ${formatSeconds(session.seconds)} as recorded and ${exit}. ${pauseCut}, ${describeSqueezedStretches(timelapses)}.`;
+  return `The GIF runs for ${silentLength}, resting on its last frame, and the video for ${formatSeconds(spokenVideoSeconds)}, holding each step until its line is said.`;
 }
 
 // The mp4 plays each timelapse's stretch at its speed, so it is shown shorter than it ran.
@@ -609,7 +653,7 @@ function describeSqueezedStretches(timelapses) {
     timelapses.length === 1
       ? 'a timelapse squeezes'
       : `${timelapses.length} timelapses squeeze`;
-  return `and ${stretches} ${formatSeconds(ranMilliseconds / MILLISECONDS_PER_SECOND)} of it into ${formatSeconds(shownMilliseconds / MILLISECONDS_PER_SECOND)}, labelled in the video`;
+  return `${stretches} ${formatSeconds(ranMilliseconds / MILLISECONDS_PER_SECOND)} of it into ${formatSeconds(shownMilliseconds / MILLISECONDS_PER_SECOND)}, labelled in the video`;
 }
 
 export function describeMasking(session) {
@@ -674,6 +718,7 @@ export function buildTerminalManifestItem({
   commit,
   capturedAt,
   mediaUrl,
+  isSpoken = false,
 }) {
   return {
     id: session.id,
@@ -682,13 +727,19 @@ export function buildTerminalManifestItem({
     capturedAt,
     commentMarker: describeTerminalMarker(session.id),
     command: session.commandLine,
+    ...(isSpoken ? { isSpoken: true } : {}),
     files: describeMediaFiles(mediaUrl),
     summary: `$ ${session.commandLine}: ${formatSeconds(session.seconds)}, exit ${session.exitCode}`,
   };
 }
 
 // The player reads spec, file and steps, as it does for the walkthroughs.
-export function buildPlayerData({ session, pullRequest, commit }) {
+export function buildPlayerData({
+  session,
+  pullRequest,
+  commit,
+  isSpoken = false,
+}) {
   return {
     pullRequest,
     commit,
@@ -698,6 +749,7 @@ export function buildPlayerData({ session, pullRequest, commit }) {
         spec: session.id,
         title: `$ ${session.commandLine}`,
         file: SESSION_FILES.mp4,
+        ...(isSpoken ? { isSpoken: true } : {}),
         steps: [{ title: 'The command starts', seconds: 0 }],
       },
     ],
@@ -760,6 +812,12 @@ async function writePlanItem(options) {
     proves: planItem.proves,
     issue: plan.issue,
   });
+  if (planItem.details.steps) {
+    writeFileSync(
+      options['steps-out'],
+      `${planItem.details.steps.join('\n')}\n`,
+    );
+  }
 }
 
 function convertRecording(options, commandWords) {
@@ -792,9 +850,17 @@ function writeReport(options) {
   const planItem = readJson(options.item);
   const commit = options.commit.slice(0, 7);
   const mediaUrl = options['media-url'];
+  const spokenVideoSeconds = readSpokenVideoSeconds(outDir);
+  const isSpoken = spokenVideoSeconds !== null;
   writeFileSync(
     join(outDir, 'comment.md'),
-    renderTerminalComment({ session, planItem, commit, mediaUrl }),
+    renderTerminalComment({
+      session,
+      planItem,
+      commit,
+      mediaUrl,
+      spokenVideoSeconds,
+    }),
   );
   writeJson(join(outDir, 'manifest-items.json'), [
     buildTerminalManifestItem({
@@ -802,6 +868,7 @@ function writeReport(options) {
       commit,
       capturedAt: new Date().toISOString(),
       mediaUrl,
+      isSpoken,
     }),
   ]);
   writeJson(
@@ -810,8 +877,15 @@ function writeReport(options) {
       session,
       pullRequest: Number(options['pull-request']),
       commit,
+      isSpoken,
     }),
   );
+}
+
+function readSpokenVideoSeconds(outDir) {
+  const spokenCaptionsFile = join(outDir, SPOKEN_CAPTIONS_FILE);
+  if (!existsSync(spokenCaptionsFile)) return null;
+  return readJson(spokenCaptionsFile).playedSeconds;
 }
 
 const COMMANDS = {
@@ -827,6 +901,7 @@ const OPTIONS = {
   plan: { type: 'string' },
   id: { type: 'string' },
   out: { type: 'string' },
+  'steps-out': { type: 'string' },
   timing: { type: 'string' },
   io: { type: 'string' },
   'out-dir': { type: 'string' },

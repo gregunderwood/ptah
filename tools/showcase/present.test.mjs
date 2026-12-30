@@ -1,10 +1,19 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   PRESENTATION_MARKER,
+  PRESENTATION_POINTER,
   describeDocsOnlyRefusal,
   describeEvidenceFreshness,
   describeGateProblem,
@@ -14,20 +23,24 @@ import {
   describePresentPaths,
   describeHeadProblem,
   describeStoryboardProblem,
+  describeUnclearChecks,
+  describeUncountedRuns,
   findGateRun,
   findMediaProblem,
   mediaFileName,
   parseArguments,
-  publishMarkedComment,
+  publishPresentation,
   readPlanIfAny,
-  renderPresentationComment,
+  renderPresentationSection,
 } from './present.mjs';
+import { wrapInMarkers } from './presentation-section.mjs';
 import { renderPlanComment } from './showcase-plan.mjs';
 import {
   SCREENSHOTS_ITEM_ID,
   combineEvidence,
   readEvidenceFromComments,
 } from './evidence-comments.mjs';
+import { BENCH_RUN, SCENARIO_RUN } from './run-results.mjs';
 import { buildStoryboard } from './storyboard.mjs';
 import {
   API_ITEM,
@@ -166,68 +179,179 @@ describe('media files', () => {
   });
 });
 
-describe('the Presentation comment', () => {
+describe('the Presentation section', () => {
   const storyboard = buildStoryboard({
     ...buildInputs(),
     evidence: [API_ITEM],
   });
   const deckUrl = 'https://media.example/pr/270/deck/index.html';
-  const body = renderPresentationComment(storyboard, deckUrl);
+  const section = renderPresentationSection(storyboard, deckUrl);
 
-  it('links the deck in the PR’s media folder, which anyone who can read the PR can open', () => {
-    assert.ok(body.startsWith(`${PRESENTATION_MARKER}\n## Presentation`));
-    assert.ok(body.includes(`**[Open the deck](${deckUrl})**`));
-    assert.doesNotMatch(body, /private|Share menu|PowerPoint|claude\.ai/);
+  it('links the deck, with its slides, the commit it covers and when it was built', () => {
+    const slides = storyboard.scenes.length + 1;
+    assert.ok(
+      section.startsWith(
+        `## Presentation\n\n**[Open the presentation](${deckUrl})**: ${slides} slides, built at \`abc1234\` on 2026-12-02 at 08:00 UTC.`,
+      ),
+    );
+    assert.doesNotMatch(section, /private|Share menu|PowerPoint|claude\.ai/);
   });
 
-  it('says how to move through the deck, see the notes, save a PDF and hear a voiced deck', () => {
-    assert.match(body, /arrow keys or a swipe/);
-    assert.match(body, /N shows the speaker notes/);
-    assert.match(body, /saves a PDF of one slide a page/);
-    assert.match(
-      body,
-      /A voiced deck can be heard with Listen on each slide, or with Play all/,
-    );
+  it('says how to hear the deck, move through it and see the notes', () => {
+    assert.match(section, /Play all reads it aloud/);
+    assert.match(section, /arrow keys or a swipe/);
+    assert.match(section, /N shows the speaker notes/);
   });
 
   it('names stale and left-out evidence', () => {
-    assert.match(body, /`configuration-api` at `0ld0000`/);
-    assert.match(body, /`send-walkthrough` \(planned, but nothing on the PR/);
+    assert.match(section, /`configuration-api` at `0ld0000`/);
+    assert.match(
+      section,
+      /`send-walkthrough` \(planned, but nothing on the PR/,
+    );
   });
+});
 
-  it('updates the marked comment, or posts one', async () => {
-    const calls = [];
-    const issueComments = {
-      list: async () => [{ id: 7, body: `${PRESENTATION_MARKER}\nold` }],
-      update: async (id, text) => calls.push(['update', id, text]),
-      create: async (number, text) => {
-        calls.push(['create', number, text]);
-        return { id: 8 };
+describe('publishing the presentation', () => {
+  const DESCRIPTION =
+    'Closes #1.\n\nWhy.\n\n## What changed\n\n- **A list.**\n';
+  const DECK_URL = 'https://media.example/pr/notes/270/deck/index.html';
+
+  function buildGitHub(description, comments = []) {
+    const gitHub = { description, writes: 0, comments };
+    return {
+      gitHub,
+      descriptions: {
+        read: async () => gitHub.description,
+        write: async (pullRequest, body) => {
+          gitHub.description = body;
+          gitHub.writes += 1;
+        },
+      },
+      issueComments: {
+        list: async () => gitHub.comments,
+        update: async (id, body) => {
+          gitHub.comments.find((comment) => comment.id === id).body = body;
+        },
       },
     };
-    assert.deepEqual(
-      await publishMarkedComment(
-        270,
-        PRESENTATION_MARKER,
-        'new',
-        issueComments,
-      ),
-      { action: 'updated', commentId: 7 },
+  }
+
+  function publish({ descriptions, issueComments }, section) {
+    return publishPresentation(
+      270,
+      section,
+      DECK_URL,
+      descriptions,
+      issueComments,
     );
-    issueComments.list = async () => [];
-    assert.deepEqual(
-      await publishMarkedComment(
-        270,
-        PRESENTATION_MARKER,
-        'new',
-        issueComments,
-      ),
-      { action: 'posted', commentId: 8 },
+  }
+
+  function renderSectionAt(head) {
+    return renderPresentationSection(
+      { ...buildStoryboard(buildInputs()), head },
+      DECK_URL,
     );
-    assert.deepEqual(calls, [
-      ['update', 7, 'new'],
-      ['create', 270, 'new'],
+  }
+
+  it('leaves one section after two runs, keeps an edit made between them, and posts no comment', async () => {
+    const stub = buildGitHub(DESCRIPTION);
+    const first = await publish(stub, renderSectionAt('aaaaaaa'));
+    assert.equal(first.placement, 'added');
+    stub.gitHub.description = stub.gitHub.description.replace(
+      'Why.',
+      'Why, said better.',
+    );
+    const second = await publish(stub, renderSectionAt('bbbbbbb'));
+    assert.equal(second.placement, 'updated');
+    assert.equal(
+      stub.gitHub.description,
+      `Closes #1.\n\nWhy, said better.\n\n${wrapInMarkers(renderSectionAt('bbbbbbb'))}\n\n## What changed\n\n- **A list.**\n`,
+    );
+    assert.deepEqual(stub.gitHub.comments, []);
+  });
+
+  it('writes nothing when the section already says the same', async () => {
+    const stub = buildGitHub(DESCRIPTION);
+    await publish(stub, renderSectionAt('aaaaaaa'));
+    await publish(stub, renderSectionAt('aaaaaaa'));
+    assert.equal(stub.gitHub.writes, 1);
+  });
+
+  it('writes nothing over a damaged section, and says how to repair it and where the deck is', async () => {
+    const comment = { id: 7, body: `${PRESENTATION_MARKER}\nold link` };
+    const stub = buildGitHub(
+      `<!-- showcase-presentation:start -->\n\n${DESCRIPTION}`,
+      [comment],
+    );
+    await assert.rejects(
+      publish(stub, renderSectionAt('aaaaaaa')),
+      (error) =>
+        error.message.includes(`the deck is published, at ${DECK_URL}`) &&
+        error.message.includes('on line 1') &&
+        error.message.includes('Delete every one of them') &&
+        error.message.includes('run ptah present publish 270 again'),
+    );
+    assert.equal(stub.gitHub.writes, 0);
+    assert.match(comment.body, /old link/);
+  });
+
+  it('takes the place of a hand-written section that links to this PR’s own deck, and hands back what it removed', async () => {
+    const written = `## Presentation\n\n**[Open the presentation](${DECK_URL})**: 19 slides, built at \`aaaaaaa\`, this PR's current head. Play all reads it aloud.`;
+    const stub = buildGitHub(`Why.\n\n${written}\n\n## What changed\n`);
+    const { removedText } = await publish(stub, renderSectionAt('bbbbbbb'));
+    assert.equal(removedText, written.replace('\n\n', '\n'));
+    assert.equal(
+      stub.gitHub.description,
+      `Why.\n\n${wrapInMarkers(renderSectionAt('bbbbbbb'))}\n\n## What changed\n`,
+    );
+  });
+
+  it('turns an older Presentation comment into a pointer, and touches no other', async () => {
+    const stub = buildGitHub(DESCRIPTION, [
+      { id: 7, body: `${PRESENTATION_MARKER}\n## Presentation\n\nold link` },
+      { id: 8, body: '## Review round 1' },
     ]);
+    await publish(stub, renderSectionAt('aaaaaaa'));
+    assert.deepEqual(stub.gitHub.comments, [
+      { id: 7, body: PRESENTATION_POINTER },
+      { id: 8, body: '## Review round 1' },
+    ]);
+  });
+
+  it('stops before GitHub is asked anything when the PR has no deck', () => {
+    const project = mkdtempSync(join(tmpdir(), 'present-no-deck-'));
+    try {
+      const callsFile = join(project, 'gh-calls');
+      writeFileSync(
+        join(project, 'gh'),
+        `#!/bin/sh\necho "$@" >> ${callsFile}\n`,
+        {
+          mode: 0o755,
+        },
+      );
+      const run = spawnSync(
+        process.execPath,
+        [
+          fileURLToPath(new URL('./present.mjs', import.meta.url)),
+          'describe',
+          '270',
+          'https://media.example/deck',
+        ],
+        {
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            PTAH_PROJECT_ROOT: project,
+            PATH: `${project}:${process.env.PATH}`,
+          },
+        },
+      );
+      assert.notEqual(run.status, 0);
+      assert.equal(existsSync(callsFile), false);
+    } finally {
+      rmSync(project, { recursive: true });
+    }
   });
 });
 
@@ -267,7 +391,6 @@ describe('reading the plan of the issue a PR closes', () => {
     noShowcase: true,
     evidence: [],
   };
-
   function listingOnly(comments) {
     return { list: async () => comments };
   }
@@ -310,11 +433,11 @@ describe('the present paths', () => {
 describe('arguments', () => {
   it('takes a command and a PR number', () => {
     assert.equal(parseArguments(['gather', '268']).pullRequest, 268);
-    assert.deepEqual(parseArguments(['comment', '268', 'https://x']).rest, [
+    assert.deepEqual(parseArguments(['describe', '268', 'https://x']).rest, [
       'https://x',
     ]);
     assert.throws(() => parseArguments(['gather']), /Usage/);
-    assert.throws(() => parseArguments(['comment', '268']), /Usage/);
+    assert.throws(() => parseArguments(['describe', '268']), /Usage/);
     assert.throws(() => parseArguments(['publish', '268']), /Usage/);
   });
 
@@ -534,6 +657,76 @@ describe('what the draft tells the presenter', () => {
       describeNotRun({ notRun: ['The host tests were not run.'] }),
       [
         'Not shown as verified, since the PR body says it was not run: The host tests were not run.',
+      ],
+    );
+  });
+
+  it('names a bench run that states no result, with the form to write', () => {
+    assert.deepEqual(
+      describeUncountedRuns({
+        uncountedRuns: [
+          {
+            runKind: BENCH_RUN,
+            name: 'host-four',
+            bullet: 'Bench run on host-four: pending.',
+            hasFailed: false,
+          },
+        ],
+      }),
+      [
+        'No bench run on host-four proves a safety item, since this one does not open with **Bench run on host-four: passed.** or **Bench run on host-four: failed.**, followed by what was seen: Bench run on host-four: pending.',
+      ],
+    );
+  });
+
+  it('names a scenario run the same way', () => {
+    assert.deepEqual(
+      describeUncountedRuns({
+        uncountedRuns: [
+          {
+            runKind: SCENARIO_RUN,
+            name: 'cold-start',
+            bullet: 'Scenario run: cold-start. It played.',
+            hasFailed: false,
+          },
+          {
+            runKind: SCENARIO_RUN,
+            name: 'cold-start',
+            bullet: 'Scenario run of cold-start: failed.',
+            hasFailed: true,
+          },
+        ],
+      }),
+      [
+        'No scenario run of cold-start proves a safety item, since this one does not open with **Scenario run of cold-start: passed.** or **Scenario run of cold-start: failed.**, followed by what was seen: Scenario run: cold-start. It played.',
+        'A run failed, so no scenario run of cold-start proves a safety item: Scenario run of cold-start: failed.',
+      ],
+    );
+  });
+
+  it('names a bench run that failed, and what it blocks', () => {
+    assert.deepEqual(
+      describeUncountedRuns({
+        uncountedRuns: [
+          {
+            runKind: BENCH_RUN,
+            name: 'host-four',
+            bullet: 'Bench run on host-four: failed. The line stayed high.',
+            hasFailed: true,
+          },
+        ],
+      }),
+      [
+        'A run failed, so no bench run on host-four proves a safety item: Bench run on host-four: failed. The line stayed high.',
+      ],
+    );
+  });
+
+  it('asks the presenter to judge a check that may not have run', () => {
+    assert.deepEqual(
+      describeUnclearChecks({ unclearChecks: ['The migration was not run.'] }),
+      [
+        'Shown as verified, but it may say a check was not run, so judge it yourself: The migration was not run.',
       ],
     );
   });

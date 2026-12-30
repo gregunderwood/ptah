@@ -16,6 +16,7 @@ import {
 import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { SPOKEN_CAPTIONS_FILE, SPOKEN_VIDEO_NOTE } from './spoken-captions.mjs';
 import { readCapturePlan, selectEvidence } from './capture-plan.mjs';
 import { findApp, loadProjectConfig } from '../config/project-config.mjs';
 
@@ -148,10 +149,16 @@ function describeWalkthrough(video, mediaUrlBase) {
     '',
     `<img src="${mediaUrlBase}/${video.gif}" width="${GIF_WIDTH}">`,
     '',
+    ...(video.isSpoken ? [SPOKEN_VIDEO_NOTE, ''] : []),
     `**[Watch in the player](${mediaUrlBase}/${PLAYER_PAGE})**, with a jump to each chapter, speed from 0.25× to 2×, and frame stepping.`,
     '',
-    `**[Download the mp4](${mediaUrlBase}/${video.file})**, 1920 × 1080. Captions: [${video.captions}](${mediaUrlBase}/${video.captions}). Every step's measured and planned times: [${video.timeline}](${mediaUrlBase}/${video.timeline}).`,
+    `**[Download the mp4](${mediaUrlBase}/${video.file})**, 1920 × 1080. Captions: [${video.captions}](${mediaUrlBase}/${video.captions}). Every step's measured and planned times: [${video.timeline}](${mediaUrlBase}/${video.timeline}).${describeSpokenCaptionsLink(video, mediaUrlBase)}`,
   ].join('\n');
+}
+
+function describeSpokenCaptionsLink(video, mediaUrlBase) {
+  if (!video.isSpoken) return '';
+  return ` Where each line is spoken and each step held: [${video.spokenCaptions}](${mediaUrlBase}/${video.spokenCaptions}).`;
 }
 
 export function renderWalkthroughComment(playerData, mediaUrlBase, marker) {
@@ -181,6 +188,7 @@ export function buildManifestItems(
     capturedAt,
     commentMarker: marker,
     ...(video.app ? { app: video.app } : {}),
+    ...(video.isSpoken ? { isSpoken: true } : {}),
     script: video.script,
     files: {
       mp4: `${mediaUrlBase}/${video.file}`,
@@ -212,6 +220,14 @@ function writeJson(path, value) {
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
+function describeSpokenFiles(sourceFolder, name) {
+  if (!existsSync(join(sourceFolder, SPOKEN_CAPTIONS_FILE))) return {};
+  return {
+    isSpoken: true,
+    spokenCaptions: `${name}.${SPOKEN_CAPTIONS_FILE}`,
+  };
+}
+
 function copyWalkthroughFiles(sourceFolder, playerFolder, entry) {
   copyFileSync(join(sourceFolder, entry.file), join(playerFolder, entry.file));
   copyFileSync(
@@ -226,6 +242,13 @@ function copyWalkthroughFiles(sourceFolder, playerFolder, entry) {
     join(sourceFolder, 'timeline.json'),
     join(playerFolder, entry.timeline),
   );
+  if (entry.isSpoken) {
+    copyFileSync(
+      join(sourceFolder, SPOKEN_CAPTIONS_FILE),
+      join(playerFolder, entry.spokenCaptions),
+    );
+  }
+  copyFileSync(join(sourceFolder, entry.gif), join(playerFolder, entry.gif));
   entry.posters.forEach((poster, index) =>
     copyFileSync(
       join(sourceFolder, `poster-${index + 1}.png`),
@@ -258,6 +281,7 @@ async function writePlayerData(
         app.walkthroughs,
         id,
       ),
+      ...describeSpokenFiles(sourceFolder, name),
       app: app.name,
     };
     copyWalkthroughFiles(sourceFolder, playerFolder, entry);

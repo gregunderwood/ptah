@@ -107,7 +107,9 @@ describe('a safety proof that names a scenario', () => {
     it(`has failed, on the slide, aloud and in the reel, when it ${whatHappened} at head`, () => {
       const storyboard = buildWithScenario({
         capture: buildScenarioCapture({ outcome }),
-        body: describeBody(`**Scenario run: ${SCENARIO}.** It passed.`),
+        body: describeBody(
+          `**Scenario run of ${SCENARIO}: passed.** It played.`,
+        ),
       });
       const safety = findSafetyScene(storyboard);
       const reason = `${SCENARIO} ${whatHappened} at head, abc1234, in the scenario comparison`;
@@ -160,31 +162,105 @@ describe('a safety proof that names a scenario', () => {
     }
   });
 
-  it('is proven by a Verified locally bullet that opens with the run', () => {
-    for (const bullet of [
-      `**Scenario run: ${SCENARIO}.** It raised its problem.`,
-      `**Scenario run:** \`${SCENARIO}\` raised its problem.`,
-      `Scenario run: ${SCENARIO}, the problem appeared.`,
-    ]) {
-      const storyboard = buildWithScenario({ body: describeBody(bullet) });
+  describe('played by hand', () => {
+    const PASSED = `**Scenario run of ${SCENARIO}: passed.** It raised its problem.`;
+    const FAILED = `**Scenario run of ${SCENARIO}: failed.** Nothing was raised.`;
+
+    function readProofWith(bullets, capture = null) {
+      return readOnlyProof(
+        buildWithScenario({ body: describeBody(...bullets), capture }),
+      );
+    }
+
+    it('is proven by "passed" straight after its name, then what was seen', () => {
+      const storyboard = buildWithScenario({ body: describeBody(PASSED) });
       assert.equal(
         readOnlyProof(storyboard).shownBy,
         `the scenario run of ${SCENARIO} in Verified locally`,
-        bullet,
       );
-    }
-  });
+      assert.deepEqual(storyboard.uncountedRuns, []);
+    });
 
-  it('is never proven by other prose, another scenario or a run not made', () => {
     for (const bullet of [
-      `Ran ${SCENARIO} by hand and it passed.`,
-      `**Scenario run: ${OTHER_SCENARIO}.** It passed.`,
-      `**Scenario run: ${SCENARIO}-twice.** It passed.`,
-      `**Scenario run: ${SCENARIO}.** Not run, for lack of time.`,
+      `**Scenario run: ${SCENARIO}.** It passed.`,
+      `**Scenario run: ${SCENARIO}: passed.** It passed.`,
+      `**Scenario run:** \`${SCENARIO}\` raised its problem.`,
+      `**Scenario run of \`${SCENARIO}\`: passed.** It played.`,
+      `Scenario run of ${SCENARIO}: passed. It played.`,
+      `**Scenario run of ${SCENARIO}: passed 4/5.** It played.`,
+      `**Scenario run of ${SCENARIO}: not passed.** It played.`,
+      `**Scenario run of ${SCENARIO}: passed.**`,
+      `**Scenario run of ${SCENARIO}:** the pump failed to start, as it should.`,
+      `**Scenario run of ${SCENARIO}: not run.** For lack of time.`,
     ]) {
-      const storyboard = buildWithScenario({ body: describeBody(bullet) });
-      assert.equal(readOnlyProof(storyboard).shownBy, null, bullet);
+      it(`proves nothing in another form, stops every pass, and is named: ${bullet}`, () => {
+        for (const bullets of [[bullet], [bullet, PASSED], [PASSED, bullet]]) {
+          const storyboard = buildWithScenario({
+            body: describeBody(...bullets),
+            capture: buildScenarioCapture(),
+          });
+          assert.deepEqual(readOnlyProof(storyboard), {
+            proof: SCENARIO_PROOF,
+            shownBy: null,
+            failedBy: null,
+          });
+          assert.deepEqual(
+            storyboard.uncountedRuns.map(({ name, hasFailed }) => ({
+              name,
+              hasFailed,
+            })),
+            [{ name: SCENARIO, hasFailed: false }],
+          );
+        }
+      });
     }
+
+    it('has failed once one run states it, whatever else passed', () => {
+      for (const [bullets, capture] of [
+        [[FAILED], null],
+        [[PASSED, FAILED], null],
+        [[FAILED, PASSED], buildScenarioCapture()],
+      ]) {
+        assert.equal(
+          readProofWith(bullets, capture).failedBy,
+          `the scenario run of ${SCENARIO} in Verified locally`,
+        );
+      }
+    });
+
+    it('is not touched by prose or by another scenario', () => {
+      for (const bullet of [
+        `Ran ${SCENARIO} by hand and it passed.`,
+        `**Scenario run of ${OTHER_SCENARIO}: passed.** It played.`,
+        `**Scenario run of ${SCENARIO}-twice: failed.** It played.`,
+      ]) {
+        assert.equal(readProofWith([bullet]).shownBy, null, bullet);
+        assert.notEqual(readProofWith([bullet, PASSED]).shownBy, null, bullet);
+      }
+    });
+
+    it('still needs the bench run the same proof names', () => {
+      const proof = `${SCENARIO_PROOF}, on host-four`;
+      const buildWithBench = (result) =>
+        readOnlyProof(
+          buildWithScenario({
+            proof,
+            body: describeBody(
+              PASSED,
+              `**Bench run on host-four: ${result}.** The pump stopped.`,
+            ),
+          }),
+        );
+      assert.equal(
+        buildWithBench('passed').shownBy,
+        `the scenario run of ${SCENARIO} in Verified locally, and the bench run on host-four in Verified locally`,
+      );
+      assert.equal(
+        buildWithBench('failed').failedBy,
+        'the bench run on host-four in Verified locally',
+      );
+      assert.equal(buildWithBench('pending').shownBy, null);
+    });
   });
 
   it('is read only from the adapter’s own command, in backticks or not', () => {
@@ -214,7 +290,7 @@ describe('a safety proof that names a scenario', () => {
     const withOne = buildWithScenario({ proof: BOTH_SCENARIOS, capture });
     assert.equal(readOnlyProof(withOne).shownBy, null);
     const body = describeBody(
-      `**Scenario run: ${OTHER_SCENARIO}.** It passed.`,
+      `**Scenario run of ${OTHER_SCENARIO}: passed.** It played.`,
     );
     const withBoth = buildWithScenario({
       proof: BOTH_SCENARIOS,

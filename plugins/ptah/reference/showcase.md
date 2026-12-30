@@ -91,7 +91,7 @@ holding:
 | `safety`              | `{ "invariant": "…", "provenBy": ["spec, scenario, terminal item or bench run"] }`                                                |
 | `scenario-comparison` | `{ "scenarios": ["cold-start"] }`, names of files in the adapter's `scenarios.folder`                                             |
 | `event-timeline`      | `{}` for now, described in `proves` and `setup`                                                                                   |
-| `terminal`            | `{}`; `setup` names the command, run by `ptah terminal <pr> <id> -- <command>`                                                    |
+| `terminal`            | `{}` for a typed session, or `{ "steps": ["say …", "timelapse …"] }` for a plain command's lines; `setup` names the command       |
 
 Two conventions the format leaves to prose:
 
@@ -239,6 +239,7 @@ ptah walkthrough 270                      # the plan's walkthroughs, posted on P
 ptah walkthrough 270 user-settings        # only this one, by file name or plan id
 ptah walkthrough --plan dist/showcase/plans/12.json 140   # a Part of #N PR
 ptah walkthrough --local                  # every walkthrough, recorded with the player, posted nowhere
+ptah walkthrough --local --voiced         # the same, speaking their captions
 ptah walkthrough --local --plan plan.json # the plan's walkthroughs, posted nowhere
 ptah walkthrough --local --app admin      # every walkthrough of a second app, posted nowhere
 ptah walkthrough --local --box http://bench-box:8080 install   # a demo on a dev box, posted nowhere
@@ -331,6 +332,34 @@ config>` with the app started by the config's `webServer` or by the project's ow
   test's webm in run order. `ptah video` joins each spec's tests into one mp4 and posts them with a
   player. It needs ffmpeg: `$FFMPEG`, or `ffmpeg` on the `PATH`.
 
+### Videos that speak their captions
+
+A walkthrough or terminal video on a PR speaks its own captions, in the adapter's `narration` voice,
+as each step happens. The words come from a walkthrough's `caption` verbs, a typed session's `say`
+steps, and [the lines given to a plain command](#lines-for-a-plain-command).
+
+- **A step is held until its line has been said**, as in `ptah demo`: the frame stops while the
+  caption is still shown, so no line is cut or runs into the next. A sped-up wait stays sped up,
+  under its line. The captions file, the chapters and the length are moved to match.
+- **The voice is added at capture**, so the player page, the mp4 and the deck all have it.
+  A clip is named by a hash of its words and voice and kept in
+  `dist/showcase/<pr>/spoken-captions/`, so a recapture during review voices only captions whose
+  words changed.
+- **A capture speaks only in a voice somebody chose.** With neither the adapter's
+  `narration.provider` nor `PTAH_NARRATION_PROVIDER` set, the video is silent and the run says which
+  to set, since the default voice is paid. A deck, a reel and a demo still use that default.
+- **A video with no lines warns**, saying where to add them.
+- **A capture never fails for want of a voice.** When any caption cannot be voiced, as with an
+  expired AWS sign-in, the run warns and posts the video silent, with its captions. Run it again
+  once a voice can run; `ptah voice check` says what can.
+- **`spoken-captions.json` beside the video** gives each line's step, when it is spoken, and how
+  long its step was held, with the length of the silent video, of the spoken one and, for a terminal
+  recording, of the session itself.
+- **The inline GIF is silent** and holds no step for its line, so it may be shorter than the mp4. The
+  comment says the player and the mp4 have sound.
+- **A `--local` recording is silent unless given `--voiced`**, since `ptah demo` speaks its clips
+  itself. A demo on a box takes no `--voiced`.
+
 ### API examples
 
 ```bash
@@ -391,8 +420,10 @@ anything in the checkout when the adapter names none, and `scenarios.capture` pl
 ```bash
 ptah terminal <pr> <id> -- <command>...                    # posts it on the PR
 ptah terminal --plan <file> <pr> <id> -- <command>...      # for a PR that says "Part of #N"
+ptah terminal --steps <file> <pr> <id> -- <command>...     # with lines for a plain command, instead of the plan's
 ptah terminal --local <id> -- <command>...                 # into dist/showcase/local/terminal/<id>/
-ptah terminal --local --replace-steps <id> <steps file>    # a typed session's captions placed again
+ptah terminal --local --voiced <id> -- <command>...        # the same, speaking its captions
+ptah terminal --local --replace-steps <id> <steps file>    # the captions placed again
 ```
 
 - **script(1) from util-linux records it**, in a pty sized 100 × 28, and ptah turns its logs into
@@ -425,6 +456,37 @@ ptah terminal --local --replace-steps <id> <steps file>    # a typed session's c
 - **The comment**, marked `<!-- showcase-terminal:<id> -->`, one per item, gives the plan's proof,
   the command, how long it ran and how it exited, what was masked, the GIF, the player, the mp4,
   the asciicast and the transcript's end.
+
+### Lines for a plain command
+
+A command that runs by itself takes lines too, each tied to a mark in its output, never to a clock
+time. Give them in the plan item's `details.steps`, or in a file with `--steps <file>`, which wins
+over the plan's:
+
+```json
+"details": {
+  "steps": [
+    "say The server is packaged for production, which takes about two minutes.",
+    "timelapse Bundle written",
+    "say Its production dependencies are installed.",
+    "wait Package ready",
+    "say The package is ready."
+  ]
+}
+```
+
+They are a typed session's `say`, `wait`, `timelapse` and `pause` steps, as the table below
+describes. The first `say` shows from the start, and each later one from where the text before it was
+printed. `timelapse` speeds up a long stretch while the line before it is on screen and spoken, so
+every long wait needs a `say` ahead of it. A step that types is refused before anything runs. When a
+text is not in the output the recording is kept without its lines, saying which was missing, so try
+them first on a `--local` recording with `--replace-steps`, which runs nothing. A typed session
+takes none of these: its lines are in its own steps file.
+
+Marks printed close together, as a script prints in bursts, are pulled apart in the video, for a
+typed session too: each caption is up for at least a second, and spoken, before the output after its
+line appears. The asciicast and the transcript keep the session as it was recorded. The comment gives
+the session's own length, how long output was held back, and how long the video runs.
 
 ### Typed sessions
 
@@ -481,7 +543,7 @@ A step script, `<name>.steps`, has one step a line; `#` starts a comment:
 
 - **A `say` caption lasts until the next one or the clip's end.** It is drawn under the terminal,
   which a captioned clip draws smaller to leave room, and written to `captions.vtt` beside
-  `terminal.mp4`, which `ptah demo` speaks. A clip with no `say` steps is drawn as before.
+  `terminal.mp4`, which the PR's video speaks, as does `ptah demo`. A clip with no `say` steps is drawn as before.
 - **A `timelapse` is squeezed as a walkthrough's is**, into about 2 s with a `⏩ N s later` label,
   from the first thing printed after the last key, such as its Enter's new line, until the text
   appears. N counts the recording's own time, after pauses over 2 s were cut, so a wait that prints
@@ -547,7 +609,7 @@ address. Nothing is committed to git.
 ```bash
 ptah present <pr> [--fresh]          # checks, then writes the storyboard and the deck page
 ptah present publish --local <pr>    # voices and renders the deck page again; uploads nothing
-ptah present publish <pr>            # voices, renders, uploads to the PR's deck/ folder and posts the Presentation comment
+ptah present publish <pr>            # voices, renders, uploads to the PR's deck/ folder and puts it in the PR's description
 ptah present stale <pr>              # lists stale evidence with the commands that capture it again
 ptah present offline <stub.json>     # builds the storyboard and deck from a stub PR and manifest, touching neither GitHub nor S3
 ```
@@ -563,30 +625,59 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
   ("After merge").
 - **A scene with no evidence is left out, never faked.** Planned items nothing captured, and
   captures no slide could be made from, are listed as left out, each with why.
-- **A Verified locally bullet that says something was not run is never shown as verified**, such as
-  `**Not run on a real host:**` or `The host tests were not run locally.` It is printed instead,
-  and a bench bullet that says so proves nothing.
-- **Every full-page screenshot and terminal recording is listed as too small to read** until
-  `narration.json` points its slide at a crop in the deck's `crops/` folder: `content.focus` for a
-  screenshot, `content.picture` for a recording.
+- **A Verified locally bullet that opens by saying its check was not made is never shown as
+  verified**, such as "Not run on a real host", "The phone layout was not checked" or "I could not
+  test on hardware". It is printed instead. A bullet whose check ran stays, even if it goes on to
+  mention one that did not. One that could be either, such as "A cancelled job was not run", stays
+  and is named for the presenter to judge.
 - **A safety proof stays planned until the PR shows it ran.** Each of the plan's `provenBy` counts
   only through one of these, never from other prose:
   - **A spec**, at exactly the path it names, green at head in the red-green proof.
   - **A scenario**, named by the adapter's command for playing it, `<scenarios.runCommand> <name>`,
-    and passing at head in a current comparison, or played by hand and written as a Verified
-    locally bullet that opens `**Scenario run: <name>.**`.
+    and passing at head in a current comparison, or played by hand and written in the form below.
   - **A terminal item of the same plan**, whose recording is current and whose command exited 0.
     The proof is the item's id, `<id>: <what it shows>`, has `(<id>)` in it, or is exactly the
     command recorded.
-  - **A bench run**, on the host it names, as a Verified locally bullet that opens
-    `**Bench run on <host>:**`.
+  - **A bench run**, on the host it names, written in the form below.
 - **A proof that ran and failed is shown as failed**, never planned or proven: a scenario that fails
-  or does not play at head, or a current recording whose command exited with anything but 0. The
-  slide is headed "Proof failed" and the narration says why. A proof naming several scenarios or
-  recordings is proven only once every one has passed, and failed once any has.
+  or does not play at head, a current recording whose command exited with anything but 0, or a run by
+  hand that states `failed`. The slide is headed "Proof failed" and the narration says why. A proof
+  naming several runs is proven only once every one has passed, and failed once any has.
+- **A run by hand proves a safety item only from one exact form**, under "Verified locally":
+  `**Bench run on <host>: passed.**` or `**Scenario run of <name>: passed.**`, followed by what was
+  seen. The only results are `passed` and `failed`, and no other word in the bullet is read. A host
+  or a scenario proves an item only when every bullet that opens `Bench run on <host>` or
+  `Scenario run of <name>` is a stated `passed`: one that says `failed`, or that has another form,
+  such as `**Bench run on <host>:**` or `**Scenario run: <name>.**`, stops them all, a pass in the
+  comparison included. The draft names each of those, with the form to write when it has another one.
+- **Every full-page screenshot and terminal recording is listed as too small to read** until
+  `narration.json` points its slide at a crop in the deck's `crops/` folder: `content.focus` for a
+  screenshot, `content.picture` for a recording.
 - **`offline`** takes a JSON file naming `pullRequest` (number, title, body, headSha, headBranch,
   url), `plan` and `manifest` (files beside it), and `comments`. A relative media path in the
   manifest is read from the deck's folder, as the page loads it.
+- **The deck is linked from the PR's description**, in a `## Presentation` section between
+  `<!-- showcase-presentation:start sha256=… -->` and `<!-- showcase-presentation:end -->`, before
+  `## What changed`. With no such heading it goes before the first heading, and with none at the end.
+  A rerun replaces the section where it is and nothing else. Headings in code, comments, quotes and
+  `<details>` do not count.
+- **A section ptah cannot prove is its own is left alone.** It replaces what is between one start
+  marker and one end marker only when that still matches the checksum in the start marker, which
+  an edit breaks and a release that words the section differently does not. Otherwise it changes
+  nothing, says what to repair and exits with a failure, with the deck already published. A section
+  with no markers is replaced only when a line of it opens with a link to this PR's own deck.
+
+### Listening to a deck
+
+- **Listen** reads the slide's introduction, then plays its video. **Play all** does the same for
+  every slide, and turns a slide only once its video has ended.
+- **The introduction always comes first, with the video still**, so two voices never overlap. A
+  video started by hand cuts it short. A video with no voice plays after it too, with its captions.
+- **The introduction says what to watch for, not what happens**: the video says that itself.
+- **The first press readies every video's sound**, since Safari wants a press for each. Where a browser
+  still blocks a video's sound, the video plays muted with its captions and a **Tap for sound** button.
+- **A video that is missing, or makes no progress for 15 seconds, is skipped with a message**, so Play
+  all never waits on it for ever. One paused by hand is left alone.
 
 ### Spoken narration
 
@@ -604,14 +695,15 @@ ptah reel --comment-on <other> <pr>   # posts it on another PR
 ```
 
 A 1920 × 1080, 30 fps mp4 of about one to two minutes, made from the storyboard with
-`narration.json` applied and narrated by the deck's clips. It stays under two minutes, keeping the
+`narration.json` applied and narrated by the deck's clips. A video that speaks its own captions is
+heard in its own voice instead. It stays under two minutes, keeping the
 title, the story, the first walkthrough and the end card, then the rest by priority. It needs the
 system ffmpeg and ffprobe, and refuses a storyboard not built at the PR's head.
 
 ## Voices
 
-The deck, the reel and `ptah demo` voice their narration through one choice, the adapter's
-`narration.provider`:
+The deck, the reel, `ptah demo` and the videos captured for a PR are voiced through one choice, the
+adapter's `narration.provider`. Left unset, captures stay silent, while the rest use Polly:
 
 | `provider`     | The voice                                                                                              | Cost                                                              |
 | -------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |

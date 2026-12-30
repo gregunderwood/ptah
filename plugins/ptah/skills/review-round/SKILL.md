@@ -42,12 +42,15 @@ Every planned item should have its comment on the PR, captured as the `ptah:open
 step 4 says, or be named under the PR body's `## Not captured` with a reason. Look at each piece:
 compare screenshots before with after, watch each walkthrough and terminal session, read the API
 examples and the red-green proof. A safety item is proven by the red-green spec it names or by a
-Verified locally bullet that opens `**Bench run on <host>:**`.
+Verified locally bullet that opens `**Bench run on <host>: passed.**`, then says what was seen. One
+for that host that says `failed`, or has any other form, outweighs every pass on it. The tools read only
+that result, so check that what the bullet says was seen agrees with it: a `passed` that the rest
+of the bullet contradicts is **blocking**.
 
 - **A safety item can also be proven** by the scenario it names passing at head in the Scenarios
-  comment, by a Verified locally bullet that opens `**Scenario run: <name>.**`, or by the plan's
-  `terminal` item it names, recorded at head and exited 0. A proof that fails at head, or a
-  scenario that did not play there, is **blocking**.
+  comment, by a bullet that opens `**Scenario run of <name>: passed.**`, read as a bench run's is,
+  or by the plan's `terminal` item it names, recorded at head and exited 0. A proof that fails at
+  head, or a scenario that did not play there, is **blocking**.
 - **Planned evidence that is missing**, with no sound reason under Not captured, is **important**.
 - **Evidence that shows wrong behaviour** is **blocking**, as the behaviour itself would be.
 
@@ -169,3 +172,6 @@ with no plan, the deck tells it from the PR body. Either way it shows the checks
 hardened. If `ptah present` says review has not ended, it names the round and why: fix the
 comment's format or finish the loop, never present around it. Then, if a reel is wanted, make it
 with `ptah reel`, as that skill's last step says.
+
+The deck's link goes in the PR's description, under `## Presentation`. If a commit follows it, even a
+merge of the base branch, present again so the section names the current head.

@@ -12,6 +12,7 @@ import {
   describeScreenshotsMarker,
   readScreenshotsMarkerId,
 } from './screenshot-items.mjs';
+import { hasSpokenVideoNote } from './spoken-captions.mjs';
 import { isCapturedAt } from './storyboard.mjs';
 import {
   TERMINAL_KIND,
@@ -131,6 +132,7 @@ function readTerminalComment(body) {
       commit: RECORDED_AT_COMMIT.exec(body)?.[1] ?? null,
       commentMarker: describeTerminalMarker(id),
       command,
+      ...describeSpoken(body),
       files: describeMediaFiles(dataUrl.slice(0, dataUrl.lastIndexOf('/'))),
       summary: command ? `$ ${command}` : '',
     },
@@ -225,6 +227,7 @@ function readWalkthroughComment(body) {
         commit,
         commentMarker: WALKTHROUGH_MARKER,
         script: script[1],
+        ...describeSpoken(text),
         chapters,
         files: Object.fromEntries(
           Object.entries(files).filter(([, url]) => url),
@@ -233,6 +236,10 @@ function readWalkthroughComment(body) {
       },
     ];
   });
+}
+
+function describeSpoken(commentText) {
+  return hasSpokenVideoNote(commentText) ? { isSpoken: true } : {};
 }
 
 function readClockSeconds(clock) {

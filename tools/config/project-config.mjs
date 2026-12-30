@@ -516,6 +516,7 @@ export function applyDefaults(config, { projectRoot, repositoryName }) {
     },
     narration: {
       provider: config.narration?.provider ?? DEFAULT_PROVIDER,
+      isProviderNamed: Boolean(config.narration?.provider),
       polly: {
         voiceId: POLLY_VOICE.voiceId,
         engine: POLLY_VOICE.engine,
