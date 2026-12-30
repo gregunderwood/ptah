@@ -120,6 +120,24 @@ export const gitHubIssueComments = {
     ),
 };
 
+// gh pr edit fails in a repo that still has classic Projects, so the REST API reads and writes the description.
+export const gitHubDescriptions = {
+  read: async (pullRequest) =>
+    callGitHub(['api', `repos/{owner}/{repo}/pulls/${pullRequest}`]).body ?? '',
+  write: async (pullRequest, body) =>
+    callGitHub(
+      [
+        'api',
+        '-X',
+        'PATCH',
+        `repos/{owner}/{repo}/pulls/${pullRequest}`,
+        '--input',
+        '-',
+      ],
+      { body },
+    ),
+};
+
 function callGitHub(ghArguments, requestBody) {
   return JSON.parse(runGitHub(ghArguments, requestBody));
 }

@@ -56,6 +56,8 @@ propose adding it to ptah's `plugins/ptah/rules.md`.
   with one PR per issue. Related issues share a milestone.
 - Structure the PR body this way:
   - `Closes #N.`, then a paragraph saying why.
+  - `## Presentation`, which `ptah present publish` writes. Never write it by hand, and keep it, with
+    its marker comments, when you rewrite the rest.
   - `## What changed`, as bold-led bullets.
   - `## Verified locally`
   - `## After merge`
