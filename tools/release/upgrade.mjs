@@ -12,7 +12,12 @@ import {
   readInstalledPlugins,
   readMarketplaceSource,
 } from './claude-pins.mjs';
-import { findDocLines, moveDocLines, movePin } from './pinned-files.mjs';
+import {
+  findDocLines,
+  findUncommittedMoves,
+  moveDocLines,
+  movePin,
+} from './pinned-files.mjs';
 import {
   PTAH_REPOSITORY,
   isOlderTag,
@@ -270,10 +275,12 @@ function requireEverythingMoved(tag) {
   );
 }
 
-function describeProjectChanges(steps) {
-  const changedFiles = new Set(
-    steps.map(({ projectFile }) => projectFile).filter(Boolean),
-  );
+// An earlier run that stopped part way can have moved files this one had no step for.
+function describeProjectChanges(steps, { projectRoot }, tag) {
+  const changedFiles = new Set([
+    ...(projectRoot ? findUncommittedMoves(projectRoot, tag) : []),
+    ...steps.map(({ projectFile }) => projectFile).filter(Boolean),
+  ]);
   if (changedFiles.size === 0) return [];
   return [
     `This project's changes are not committed: ${[...changedFiles].join(', ')}. Open them as a PR.`,
@@ -311,7 +318,9 @@ function main() {
     console.log(
       `Everything found here is at ${tag}. Restart Claude Code, since a running session keeps the plugin it started with.`,
     );
-    describeProjectChanges(steps).forEach((line) => console.log(line));
+    describeProjectChanges(steps, machine, tag).forEach((line) =>
+      console.log(line),
+    );
   } else {
     showSteps(steps, machine, tag);
   }

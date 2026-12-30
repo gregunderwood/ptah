@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -6,6 +6,8 @@ import { replaceFile } from '../lib/replace-file.mjs';
 
 const JSON_INDENT = 2;
 const MARKETPLACE_NAME = 'ptah';
+const PROJECT_SETTINGS_FILE = '.claude/settings.json';
+const ADDED_LINE = /^\+(?!\+\+ )/;
 const PAST_RELEASES_FILE = /^(?:change-?log|changes|history|release-?notes)\b/i;
 const NAMES_PTAH = /\bptah\b/i;
 
@@ -79,6 +81,39 @@ export function moveDocLines(projectRoot, docLines, pinnedTag, tag) {
       );
     replaceFile(filePath, movedLines.join('\n'));
   }
+}
+
+// The project's tracked files with an uncommitted line that names the tag. A checkout with no commit yet has none.
+export function findUncommittedMoves(projectRoot, tag) {
+  const readDiff = (...options) =>
+    spawnSync(
+      'git',
+      [
+        '-C',
+        projectRoot,
+        'diff',
+        '--no-ext-diff',
+        '--no-color',
+        '--relative',
+        ...options,
+      ],
+      { encoding: 'utf8' },
+    ).stdout;
+  return readDiff(
+    '--name-only',
+    '-z',
+    'HEAD',
+    '--',
+    '*.md',
+    PROJECT_SETTINGS_FILE,
+  )
+    .split('\0')
+    .filter(Boolean)
+    .filter((path) =>
+      readDiff('--unified=0', 'HEAD', '--', path)
+        .split('\n')
+        .some((line) => ADDED_LINE.test(line) && matchTag(tag).test(line)),
+    );
 }
 
 function namesPinnedPtah(line, pinnedTag) {

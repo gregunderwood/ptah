@@ -100,6 +100,13 @@ function readPinnedTag(settingsPath) {
   return readJson(settingsPath).extraKnownMarketplaces.ptah.source.ref;
 }
 
+function namesUncommittedFiles(...docs) {
+  const files = ['.claude/settings.json', ...docs].join(', ');
+  return new RegExp(
+    `changes are not committed: ${files.replaceAll('.', '\\.')}\\. Open them as a PR\\.`,
+  );
+}
+
 function everythingAt(tag) {
   return { tools: tag, userPin: tag, projectPin: tag, plugin: tag };
 }
@@ -226,9 +233,15 @@ describe('ptah upgrade --apply', () => {
       readFileSync(join(lockedFolder, 'setup.md'), 'utf8'),
       `We use ptah ${NEW_TAG}.\n`,
     );
+    assert.match(
+      finished.stdout,
+      namesUncommittedFiles('GUIDE.md', 'docs/setup.md'),
+    );
   });
 
   it('finishes a run that stopped at Claude Code', () => {
+    writeFileSync(join(projectRoot, 'NOTES.md'), 'Sow the beans.\n');
+    commitAll(projectRoot);
     const stopped = runUpgrade([NEW_TAG, '--apply'], {
       environment: { PTAH_TEST_CLAUDE: 'fails' },
     });
@@ -238,9 +251,11 @@ describe('ptah upgrade --apply', () => {
       ...everythingAt(NEW_TAG),
       plugin: OLD_TAG,
     });
+    writeFileSync(join(projectRoot, 'NOTES.md'), 'Sow the peas too.\n');
     const finished = runUpgrade([NEW_TAG, '--apply']);
     assert.equal(finished.status, 0, finished.stderr);
     assert.deepEqual(readTags(), everythingAt(NEW_TAG));
+    assert.match(finished.stdout, namesUncommittedFiles('GUIDE.md'));
   });
 
   it('says what is left to do by hand once the tools are a release without ptah upgrade', () => {
@@ -278,7 +293,7 @@ describe('ptah upgrade --apply', () => {
     commitAll(projectRoot);
     assert.match(
       runUpgrade([NEW_TAG, '--apply']).stdout,
-      /changes are not committed: GUIDE\.md, \.claude\/settings\.json\. Open them as a PR\./,
+      namesUncommittedFiles('GUIDE.md'),
     );
     assert.equal(
       readFileSync(join(projectRoot, 'CHANGELOG.md'), 'utf8'),
