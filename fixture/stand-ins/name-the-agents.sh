@@ -31,7 +31,7 @@ name_agents() {
 
 keep_plan_comment() {
   ptah plan render "$1" |
-    node -e 'console.log(JSON.stringify({ id: 1, body: fs.readFileSync(0, "utf8") }))' >"$WORK_DIR/comments"
+    node -e 'console.log(JSON.stringify({ id: 1, authorAssociation: "OWNER", body: fs.readFileSync(0, "utf8") }))' >"$WORK_DIR/comments"
   printf '#!/usr/bin/env bash\ncat "%s"\n' "$WORK_DIR/comments" >"$WORK_DIR/gh"
   chmod +x "$WORK_DIR/gh"
 }

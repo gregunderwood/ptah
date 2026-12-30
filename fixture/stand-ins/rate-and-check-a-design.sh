@@ -49,7 +49,7 @@ stand_in_for_github() {
 }
 
 add_comment() {
-  node -e 'console.log(JSON.stringify({ id: 1, body: process.argv[1] }))' "$1" >>"$WORK_DIR/comments"
+  node -e 'console.log(JSON.stringify({ id: 1, authorAssociation: "OWNER", body: process.argv[1] }))' "$1" >>"$WORK_DIR/comments"
 }
 
 show_heading() {

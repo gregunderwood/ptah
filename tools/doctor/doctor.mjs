@@ -6,6 +6,11 @@ import {
   loadProjectConfig,
 } from '../config/project-config.mjs';
 import { findProjectRoot } from '../config/project-root.mjs';
+import { findClaudeFolder } from '../release/claude-pins.mjs';
+import { findReleaseDrift } from '../release/release-drift.mjs';
+import { tagOfVersion } from '../release/release-tags.mjs';
+import { findNxWorkspaceProblems } from './nx-workspace.mjs';
+import { buildPtahUseCheck, readPtahCommands } from './ptah-uses.mjs';
 
 const PACKAGE_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const PLUGIN_FOLDER = 'plugins/ptah';
@@ -34,6 +39,8 @@ export function examineProject({
   projectRoot,
   packageRoot = PACKAGE_ROOT,
   allowedCopies = [],
+  claudeFolder = null,
+  environment = {},
 }) {
   const allowedPaths = new Set(allowedCopies.map(normalizeProjectPath));
   const copies = [
@@ -43,11 +50,12 @@ export function examineProject({
   const copiedPaths = new Set(copies.map((copy) => copy.path));
   return {
     problems: [
+      ...findNxWorkspaceProblems(projectRoot, environment),
       ...copies.filter((copy) => !allowedPaths.has(copy.path)),
       ...findStaleAllowedCopies(allowedPaths, copiedPaths),
-      ...findPluginSettingsProblems(projectRoot, packageRoot),
+      ...findPluginSettingsProblems(projectRoot, packageRoot, claudeFolder),
       ...findPtahDependencies(projectRoot, packageRoot),
-      ...findWorkflowsNamingPtah(projectRoot),
+      ...findWorkflowsUsingPtah(projectRoot, packageRoot),
     ],
     allowedCopies: [...copiedPaths].filter((path) => allowedPaths.has(path)),
   };
@@ -94,7 +102,7 @@ function findCopiedTools(projectRoot, packageRoot) {
     }));
 }
 
-function findPluginSettingsProblems(projectRoot, packageRoot) {
+function findPluginSettingsProblems(projectRoot, packageRoot, claudeFolder) {
   const { pluginKey, marketplaceName } = readPluginIdentity(packageRoot);
   const settings = readProjectSettings(projectRoot);
   if (settings.problem) return [settings.problem];
@@ -118,6 +126,12 @@ function findPluginSettingsProblems(projectRoot, packageRoot) {
   } else {
     problems.push(
       ...findPinProblems(marketplaceSource, marketplaceName, packageRoot),
+      ...findReleaseDrift({
+        projectRoot,
+        claudeFolder,
+        projectTag: marketplaceSource.ref,
+        toolsTag: readInstalledTag(packageRoot),
+      }),
     );
   }
   if (settings.values.enabledPlugins?.[pluginKey] !== true) {
@@ -130,26 +144,18 @@ function findPluginSettingsProblems(projectRoot, packageRoot) {
 }
 
 function findPinProblems(marketplaceSource, marketplaceName, packageRoot) {
-  const installedTag = `v${readJson(join(packageRoot, 'package.json')).version}`;
-  if (!marketplaceSource.ref) {
-    return [
-      {
-        path: PROJECT_SETTINGS_FILE,
-        remedy: `does not pin the ${marketplaceName} marketplace to a release, so the skills follow ptah's main branch while the tools stay at a tag. Add "ref": "${installedTag}" to its source, the release of the ptah tools on this machine, as ptah's README shows.`,
-      },
-    ];
-  }
-  if (marketplaceSource.ref === installedTag) return [];
+  if (marketplaceSource.ref) return [];
+  const installedTag = readInstalledTag(packageRoot);
   return [
     {
       path: PROJECT_SETTINGS_FILE,
-      remedy: `pins the ${marketplaceName} marketplace to ${marketplaceSource.ref}, but the ptah tools on this machine are ${installedTag}, so the skills and the tools may disagree. Install the tools at the pin${describeInstallCommand(marketplaceSource)}, or move the pin to ${installedTag}.`,
+      remedy: `does not pin the ${marketplaceName} marketplace to a release, so the skills follow ptah's main branch while the tools stay at a tag. Add "ref": "${installedTag}" to its source, the release of the ptah tools on this machine, as ptah's README shows.`,
     },
   ];
 }
 
-function describeInstallCommand({ repo, ref }) {
-  return repo ? `, with npm install -g github:${repo}#${ref}` : '';
+function readInstalledTag(packageRoot) {
+  return tagOfVersion(readJson(join(packageRoot, 'package.json')).version);
 }
 
 function findPtahDependencies(projectRoot, packageRoot) {
@@ -175,16 +181,17 @@ function readProjectPackage(projectRoot) {
   }
 }
 
-function findWorkflowsNamingPtah(projectRoot) {
+function findWorkflowsUsingPtah(projectRoot, packageRoot) {
+  const isUseOfPtah = buildPtahUseCheck(readPtahCommands(packageRoot));
   return listWorkflowFiles(projectRoot)
     .map((path) => ({
       path,
-      lineNumbers: findLinesNamingPtah(join(projectRoot, path)),
+      lineNumbers: findMatchingLines(join(projectRoot, path), isUseOfPtah),
     }))
     .filter(({ lineNumbers }) => lineNumbers.length > 0)
     .map(({ path, lineNumbers }) => ({
       path,
-      remedy: `names ptah on ${describeLines(lineNumbers)}. Take it out: ${KEEP_PTAH_PER_MACHINE}.`,
+      remedy: `uses ptah on ${describeLines(lineNumbers)}. Take it out: ${KEEP_PTAH_PER_MACHINE}.`,
     }));
 }
 
@@ -227,11 +234,11 @@ function removeYamlComment(line) {
   return line;
 }
 
-function findLinesNamingPtah(workflowPath) {
+function findMatchingLines(workflowPath, isMatch) {
   return readFileSync(workflowPath, 'utf8')
     .split('\n')
     .map((line, index) => ({ line, lineNumber: index + 1 }))
-    .filter(({ line }) => NAMES_PTAH.test(removeYamlComment(line)))
+    .filter(({ line }) => isMatch(removeYamlComment(line)))
     .map(({ lineNumber }) => lineNumber);
 }
 
@@ -340,6 +347,8 @@ async function main() {
   const examination = examineProject({
     projectRoot,
     allowedCopies: await readAllowedCopies(projectRoot),
+    claudeFolder: findClaudeFolder(),
+    environment: process.env,
   });
   const report = describeExamination(basename(projectRoot), examination);
   if (examination.problems.length === 0) {

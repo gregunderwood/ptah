@@ -1,6 +1,10 @@
 import { API_EXAMPLES_KIND, API_EXAMPLES_MARKER } from './api-examples.mjs';
 import { RED_GREEN_KIND, RED_GREEN_MARKER } from './red-green-proof.mjs';
 import {
+  SCENARIOS_MARKER,
+  SCENARIO_COMPARISON_KIND,
+} from './scenario-comparison.mjs';
+import {
   AD_HOC_SCREENSHOTS_ID,
   AD_HOC_SCREENSHOTS_MARKER,
   SCREENSHOTS_KIND,
@@ -25,6 +29,8 @@ export const WALKTHROUGH_KIND = 'walkthrough';
 
 const AFTER_COMMIT = /after is this PR, `([0-9a-f]{7,40})`/;
 const TAKEN_AT_COMMIT = /Taken at `([0-9a-f]{7,40})`/;
+const POSTED_AT_COMMIT = /while this PR's head was `([0-9a-f]{7,40})`/;
+const READY_MADE_NOTE = /posted the images as they were given/;
 const HEAD_COMMIT = /this PR's head, `([0-9a-f]{7,40})`/;
 const RECORDED_AT_COMMIT = /Recorded at `([0-9a-f]{7,40})`/;
 const IMAGE_SOURCE = /<img src="([^"]+)"/g;
@@ -41,6 +47,7 @@ const MP4_LINK = /\[Download the mp4\]\((https:[^)\s]+)\)/;
 const ITEM_HEADING = /^### `([a-z0-9-]+)`\s*$/gm;
 const API_DATA_LINK = /\[api\.json\]\((https:[^)\s]+)\)/;
 const RED_GREEN_DATA_LINK = /\[red-green\.json\]\((https:[^)\s]+)\)/;
+const SCENARIOS_DATA_LINK = /\[scenarios\.json\]\((https:[^)\s]+)\)/;
 const PNG_EXTENSION = /\.png$/;
 const TERMINAL_MARKER = /^<!-- showcase-terminal:([a-z0-9-]+) -->/;
 const TERMINAL_DATA_LINK = /\[terminal\.json\]\((https:[^)\s]+)\)/;
@@ -70,6 +77,16 @@ const READERS = [
         marker: RED_GREEN_MARKER,
         commitPattern: HEAD_COMMIT,
         dataLink: RED_GREEN_DATA_LINK,
+      }),
+  },
+  {
+    marker: SCENARIOS_MARKER,
+    read: (body) =>
+      readDataComment(body, {
+        kind: SCENARIO_COMPARISON_KIND,
+        marker: SCENARIOS_MARKER,
+        commitPattern: HEAD_COMMIT,
+        dataLink: SCENARIOS_DATA_LINK,
       }),
   },
 ];
@@ -160,7 +177,10 @@ function readScreenshotsComment(body) {
   const id = readScreenshotsMarkerId(body);
   if (!id) return [];
   const commit =
-    AFTER_COMMIT.exec(body)?.[1] ?? TAKEN_AT_COMMIT.exec(body)?.[1] ?? null;
+    AFTER_COMMIT.exec(body)?.[1] ??
+    TAKEN_AT_COMMIT.exec(body)?.[1] ??
+    POSTED_AT_COMMIT.exec(body)?.[1] ??
+    null;
   const files = {};
   for (const [, url] of body.matchAll(IMAGE_SOURCE)) {
     files[imageKey(url)] = url;
@@ -174,6 +194,7 @@ function readScreenshotsComment(body) {
       commentMarker: describeScreenshotsMarker(id),
       pages: readPageArguments(body),
       files,
+      ...(READY_MADE_NOTE.test(body) ? { isReadyMade: true } : {}),
       summary: `${Object.keys(files).length} screenshots`,
     },
   ];

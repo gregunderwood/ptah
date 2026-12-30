@@ -2,11 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { BENCH_RESULTS, describeBenchLead } from './bench-runs.mjs';
+import { RUN_RESULTS, describeRunLead } from './run-results.mjs';
 import { findClosedIssue, readCapturePlan } from './capture-plan.mjs';
 import {
-  KINDS_OF_WORK,
-  REVIEW_ROUND_CAPS,
   assertValidPlan,
   findReviewRoundCap,
   isDocsOnly,
@@ -44,7 +42,12 @@ import { listNarrationVoices } from './voices/voice-providers.mjs';
 import { capitalize } from './markdown-text.mjs';
 import { manifestPath } from './showcase-manifest.mjs';
 import { readChangedFilesSinceCapture } from './capture-changes.mjs';
-import { buildStoryboard, shortenCommit } from './storyboard.mjs';
+import {
+  buildStoryboard,
+  describeReadyMadePosting,
+  listStaleCaptures,
+  shortenCommit,
+} from './storyboard.mjs';
 import { findProjectRoot } from '../config/project-root.mjs';
 import {
   DEFAULT_GATE_CHECK_NAME,
@@ -222,10 +225,18 @@ export function renderPresentationSection(storyboard, deckUrl) {
     '',
     `**[Open the presentation](${deckUrl})**: ${storyboard.scenes.length + 1} slides, built at \`${shortenCommit(storyboard.head)}\` on ${describeBuildTime(storyboard.builtAt)}. Play all reads it aloud, the arrow keys or a swipe move between slides, and N shows the speaker notes.`,
   ];
-  if (storyboard.stale.length > 0) {
+  const staleCaptures = listStaleCaptures(storyboard);
+  if (staleCaptures.length > 0) {
     lines.push(
       '',
-      `Changed since capture and not recaptured: ${storyboard.stale.map((item) => `\`${item.id}\` at \`${shortenCommit(item.commit ?? 'unknown')}\``).join(', ')}.`,
+      `Changed since capture and not recaptured: ${staleCaptures.map((item) => `\`${item.id}\` at \`${shortenCommit(item.commit ?? 'unknown')}\``).join(', ')}.`,
+    );
+  }
+  const readyMade = storyboard.readyMade ?? [];
+  if (readyMade.length > 0) {
+    lines.push(
+      '',
+      `Made elsewhere, not captured by ptah: ${readyMade.map((item) => `\`${item.id}\` (${describeReadyMadePosting(item)})`).join(', ')}.`,
     );
   }
   if (storyboard.leftOut.length > 0) {
@@ -242,11 +253,14 @@ function describeBuildTime(builtAt) {
   return `${day} at ${time.slice(0, 'HH:MM'.length)} UTC`;
 }
 
-export function describeDocsOnlyRefusal(reviewState) {
+export function describeNoShowcaseRefusal(plan, reviewState) {
   const reviewNote = reviewState.hasEnded
     ? `Review has ended, so it is ready to merge: ${reviewState.reason}.`
     : `Review has not ended: ${reviewState.reason}.`;
-  return `the showcase plan says this PR is docs-only, so it has no presentation and review stops at round ${REVIEW_ROUND_CAPS[KINDS_OF_WORK.docsOnly]} at the latest. ${reviewNote}`;
+  const kindOfPullRequest = isDocsOnly(plan)
+    ? 'is docs-only'
+    : 'has no showcase';
+  return `the showcase plan says this PR ${kindOfPullRequest}, so it has no presentation and review stops at round ${findReviewRoundCap(plan)} at the latest. ${reviewNote}`;
 }
 
 // The description is read just before it is written, so an edit somebody made since the deck was built stays.
@@ -301,7 +315,7 @@ async function gatherAndRender(
   const pullRequest = readPullRequest(pullRequestNumber);
   const comments = await gitHubIssueComments.list(pullRequestNumber);
   const plan = await readPresentedPlan(pullRequest, planFile);
-  refuseDocsOnly(plan, comments);
+  refuseNoShowcase(plan, comments);
   const paths = describePresentPaths(pullRequestNumber);
   const gate = isDraft
     ? skipReviewChecks()
@@ -344,7 +358,7 @@ async function listStaleEvidence(pullRequestNumber, { planFile, config }) {
   const pullRequest = readPullRequest(pullRequestNumber);
   const comments = await gitHubIssueComments.list(pullRequestNumber);
   const plan = await readPresentedPlan(pullRequest, planFile);
-  refuseDocsOnly(plan, comments);
+  refuseNoShowcase(plan, comments);
   requireHeadPushedAndClean(pullRequest);
   const storyboard = await buildStoryboardFromEvidence({
     pullRequest,
@@ -366,10 +380,10 @@ async function readPresentedPlan(pullRequest, planFile) {
     : readPlanIfAny(pullRequest.body);
 }
 
-function refuseDocsOnly(plan, comments) {
-  if (!isDocsOnly(plan)) return;
+function refuseNoShowcase(plan, comments) {
+  if (!plan?.noShowcase) return;
   const reviewState = describeReviewState(comments, findReviewRoundCap(plan));
-  throw new Error(describeDocsOnlyRefusal(reviewState));
+  throw new Error(describeNoShowcaseRefusal(plan, reviewState));
 }
 
 async function buildStoryboardFromEvidence({
@@ -414,6 +428,11 @@ function describeProjectSettings(config) {
     ),
     defaultApp: config.defaultApp,
     redGreen: config.redGreen,
+    scenarios: config.scenarios,
+    hosts: [
+      ...(config.demos?.devBoxes ?? []),
+      ...(config.terminal?.refusedHosts ?? []),
+    ],
   };
 }
 
@@ -586,7 +605,7 @@ async function buildOfflineDeck(stubFile, config) {
     ? assertValidPlan(readJson(resolve(stubDir, stub.plan)))
     : null;
   const comments = stub.comments ?? [];
-  refuseDocsOnly(plan, comments);
+  refuseNoShowcase(plan, comments);
   const evidence = readJson(resolve(stubDir, stub.manifest)).items ?? [];
   const storyboard = buildStoryboard({
     pullRequest: stub.pullRequest,
@@ -647,7 +666,8 @@ function reportGathered(storyboard, paths) {
   printLines([
     ...describeNotRun(storyboard),
     ...describeUnclearChecks(storyboard),
-    ...describeUncountedBenchRuns(storyboard),
+    ...describeUncountedRuns(storyboard),
+    ...describeUnprovenProofs(storyboard),
     ...describePicturesToCrop(storyboard),
   ]);
   console.log(
@@ -664,11 +684,11 @@ export function describeEvidenceFreshness(storyboard) {
   }
   if (storyboard.stale.length === 0) {
     return [
-      'Every evidence item is current: nothing it shows has changed since its capture.',
+      'Every evidence item is current: nothing it shows has changed since it was captured or posted.',
     ];
   }
   return [
-    '\nStale: something it shows changed since its capture. Recapture, then run present again:',
+    '\nStale: something it shows changed since it was captured or posted. Recapture, then run present again:',
     ...storyboard.stale.map(
       (item) => `  ${item.id} (${item.kind}): ${item.reason}`,
     ),
@@ -683,21 +703,32 @@ export function describeLeftOut(storyboard) {
   );
 }
 
-export function describeUncountedBenchRuns(storyboard) {
-  return (storyboard.uncountedBenchRuns ?? []).map((run) =>
-    run.hasFailed ? describeFailedBenchRun(run) : describeUnstatedResult(run),
+export function describeUncountedRuns(storyboard) {
+  return (storyboard.uncountedRuns ?? []).map((run) =>
+    run.hasFailed ? describeFailedRun(run) : describeUnstatedResult(run),
   );
 }
 
-function describeFailedBenchRun({ benchRun, host }) {
-  return `A bench run failed, so no bench run on ${host} proves a safety item: ${benchRun}`;
+function describeFailedRun({ runKind, name, bullet }) {
+  return `A run failed, so no ${describeRunsOf(runKind, name)} proves a safety item: ${bullet}`;
 }
 
-function describeUnstatedResult({ benchRun, host }) {
-  const leads = Object.values(BENCH_RESULTS)
-    .map((result) => describeBenchLead(host, result))
+function describeUnstatedResult({ runKind, name, bullet }) {
+  const leads = Object.values(RUN_RESULTS)
+    .map((result) => describeRunLead(runKind, name, result))
     .join(' or ');
-  return `No bench run on ${host} proves a safety item, since this one does not open with ${leads}, followed by what was seen: ${benchRun}`;
+  return `No ${describeRunsOf(runKind, name)} proves a safety item, since this one does not open with ${leads}, followed by what was seen: ${bullet}`;
+}
+
+function describeRunsOf({ lead }, name) {
+  return `${lead.toLowerCase()} ${name}`;
+}
+
+export function describeUnprovenProofs(storyboard) {
+  return (storyboard.unprovenProofs ?? []).map(
+    ({ proof, problems }) =>
+      `A safety proof stays planned, though the PR has evidence for something it names: ${proof}. Why: ${problems.join('; ')}.`,
+  );
 }
 
 export function describeUnclearChecks(storyboard) {

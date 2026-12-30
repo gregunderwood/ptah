@@ -1,6 +1,6 @@
 {
   "name": "ptah",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "The development cycle's tools: showcase plans, evidence capture, review rounds and the PR deck, configured per project by ptah.config.",
   "private": true,
   "license": "BUSL-1.1",
@@ -22,7 +22,8 @@
     "!tools/showcase/terminal-marks-recordings/",
     "!tools/walkthrough/finishing-recordings/",
     "!tools/walkthrough/finishing-stand-ins.mjs",
-    "!tools/doctor/fixtures/"
+    "!tools/doctor/fixtures/",
+    "!tools/release/machine-stand-ins.mjs"
   ],
   "exports": {
     "./config": "./tools/config/project-config.mjs",

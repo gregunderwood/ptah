@@ -4,17 +4,13 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { isDeepStrictEqual } from 'node:util';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { replaceFile } from '../lib/replace-file.mjs';
 
 const USAGE = `Usage:
   ptah statusline install   put ptah's status line in ~/.claude and register it in ~/.claude/settings.json`;
@@ -28,8 +24,6 @@ const PTAH_STATUS_LINE = { type: 'command', command: STATUS_LINE_COMMAND };
 const DEFAULT_STATUS_LINE_OPTIONS = { padding: 0 };
 const JSON_INDENT = 2;
 const EXECUTABLE_MODE = 0o755;
-const DEFAULT_SETTINGS_MODE = 0o644;
-const FILE_PERMISSION_BITS = 0o777;
 
 function installStatusLine(claudeDir) {
   const settingsPath = join(claudeDir, 'settings.json');
@@ -44,7 +38,10 @@ function installStatusLine(claudeDir) {
     statusLineSetting,
   );
   if (isSettingChanged) {
-    writeSettings(settingsPath, { ...settings, statusLine: statusLineSetting });
+    replaceFile(
+      settingsPath,
+      `${JSON.stringify({ ...settings, statusLine: statusLineSetting }, null, JSON_INDENT)}\n`,
+    );
   }
   return { isScriptChanged, isSettingChanged, previousSetting, settingsPath };
 }
@@ -95,31 +92,6 @@ function buildStatusLineSetting(previousSetting) {
     ...userOptions,
     ...PTAH_STATUS_LINE,
   };
-}
-
-function writeSettings(settingsPath, settings) {
-  mkdirSync(join(settingsPath, '..'), { recursive: true });
-  const targetPath = existsSync(settingsPath)
-    ? realpathSync(settingsPath)
-    : settingsPath;
-  const partialPath = `${targetPath}.ptah-partial`;
-  const settingsMode = readFileMode(targetPath);
-  rmSync(partialPath, { force: true });
-  writeFileSync(
-    partialPath,
-    `${JSON.stringify(settings, null, JSON_INDENT)}\n`,
-    {
-      mode: settingsMode,
-    },
-  );
-  chmodSync(partialPath, settingsMode);
-  renameSync(partialPath, targetPath);
-}
-
-function readFileMode(filePath) {
-  return existsSync(filePath)
-    ? statSync(filePath).mode & FILE_PERMISSION_BITS
-    : DEFAULT_SETTINGS_MODE;
 }
 
 function describeInstall({

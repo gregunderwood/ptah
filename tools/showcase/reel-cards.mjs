@@ -2,7 +2,7 @@
 
 import { escapeHtml } from './deck.mjs';
 import { countWords, limitWords, splitSentences } from './markdown-text.mjs';
-import { shortenCommit } from './storyboard.mjs';
+import { isFailedProof, isPlannedProof, shortenCommit } from './storyboard.mjs';
 
 const DETAIL_WORDS_AT_MOST = 40;
 const HEADING_WORDS_AT_MOST = 24;
@@ -207,12 +207,16 @@ function describeRedGreenCard(scene) {
 function describeSafetyCard(scene) {
   const { invariant, proofs } = scene.content;
   const shown = proofs.filter((proof) => proof.shownBy !== null);
-  const planned = proofs.filter((proof) => proof.shownBy === null);
+  const failed = proofs.filter(isFailedProof);
+  const planned = proofs.filter(isPlannedProof);
   return {
     details: [
       invariant,
       ...(shown.length > 0
         ? [`Proven by ${shown.map((proof) => proof.proof).join('; ')}.`]
+        : []),
+      ...(failed.length > 0
+        ? [`Failed: ${failed.map((proof) => proof.proof).join('; ')}.`]
         : []),
       ...(planned.length > 0
         ? [`To be proven by ${planned.map((proof) => proof.proof).join('; ')}.`]
@@ -272,6 +276,14 @@ export function listStaleCommits(evidence) {
 export function describeStaleNote(storyboard, staleCommits) {
   if (staleCommits.length === 0) return null;
   return `Captured at ${staleCommits.join(', ')}, not at head ${shortenCommit(storyboard.head)}`;
+}
+
+export function describeReadyMadeNote(storyboard, staleCommits) {
+  const posted =
+    staleCommits.length === 0
+      ? ''
+      : `, posted at ${staleCommits.join(', ')}, not at head ${shortenCommit(storyboard.head)}`;
+  return `Made elsewhere${posted}`;
 }
 
 export function countCardWords(card, isDetailed) {

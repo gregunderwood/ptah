@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "issue": 1,
+  "audience": "developers and product owners",
+  "kindOfWork": "code",
+  "models": {
+    "builder": {
+      "model": "sonnet",
+      "reason": "One request to one app."
+    },
+    "reviewer": {
+      "model": "sonnet",
+      "reason": "One request to one app."
+    }
+  },
+  "noShowcase": false,
+  "story": {
+    "before": "Nobody could see which boxes had been admitted.",
+    "change": "The boxes are listed with their status.",
+    "why": "A box left waiting is noticed."
+  },
+  "evidence": [
+    {
+      "id": "boxes-listed",
+      "kind": "api-examples",
+      "proves": "The box is listed as admitted.",
+      "setup": "",
+      "capture": "pre-review",
+      "details": {
+        "requests": [
+          {
+            "name": "List the boxes",
+            "method": "GET",
+            "path": "/api/boxes",
+            "expectStatus": 200
+          }
+        ]
+      }
+    }
+  ],
+  "buildObligations": []
+}

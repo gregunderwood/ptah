@@ -73,6 +73,10 @@ says `failed`, or that has any other form, stops them all, and the draft names i
 fixed and the run repeated, replace that bullet with the new result. Never open a bullet with
 `Bench run on <host>` for anything but a result, such as what the host did before the change.
 
+If the branch was reviewed before the PR opened, copy those rounds from the issue to the PR now, but
+only those by people who can write to the repository. The `ptah:review-round` skill says how, under
+Post the round.
+
 ## 4. Capture what the showcase plan lists
 
 Read the plan on the issue the PR closes:
@@ -87,16 +91,16 @@ the plan find it through the PR body's `Closes #N`; for a PR that is only `Part 
 plan with `ptah plan read <issue> > dist/showcase/plans/<issue>.json` and pass `--plan` to the
 tool.
 
-| `kind`                | Command                                                                                                                                                 |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `screenshots`         | `ptah screenshots <pr>`: every `screenshots` item, each with its own pages, mode and history, in a comment of its own.                                  |
-| `walkthrough`         | `ptah walkthrough <pr>`: every `walkthrough` item's script, under its id.                                                                               |
-| `api-examples`        | `ptah api-examples <pr>`: every `api-examples` item.                                                                                                    |
-| `red-green`           | `ptah red-green <pr>`: every `red-green` item.                                                                                                          |
-| `scenario-comparison` | The adapter's `scenarios.capture` command, given `<pr>`. Slow: run it in the background, and keep the time each side took in the PR body.               |
-| `safety`              | No tool. Its proof is the red-green spec it names, or a `**Bench run on <host>: passed.**` bullet under Verified locally.                               |
-| `terminal`            | `ptah terminal <pr> <id> -- <command>`, once per item, with the command its `setup` names. A credential goes in as `env NAME=value` before the command. |
-| `event-timeline`      | No tool yet. Name the item under Not captured, and put anything checked by hand under Verified locally.                                                 |
+| `kind`                | Command                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `screenshots`         | `ptah screenshots <pr>`: every `screenshots` item, each with its own pages, mode and history, in a comment of its own.                                       |
+| `walkthrough`         | `ptah walkthrough <pr>`: every `walkthrough` item's script, under its id.                                                                                    |
+| `api-examples`        | `ptah api-examples <pr>`: every `api-examples` item.                                                                                                         |
+| `red-green`           | `ptah red-green <pr>`: every `red-green` item.                                                                                                               |
+| `scenario-comparison` | The adapter's `scenarios.capture` command, given `<pr>`. Slow: run it in the background, and keep the time each side took in the PR body.                    |
+| `safety`              | No tool. Its proof is the red-green spec it names, a `**Bench run on <host>: passed.**` bullet under Verified locally, or a scenario or recording, as below. |
+| `terminal`            | `ptah terminal <pr> <id> -- <command>`, once per item, with the command its `setup` names. A credential goes in as `env NAME=value` before the command.      |
+| `event-timeline`      | No tool yet. Name the item under Not captured, and put anything checked by hand under Verified locally.                                                      |
 
 Every `ptah` command here takes `--plan <file>` before `<pr>` when the body says `Part of #N`. To
 capture one screenshots item again, `ptah screenshots --item <id> <pr>` takes just that item.
@@ -109,9 +113,16 @@ Capture walkthroughs again all together, since they share one comment and a run 
   stack, with its own start command and ports, or runs that app's walkthrough recorder, one app
   after another, so a plan with items from two apps needs nothing more. Pages or walkthroughs
   given by hand, outside the plan, take `--app <name>` for an app other than the default.
-
+- **A safety item is also proven by a scenario or a recording it names.** A scenario counts once it
+  passes at head in the scenario comparison, or, played by hand, from a Verified locally bullet that
+  opens `**Scenario run of <name>: passed.**`, then says what was seen, under the same rules as a
+  bench run's. A `terminal` item of the plan counts once its recording is current and exited 0. Any
+  of them failing at head shows the proof as failed.
 - **A screenshot `setup` that starts with `Stub:`** is a state the app cannot reach by itself.
-  Shoot it from the project's stubbed responses, as its own docs describe.
+  Shoot it from the project's stubbed responses, as its own docs describe, then post the images
+  with `ptah screenshots --images <folder> --item <id> <pr>`. The folder holds each page's PNGs under
+  the names the tool gives its own, such as `users-ada-desktop-after.png` and
+  `users-ada-phone-after.png`. `ptah screenshots <pr>` leaves such an item out, and says so.
 - **Each stack takes one run at a time, and the tools queue for it.** The screenshots and the API
   examples start the item's app on the ports in its `ports`; the walkthroughs and the video run
   the adapter's recorders. A tool whose stack is busy prints once which PR and worktree hold it
@@ -127,6 +138,15 @@ Capture walkthroughs again all together, since they share one comment and a run 
   `terminal.refusedHosts`. Give a planned demo credential a made-up value, and pass it through the
   environment or as `env NAME=value sh -c '... $NAME ...'`, never typed inside a script, which is
   refused.
+- **`present` does not count an ordinary spec or a CI job as proof of a safety item**, however green:
+  the deck calls the item planned. In a project that records terminal sessions, plan its command as a
+  `terminal` item and give that item's id, alone, as the proof: the recording counts. Otherwise run the
+  command by hand at the head and write the result under Verified locally. Either way, run it again
+  with the invariant broken on purpose, and write there what you broke and that it failed.
+- **A red-green spec that cannot load at the base**, because the code did not exist yet, shows that the
+  behaviour is new, not that the spec catches a fault. For new behaviour, also break it on purpose at
+  the head, see the spec fail, and write that under Verified locally. For a bug fix, write a spec that
+  loads at the base and fails there on the bug.
 - **A `"capture": "now"` item** was taken before any code changed, so no tool posts it on the PR.
   Put what it showed under Verified locally in a plain bullet, or name it under Not captured. It
   shows the state before the change, so it never takes the form that counts as a bench proof.
@@ -192,11 +212,10 @@ Run one command block at a time, and go on only once its merge is committed.
    git merge-base --is-ancestor refs/stacked/<lower PR> HEAD && git rev-parse HEAD
    ```
 
-2. Change the base, then merge `main` in. Never rebase instead: it replaces the commits the review
-   rounds and the evidence name.
+2. Merge `main` in. Never rebase instead: it replaces the commits the review rounds and the evidence
+   name.
 
    ```bash
-   gh api -X PATCH repos/{owner}/{repo}/pulls/<pr> -f base=main
    git fetch origin main
    git merge --signoff origin/main
    ```
@@ -217,11 +236,21 @@ Run one command block at a time, and go on only once its merge is committed.
    change without a conflict: a file you deleted comes back when the squash added it. Fix that,
    commit and check again.
 
-5. Take the `Stacked on` line out of the body, run the gate, push, and
-   [refresh the evidence](#refresh-the-evidence). If the PR was already presented, present it again.
+5. Run the gate. If `main` brought new dependencies, run the project's install first.
+6. Change the base and push straight after, since between the two the PR shows the lower PR's changes
+   as its own:
+
+   ```bash
+   gh api -X PATCH repos/{owner}/{repo}/pulls/<pr> -f base=main
+   git push
+   ```
+
+   Then edit the PR body to take out its `Stacked on` line.
+
+7. [Refresh the evidence](#refresh-the-evidence). If the PR was already presented, present it again.
    This is not a new review round.
 
 ### Refresh the evidence
 
 Capture again what `ptah present stale <pr>` lists. Skip this when the plan has no showcase: there is
-nothing to capture, and the command refuses a docs-only PR.
+nothing to capture, and the command refuses.
