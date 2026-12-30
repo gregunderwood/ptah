@@ -8,6 +8,7 @@ import {
   readNewcomerCheck,
   renderComparison,
   renderPacketInstructions,
+  requireAnswerForm,
 } from './newcomer-check.mjs';
 
 const uses = (...names) => names.map((name) => ({ verb: 'press', name }));
@@ -157,18 +158,52 @@ describe('judging a newcomer’s answer', () => {
       { video: '00000000' },
       /the lesson is now fade0123, so ask again/,
     ],
-    ['left a part out', { steps: undefined }, /the answer needs video/],
-    [
-      'wrote what would have helped as text',
-      { wouldHaveHelped: 'a bigger button' },
-      /the answer needs video/,
-    ],
   ]) {
     it(`fails one from a reader who ${what}`, () => {
       const newcomer = judge(changes);
       assert.equal(newcomer.hasPassed, false);
       assert.match(newcomer.problems.join('\n'), problem);
       assert.equal(readNewcomerCheck(describeNewcomerCheck(newcomer)), null);
+    });
+  }
+
+  it('passes a reader who calls an icon an icon, and says so', () => {
+    const lines = LESSON.lines.map((line) =>
+      line.stepNumber === 2
+        ? { ...line, uses: [{ verb: 'press', name: '', label: 'Send it' }] }
+        : line,
+    );
+    const lesson = { ...LESSON, lines };
+    const judgeSecondStep = (action) =>
+      judgeAnswer(lesson, {
+        ...ANSWER,
+        steps: STEPS.with(1, { number: 2, actions: [action] }),
+      });
+    const passed = judgeSecondStep('press the paper plane icon');
+    assert.deepEqual(passed.problems, []);
+    assert.match(
+      describeNewcomerCheck(passed),
+      /or as an icon where it shows none/,
+    );
+    assert.match(
+      judgeSecondStep('press something').problems.join(),
+      /did not name the icon for “Send it” where/,
+    );
+    assert.match(
+      renderComparison(lesson, ANSWER).join('\n'),
+      /the lesson uses: the icon for “Send it”/,
+    );
+  });
+
+  for (const [what, changes] of [
+    ['leaves a part out', { steps: undefined }],
+    ['gives a list as text', { wouldHaveHelped: 'a bigger button' }],
+  ]) {
+    it(`refuses an answer that ${what}`, () => {
+      assert.throws(
+        () => requireAnswerForm({ ...ANSWER, ...changes }),
+        /not in the form the packet shows/,
+      );
     });
   }
 

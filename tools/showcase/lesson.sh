@@ -173,6 +173,7 @@ make_packet() {
 judge_answer() {
   parse_finished_lesson "$@"
   [[ $# -eq 2 && -f "$2" ]] || usage_error
+  node "$LESSON_MEDIA" require-answer-form "$2" || exit 1
   say "Judging the newcomer's answer"
   local has_passed=true
   node "$LESSON_MEDIA" answer "$LESSON_FOLDER" "$2" || has_passed=false
