@@ -317,8 +317,8 @@ ptah video 164 [spec...]                  # the end-to-end specs at test speed
 - **A walkthrough whose setup needs the project's own fixtures** passes its own `test`, or calls
   `recordWalkthrough(page, browser, script)` from one. `PTAH_WALKTHROUGH_TEMPO=present` records
   at the slower presenting tempo.
-- **`ptah/...` resolves to this machine's install in what `ptah walkthrough` runs**, and in any other
-  command run as `ptah exec -- <command>`. It needs Node 22.15 or later. The ptah README's "Scripts
+- **`ptah/...` resolves to this machine's install in what `ptah walkthrough` and `ptah lesson` run**,
+  and in any other command run as `ptah exec -- <command>`. It needs Node 22.15 or later. The ptah README's "Scripts
   that import ptah" says how to keep these files out of a CI typecheck.
 - **The adapter's `walkthroughs.record` runs them.** It gets the script paths as arguments, with
   `FFMPEG` and `PTAH_RECORDINGS_FOLDER` set, and is usually `npx playwright test --config <its

@@ -336,9 +336,9 @@ under `apps` in place of `app`, `routes` and `walkthroughs`:
 
 ### Scripts that import ptah
 
-A project's walkthroughs, demos and their Playwright configs import `ptah/walkthrough` and
-`ptah/walkthrough/settings`, though no project installs ptah. `ptah walkthrough` makes `ptah/...`
-resolve to the install on the machine for the run it starts, from JavaScript and TypeScript, as ES
+A project's walkthroughs, demos, lessons and their Playwright configs import `ptah/walkthrough`,
+`ptah/lesson` and `ptah/walkthrough/settings`, though no project installs ptah. `ptah walkthrough` and
+`ptah lesson` make `ptah/...` resolve to the install on the machine for the run they start, from JavaScript and TypeScript, as ES
 modules or CommonJS. ptah's own import of `@playwright/test` resolves to the project's copy, so there
 is only ever one. Nothing is written to the project.
 
@@ -370,6 +370,7 @@ mkdir -p dist && cat >dist/tsconfig.ptah.json <<CONFIG
   "compilerOptions": {
     "noEmit": true,
     "paths": {
+      "ptah/lesson": ["$(npm root -g)/ptah/tools/lesson/lesson.d.mts"],
       "ptah/walkthrough": ["$(npm root -g)/ptah/tools/walkthrough/walkthrough.d.mts"],
       "ptah/walkthrough/settings": ["$(npm root -g)/ptah/tools/walkthrough/recording-settings.d.mts"]
     }
