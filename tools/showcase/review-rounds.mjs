@@ -1,3 +1,4 @@
+import { dropAnswerLead } from './answer-leads.mjs';
 import {
   capitalize,
   readBoldLead,
@@ -65,11 +66,10 @@ const ITEM_READERS = [
     }),
   },
   {
-    pattern:
-      /^\|\s*(\d+)\s*\|\s*(blocking|important|nits?)\s*\|\s*(.*?)\s*\|?\s*$/i,
+    pattern: /^\|\s*(\d+)\s*\|\s*(blocking|important|nits?)\s*\|(.*)$/i,
     read: ([, number, rating, cell]) => ({
       number: Number(number),
-      text: cell,
+      text: cell.trim().replace(/\|$/, '').trim(),
       rowRating: RATINGS_BY_WORD[rating.toLowerCase()],
     }),
   },
@@ -77,7 +77,8 @@ const ITEM_READERS = [
 const INLINE_RATING = /^\*\*(blocking|important|nits?)\b/i;
 const BARE_RATING = /^\*\*(blocking|important|nits?)\*\*[:,]?\s*/i;
 const RATING_INSIDE_BOLD = /^\*\*(blocking|important|nits?)\s*[—:,-]\s*/i;
-const RATED_ITEM_LINE = /^\s*(?:[-*]|\d+\.)\s+\*\*(blocking|important)\b/gim;
+const RATED_ITEM_LINE =
+  /^[ \t]*(?:[-*]|\d+\.)[ \t]+\*\*(blocking|important)\b/gim;
 const HARDENING_RATING_MENTION =
   /\*\*(?:blocking|important)\b|^#{2,6}\s*(?:blocking|important)\b/im;
 const ROUND_COUNT = /Count:\s*(\d+) blocking,\s*(\d+) important/i;
@@ -88,9 +89,25 @@ const ANSWER_OUTCOME =
   /\b(partly fixed|partially fixed|not fixed|fixed|declined|left|kept|added|done)\b/i;
 const ANSWER_RATING = /\b(blocking|important|nits?)\b/i;
 const ANSWER_RATING_REACH = 40;
-const ANSWER_OUTCOME_LEAD =
-  /^(?:\*\*)?(?:fixed|left|declined|added|done)\b(?:[^`.:]|`[^`]*`)*?[.:](?:\*\*)?(?=\s|$)\s*/i;
-const BARE_KEPT_LEAD = /^kept[.:](?=\s|$)\s*/i;
+const AUTOLINK = /<(https?:\/\/[^\s<>]+)>/g;
+const LEADING_URL = /^(https?:\/\/\S+?)([.,:;]?)(?=\s|$)\s*/;
+const SENTENCE_GLUE = /^[:;,—-]\s*/;
+// One link takes a verb such as "says", while "we" or a file name opens a sentence of its own.
+const GOES_ON_FROM_ONE_LINK =
+  /^(?:now )?(?!(?:its|this|as)\b)[a-z]+s(?=[\s,;.])/;
+const GOES_ON_FROM_LINKS =
+  /^(?!(?:now )?(?:the|an?|it|this)\b)[a-z]+(?=[\s,;]|\.(?:\s|$))/;
+const RELATIVE_CLAUSE = /^which\s+/;
+const OPENS_WITH_PLAIN_WORD = /^[a-z]+(?=[\s,;])/;
+const BETWEEN_URLS = /^(?:and|or)\s+(?=https?:\/\/)/;
+const LINKED_THINGS = [
+  { pattern: /#issuecomment-\d+$/, name: 'comment' },
+  { pattern: /#discussion_r\d+$/, name: 'comment' },
+  { pattern: /\/commit\/[0-9a-f]+$/i, name: 'commit' },
+  { pattern: /\/pull\/\d+/, name: 'pull request' },
+  { pattern: /\/issues\/\d+/, name: 'issue' },
+];
+const LINKED_THING_FALLBACK = 'page';
 const LOCATION_LEAD =
   /^(?:`[^`]*`(?:\s*\([^)]*\))?(?:,?\s*(?:and\s+)?`[^`]*`)*)\s*:\s+/;
 const FIX_REQUEST = /\*\*Fix:\*\*/;
@@ -217,16 +234,6 @@ export function parseAnswers(commentBody) {
 // A rating named after the answer's bold lead is part of its explanation, not the finding it answers.
 function readAnswerLead(firstLine) {
   return readBoldLead(firstLine) ?? firstLine.slice(0, ANSWER_RATING_REACH);
-}
-
-// Many reasons open "Kept the ...", so only a bare "Kept." or "Kept:" counts as an answer's lead.
-function dropAnswerLead(text) {
-  const lead = readBoldLead(text);
-  if (lead) {
-    const afterLead = text.slice(lead.length + 4).replace(/^[\s:.,—-]+/, '');
-    return afterLead.replace(ANSWER_OUTCOME_LEAD, '');
-  }
-  return text.replace(ANSWER_OUTCOME_LEAD, '').replace(BARE_KEPT_LEAD, '');
 }
 
 function numberByRating(items) {
@@ -359,7 +366,7 @@ export function listHardeningFindings(comments) {
         location: findLocation(finding.text),
         problem: describeProblem(finding.text),
         outcome: answer?.outcome ?? OUTCOMES.unanswered,
-        fix: answer ? readFirstPlainSentence(answer.text) : null,
+        fix: answer ? describeFix(answer.text) : null,
       };
     }),
   );
@@ -438,7 +445,63 @@ function isOnlyLocation(sentence) {
   return words.length <= LOCATION_SENTENCE_WORDS_AT_MOST;
 }
 
-function readFirstPlainSentence(markdown) {
-  const plain = toPlainText(markdown.replace(/^\s*[-*] +/gm, ''));
-  return splitSentences(plain)[0] ?? '';
+// The slide and its narration both read this, so a link that opens a fix is read as words here, once.
+function describeFix(answerText) {
+  const plain = toPlainText(
+    answerText.replace(/^[ \t]*[-*] +/gm, '').replace(AUTOLINK, '$1'),
+  );
+  const { urls, separator, afterUrls } = readLeadingUrls(plain);
+  if (urls.length === 0 || isCodeFirst(answerText))
+    return readFirstSentence(plain);
+  const linkedThings = describeLinkedThings(urls);
+  if (afterUrls === '') return `${linkedThings}.`;
+  if (separator === ',' && RELATIVE_CLAUSE.test(afterUrls)) {
+    return readFirstSentence(
+      `${linkedThings} ${afterUrls.replace(RELATIVE_CLAUSE, '')}`,
+    );
+  }
+  if (isLinkTheSubject(urls, separator, afterUrls)) {
+    return readFirstSentence(`${linkedThings} ${afterUrls}`);
+  }
+  const fix = readFirstSentence(afterUrls.replace(SENTENCE_GLUE, ''));
+  return OPENS_WITH_PLAIN_WORD.test(fix) ? capitalize(fix) : fix;
+}
+
+function readLeadingUrls(plainText) {
+  const urls = [];
+  let separator = '';
+  let afterUrls = plainText;
+  for (
+    let leadingUrl = LEADING_URL.exec(afterUrls);
+    leadingUrl;
+    leadingUrl = LEADING_URL.exec(afterUrls)
+  ) {
+    urls.push(leadingUrl[1]);
+    separator = leadingUrl[2];
+    afterUrls = afterUrls.slice(leadingUrl[0].length).replace(BETWEEN_URLS, '');
+  }
+  return { urls, separator, afterUrls };
+}
+
+function describeLinkedThings(urls) {
+  const names = [...new Set(urls.map(nameLinkedThing))];
+  if (urls.length === 1) return `A linked ${names[0]}`;
+  const sharedName = names.length === 1 ? names[0] : LINKED_THING_FALLBACK;
+  return `${urls.length} linked ${sharedName}s`;
+}
+
+function isLinkTheSubject(urls, separator, afterUrls) {
+  const goesOn = urls.length === 1 ? GOES_ON_FROM_ONE_LINK : GOES_ON_FROM_LINKS;
+  return separator === '' && goesOn.test(afterUrls);
+}
+
+function nameLinkedThing(url) {
+  return (
+    LINKED_THINGS.find(({ pattern }) => pattern.test(url))?.name ??
+    LINKED_THING_FALLBACK
+  );
+}
+
+function readFirstSentence(plainText) {
+  return splitSentences(plainText)[0] ?? '';
 }

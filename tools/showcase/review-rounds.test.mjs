@@ -454,6 +454,119 @@ describe('real review comments, answered with a rating in the explanation (#296)
   });
 });
 
+describe('real review comments, with a fix that opens with a link (#269)', () => {
+  const comments = readRealComments(269, 2);
+  const findings = listHardeningFindings(comments);
+
+  it('shows the sentence after the link as the fix, not the link', () => {
+    const doneWhenFinding = findings.find(
+      (finding) => finding.rating === 'important' && finding.number === 2,
+    );
+    assert.equal(doneWhenFinding.outcome, 'fixed');
+    assert.equal(
+      doneWhenFinding.fix,
+      "A linked comment says waits under 3 s play at real speed, worker-settings's 1.9 s wait on host-one plays at real speed on screen, and worker-update's 8 s waits are the time-lapse proof.",
+    );
+  });
+
+  it('keeps every other fix as it was written', () => {
+    assert.ok(findings.every((finding) => !finding.fix.includes('https://')));
+    assert.match(findings[0].fix, /^waitFor now scrolls its target into view/);
+  });
+});
+
+describe('a fix that opens with a bare link', () => {
+  function readFix(answer) {
+    const [finding] = listHardeningFindings(
+      asComments(
+        '## Review round 1\n\n1. **important**: the alert starts on.\n\nCount: 0 blocking, 1 important.',
+        `## Round 1 addressed\n\n1. **Fixed.** ${answer}`,
+      ),
+    );
+    return finding.fix;
+  }
+
+  it('reads as the sentence after the link', () => {
+    assert.equal(
+      readFix(
+        'https://github.com/owner/repo/pull/12 The alert now starts off. More.',
+      ),
+      'The alert now starts off.',
+    );
+  });
+
+  it('reads as the sentence after a colon that follows the link', () => {
+    assert.equal(
+      readFix('https://example.com/notes: the alert now starts off.'),
+      'The alert now starts off.',
+    );
+  });
+
+  it('reads as one sentence with what goes on from the link', () => {
+    const comment = 'https://github.com/owner/repo/issues/3#issuecomment-1';
+    for (const [answer, fix] of [
+      [`${comment} or ${comment} explain.`, '2 linked comments explain.'],
+      [`${comment}, which says why.`, 'A linked comment says why.'],
+      [`${comment} now loads.`, 'A linked comment now loads.'],
+      [`${comment} now the page loads.`, 'Now the page loads.'],
+      [`${comment} we now wait.`, 'We now wait.'],
+      [`${comment} its retry waits.`, 'Its retry waits.'],
+      [`<${comment}> \`code\` waits.`, 'Code waits.'],
+    ]) {
+      assert.equal(readFix(answer), fix, answer);
+    }
+  });
+
+  it('keeps an address the fix quotes as code', () => {
+    assert.equal(
+      readFix('`https://example.com` is no longer read aloud.'),
+      'https://example.com is no longer read aloud.',
+    );
+  });
+
+  it('names the link by what it points at when nothing follows it', () => {
+    assert.equal(
+      readFix(
+        'https://github.com/owner/repo/issues/258#issuecomment-7338354698',
+      ),
+      'A linked comment.',
+    );
+    assert.equal(
+      readFix('https://github.com/owner/repo/commit/a9855f2'),
+      'A linked commit.',
+    );
+    assert.equal(readFix('https://example.com/notes'), 'A linked page.');
+  });
+
+  it('reads two links as words, with the sentence after them', () => {
+    const issue = 'https://github.com/owner/repo/issues/3';
+    const page = 'https://example.com/notes';
+    for (const [answer, fix] of [
+      [`${issue} and ${issue} say why.`, '2 linked issues say why.'],
+      [`${issue}, ${page}: it retries now.`, 'It retries now.'],
+      [`<${issue}> <${page}> It retries now.`, 'It retries now.'],
+      [`${issue}, ${page}.`, '2 linked pages.'],
+      [`${issue} \`retry.ts\` now retries.`, 'retry.ts now retries.'],
+      [`${issue} the upload retries.`, 'The upload retries.'],
+    ]) {
+      assert.equal(readFix(answer), fix);
+    }
+  });
+
+  it('reads an autolinked <link> as words too', () => {
+    assert.equal(
+      readFix(
+        '<https://github.com/owner/repo/issues/3#issuecomment-1> says so.',
+      ),
+      'A linked comment says so.',
+    );
+    assert.equal(
+      readFix('<https://github.com/owner/repo/commit/a9855f2>'),
+      'A linked commit.',
+    );
+  });
+});
+
 describe('the findings that hardened the change', () => {
   const findings = listHardeningFindings(
     asComments(ROUND_ONE, ROUND_ONE_ADDRESSED, ROUND_TWO_NITS_ONLY),
@@ -586,6 +699,261 @@ describe('the outcome of each answer the review-round skill offers', () => {
       'Kept the two scripts apart, since they differ. More here.',
     );
     assert.equal(rated.text, 'Kept the two scripts apart.');
+  });
+
+  it('keeps a sentence that only opens with an outcome word, whole', () => {
+    const answers = parseAnswers(`## Round 1 addressed
+
+1. Left the old name in place, since it says more.
+2. Fixed the alert so it starts off.
+3. Declined the shared helper, since the two scripts differ.`);
+    assert.deepEqual(
+      answers.map((answer) => [answer.outcome, answer.text]),
+      [
+        ['left', 'Left the old name in place, since it says more.'],
+        ['fixed', 'Fixed the alert so it starts off.'],
+        [
+          'declined',
+          'Declined the shared helper, since the two scripts differ.',
+        ],
+      ],
+    );
+  });
+
+  it('takes a bare outcome word off only as a lead of its own', () => {
+    const answers = parseAnswers(`## Round 1 addressed
+
+1. Fixed: the alert now starts off.
+2. Left. The old name says more.
+3. Declined: the two scripts differ.
+4. Done. The note is on the issue.
+5. Added: a spec for the empty case.`);
+    assert.deepEqual(
+      answers.map((answer) => [answer.outcome, answer.text]),
+      [
+        ['fixed', 'the alert now starts off.'],
+        ['left', 'The old name says more.'],
+        ['declined', 'the two scripts differ.'],
+        ['fixed', 'The note is on the issue.'],
+        ['fixed', 'a spec for the empty case.'],
+      ],
+    );
+  });
+
+  it('takes a "Fixed in <ref>" lead off when more follows it', () => {
+    const answers = parseAnswers(`## Round 1 addressed
+
+1. Fixed in a9855f2. The alert now starts off.
+2. Fixed in a9855f2: the alert now starts off.
+3. Fixed in \`queue-contract.ts\` and Queue Contract.md: the revision is null.
+4. Fixed in the PR body.
+5. Left in place, since the old name says more.`);
+    assert.deepEqual(
+      answers.map((answer) => [answer.outcome, answer.text]),
+      [
+        ['fixed', 'The alert now starts off.'],
+        ['fixed', 'the alert now starts off.'],
+        ['fixed', 'the revision is null.'],
+        ['fixed', 'Fixed in the PR body.'],
+        ['left', 'Left in place, since the old name says more.'],
+      ],
+    );
+  });
+
+  it('keeps a "Fixed in <file> by <how>." sentence whole, since its place is no reference', () => {
+    const answers = parseAnswers(`## Round 1 addressed
+
+1. Fixed in review-rounds.mjs by reading the lead only. Specs cover both shapes.
+2. Fixed in v1.2.3, released today. Nothing else.
+3. Fixed in the alert module by defaulting it off. The spec covers it.
+4. Fixed in e.g. the PR body. Then more.
+5. Fixed in #330 and tools/showcase/plan.mjs. Both shapes read.
+6. Fixed in the PR body. The gate passes.`);
+    assert.deepEqual(
+      answers.map((answer) => answer.text),
+      [
+        'Fixed in review-rounds.mjs by reading the lead only. Specs cover both shapes.',
+        'Fixed in v1.2.3, released today. Nothing else.',
+        'Fixed in the alert module by defaulting it off. The spec covers it.',
+        'Fixed in e.g. the PR body. Then more.',
+        'Both shapes read.',
+        'The gate passes.',
+      ],
+    );
+  });
+
+  it('takes a reference off with the word that names it, its aside or its brackets', () => {
+    for (const lead of [
+      'Fixed in commit a9855f2.',
+      'Fixed in commits a9855f2 and b1234cd:',
+      'Fixed in PR #33.',
+      'Fixed in pull request #33.',
+      'Fixed in issue #33 —',
+      'Fixed (a9855f2).',
+      'Fixed in #33 (a9855f2).',
+      'Fixed in `a.ts` (line 3).',
+      'Fixed in `a.ts` (line 3) and `b.ts`:',
+      'Fixed in [a9855f2](https://github.com/owner/repo/commit/a9855f2).',
+      'Fixed at a9855f2.',
+      'Fixed as suggested.',
+      'Fixed, as the cautious default.',
+      'Fixed both ways.',
+      'Fixed in `a.py`, for `b.toml` and the leader alike:',
+      '**2 (important)** (`a.ts`). **Fixed.**',
+      'FIXED in a9855f2.',
+      'Fixed by a9855f2:',
+      '**Fixed** in a9855f2.',
+      '**Fixed** (a9855f2).',
+      '**Fixed.** Fixed in commit a9855f2.',
+      '**Finding 1:** fixed in PR #33.',
+    ]) {
+      const [answer] = parseAnswers(
+        `## Round 1 addressed\n\n1. ${lead} It retries.`,
+      );
+      assert.deepEqual(
+        [answer.outcome, answer.text],
+        ['fixed', 'It retries.'],
+        lead,
+      );
+    }
+  });
+
+  it('keeps the sentence after a bold lead whole when it opens with an outcome word', () => {
+    for (const [lead, sentence] of [
+      ['Declined.', 'Left the old name in place, since it says more.'],
+      ['Declined.', 'Added risk outweighs it: the script is small.'],
+      ['Left.', 'Fixed widths are used elsewhere. So it stays.'],
+      ['Fixed.', 'Fixed by the new guard. It refuses the second start.'],
+      ['Fixed.', 'In `a.ts`: the retry waits longer.'],
+    ]) {
+      const [answer] = parseAnswers(
+        `## Round 1 addressed\n\n1. **${lead}** ${sentence}`,
+      );
+      assert.equal(answer.text, sentence);
+    }
+  });
+
+  it('takes a "Fixed in <link>" lead off when more follows it', () => {
+    const answers = parseAnswers(`## Round 1 addressed
+
+1. Fixed in https://github.com/owner/repo/commit/abc1234. Alert off.
+2. Fixed in <https://github.com/owner/repo/commit/abc1234>: alert off.`);
+    assert.deepEqual(
+      answers.map((answer) => answer.text),
+      ['Alert off.', 'alert off.'],
+    );
+  });
+
+  it('takes a lead off when a dash follows it', () => {
+    const answers = parseAnswers(`## Round 1 addressed
+
+1. Fixed — the alert now starts off.
+2. Fixed in a9855f2 — the alert now starts off.
+3. Left - the old name says more.
+4. Left—the old name says more.`);
+    assert.deepEqual(
+      answers.map((answer) => answer.text),
+      [
+        'the alert now starts off.',
+        'the alert now starts off.',
+        'the old name says more.',
+        'Left—the old name says more.',
+      ],
+    );
+  });
+
+  it('takes a bare partly fixed or not fixed lead off too', () => {
+    const answers = parseAnswers(`## Round 1 addressed
+
+1. Partly fixed: the alert starts off; the badge does not.
+2. Partially fixed. The retry count shows.
+3. Not fixed. The two scripts differ.`);
+    assert.deepEqual(
+      answers.map((answer) => [answer.outcome, answer.text]),
+      [
+        ['partly fixed', 'the alert starts off; the badge does not.'],
+        ['partly fixed', 'The retry count shows.'],
+        ['declined', 'The two scripts differ.'],
+      ],
+    );
+  });
+
+  function readSoleFix(answer) {
+    const [finding] = listHardeningFindings(
+      asComments(
+        '## Review round 1\n\n1. **important**: it breaks.',
+        `## Round 1 addressed\n\n1. ${answer}`,
+      ),
+    );
+    return finding.fix;
+  }
+
+  it('reads an answer that lists hundreds of files at once', () => {
+    const files = Array.from(
+      { length: 400 },
+      (_, index) => `tools/showcase/file-${index}.mjs`,
+    ).join(', ');
+    const startedAt = performance.now();
+    assert.equal(readSoleFix(`Fixed in ${files}. It retries.`), 'It retries.');
+    assert.match(
+      readSoleFix(`Fixed in ${files} by reading the lead only.`),
+      /^Fixed in tools.*lead only\.$/,
+    );
+    assert.ok(performance.now() - startedAt < 500);
+  });
+
+  it('takes a remark that says nothing alone off with its outcome word', () => {
+    for (const [answer, fix] of [
+      ['Fixed here. It retries.', 'It retries.'],
+      ['Fixed in tools/showcase/. It retries.', 'It retries.'],
+      ['Fixed in PR 33. It retries.', 'It retries.'],
+      ['Declined for now. It is slow.', 'It is slow.'],
+      ['**Declined** for now. It is slow.', 'It is slow.'],
+      ['Declined for now.', 'Declined for now.'],
+      ['Left for now, since it is slow.', 'Left for now, since it is slow.'],
+    ]) {
+      assert.equal(readSoleFix(answer), fix, answer);
+    }
+  });
+
+  it('keeps all there is to say after a bold lead', () => {
+    assert.equal(readSoleFix('**Declined.** Not fixed.'), 'Not fixed.');
+  });
+
+  it('keeps #237’s plain "Left for #225, where …" answer whole', () => {
+    const roundFourAddressed = readRealComments(237, 8).at(-1);
+    const leftAnswer = parseAnswers(roundFourAddressed.body).find(
+      (answer) => answer.number === 5,
+    );
+    assert.equal(leftAnswer.outcome, 'left');
+    assert.match(
+      leftAnswer.text,
+      /^Left for #225, where the server will clear a removed line's retained/,
+    );
+  });
+
+  it('reads a rating only from the bold lead, so prose naming one answers by number', () => {
+    const findings = listHardeningFindings(
+      asComments(
+        `## Review round 1
+
+1. **important**: the alert starts on.
+2. **important**: the badge starts on.
+
+Count: 0 blocking, 2 important.`,
+        `## Round 1 addressed
+
+1. **Fixed.** The important alert is now off
+2. **Fixed.** The badge now starts off.`,
+      ),
+    );
+    assert.deepEqual(
+      findings.map((finding) => [finding.number, finding.outcome, finding.fix]),
+      [
+        [1, 'fixed', 'The important alert is now off'],
+        [2, 'fixed', 'The badge now starts off.'],
+      ],
+    );
   });
 
   it('labels every answered outcome, and leaves only unanswered without one', () => {
