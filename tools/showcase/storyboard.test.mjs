@@ -186,10 +186,15 @@ describe('the storyboard', () => {
   it('says a planned proof is still to come until the PR shows it ran', () => {
     const safety = findScene(storyboard, 'nothing-sent-unseen');
     assert.deepEqual(safety.content.proofs, [
-      { proof: 'node-configurations.service.spec.ts', shownBy: null },
+      {
+        proof: 'node-configurations.service.spec.ts',
+        shownBy: null,
+        failedBy: null,
+      },
       {
         proof: 'host-four bench run',
         shownBy: 'the bench run on host-four in Verified locally',
+        failedBy: null,
       },
     ]);
     assert.equal(safety.content.isProven, false);
@@ -1914,7 +1919,7 @@ describe('a bench run in the PR body', () => {
       findBenchProof([PASSED]),
       'the bench run on host-four in Verified locally',
     );
-    assert.deepEqual(buildWithBullets([PASSED]).uncountedBenchRuns, []);
+    assert.deepEqual(buildWithBullets([PASSED]).uncountedRuns, []);
   });
 
   for (const bullet of [
@@ -1949,16 +1954,16 @@ describe('a bench run in the PR body', () => {
   ]) {
     it(`proves nothing with no result in its place, blocks one that passed, and is named: ${bullet}`, () => {
       assert.equal(findBenchProof([bullet]), null);
-      const [named, ...others] = buildWithBullets([bullet]).uncountedBenchRuns;
+      const [named, ...others] = buildWithBullets([bullet]).uncountedRuns;
       assert.deepEqual(others, []);
-      assert.equal(named.host, 'host-four');
+      assert.equal(named.name, 'host-four');
       assert.equal(named.hasFailed, false);
       for (const bullets of [
         [bullet, PASSED],
         [PASSED, bullet],
       ]) {
         assert.equal(findBenchProof(bullets), null);
-        assert.equal(buildWithBullets(bullets).uncountedBenchRuns.length, 1);
+        assert.equal(buildWithBullets(bullets).uncountedRuns.length, 1);
       }
     });
   }
@@ -1976,9 +1981,12 @@ describe('a bench run in the PR body', () => {
         'nothing-sent-unseen',
       );
       assert.equal(content.isProven, false);
-      assert.match(narration, /To be proven by host-four bench run/);
+      assert.match(
+        narration,
+        /Failed: host-four bench run \(the bench run on host-four in Verified locally\)/i,
+      );
       assert.equal(
-        storyboard.uncountedBenchRuns.filter((run) => run.hasFailed).length,
+        storyboard.uncountedRuns.filter((run) => run.hasFailed).length,
         1,
       );
     }
@@ -1996,6 +2004,33 @@ describe('a bench run in the PR body', () => {
       null,
     );
     assert.notEqual(findBenchProof(bullets), null);
+  });
+
+  it('proves two hosts with a run on each', () => {
+    const bothPassed = [PASSED, PASSED.replace('host-four', 'host-five')];
+    assert.equal(
+      findBenchProof(
+        bothPassed,
+        planProvenBy('runs on host-four and host-five'),
+      ),
+      'the bench run on host-four in Verified locally, and the bench run on host-five in Verified locally',
+    );
+  });
+
+  it('is stopped by a failed one that is nested, numbered or worded otherwise', () => {
+    for (const line of [
+      `- The rest:\n  - ${FAILED}`,
+      `1. ${FAILED}`,
+      '- **Second bench run on host-four: failed.** Stuck.',
+      '- **Bench test of host-four: failed.** Stuck.',
+    ]) {
+      const [first, ...others] = line.replace(/^- /, '').split('\n');
+      const bullets = line.startsWith('- ')
+        ? [PASSED, [first, ...others].join('\n')]
+        : [`${PASSED}\n${line}`];
+      assert.equal(findBenchProof(bullets), null, line);
+      assert.equal(buildWithBullets(bullets).uncountedRuns.length, 1, line);
+    }
   });
 
   it('counts only for a proof naming that very host', () => {
@@ -2018,12 +2053,12 @@ describe('a bench run in the PR body', () => {
   it('is named as uncounted only when a safety proof names its host', () => {
     const withoutSafety = { ...PLAN, evidence: [] };
     assert.deepEqual(
-      buildWithBullets([UNSTATED, FAILED], withoutSafety).uncountedBenchRuns,
+      buildWithBullets([UNSTATED, FAILED], withoutSafety).uncountedRuns,
       [],
     );
     assert.deepEqual(
       buildWithBullets(['**Bench run on host-nine: failed.** Stuck.'])
-        .uncountedBenchRuns,
+        .uncountedRuns,
       [],
     );
   });

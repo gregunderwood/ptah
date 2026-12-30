@@ -1,9 +1,9 @@
 // Which box a demo may record on: one the adapter lists in demos.devBoxes, named, never one terminal.refusedHosts calls production.
 // ptah walkthrough --box checks it before anything records, and a project's demo config can import it to check again.
 
+import { isGivenByNumber } from '../config/given-by-number.mjs';
 import {
   LOCAL_DOMAIN_SUFFIX,
-  isGivenByNumber,
   loadProjectConfig,
   loadProjectConfigSync,
 } from '../config/project-config.mjs';

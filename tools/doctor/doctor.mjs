@@ -9,6 +9,8 @@ import { findProjectRoot } from '../config/project-root.mjs';
 import { findClaudeFolder } from '../release/claude-pins.mjs';
 import { findReleaseDrift } from '../release/release-drift.mjs';
 import { tagOfVersion } from '../release/release-tags.mjs';
+import { findNxWorkspaceProblems } from './nx-workspace.mjs';
+import { buildPtahUseCheck, readPtahCommands } from './ptah-uses.mjs';
 
 const PACKAGE_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const PLUGIN_FOLDER = 'plugins/ptah';
@@ -38,6 +40,7 @@ export function examineProject({
   packageRoot = PACKAGE_ROOT,
   allowedCopies = [],
   claudeFolder = null,
+  environment = {},
 }) {
   const allowedPaths = new Set(allowedCopies.map(normalizeProjectPath));
   const copies = [
@@ -47,11 +50,12 @@ export function examineProject({
   const copiedPaths = new Set(copies.map((copy) => copy.path));
   return {
     problems: [
+      ...findNxWorkspaceProblems(projectRoot, environment),
       ...copies.filter((copy) => !allowedPaths.has(copy.path)),
       ...findStaleAllowedCopies(allowedPaths, copiedPaths),
       ...findPluginSettingsProblems(projectRoot, packageRoot, claudeFolder),
       ...findPtahDependencies(projectRoot, packageRoot),
-      ...findWorkflowsNamingPtah(projectRoot),
+      ...findWorkflowsUsingPtah(projectRoot, packageRoot),
     ],
     allowedCopies: [...copiedPaths].filter((path) => allowedPaths.has(path)),
   };
@@ -177,16 +181,17 @@ function readProjectPackage(projectRoot) {
   }
 }
 
-function findWorkflowsNamingPtah(projectRoot) {
+function findWorkflowsUsingPtah(projectRoot, packageRoot) {
+  const isUseOfPtah = buildPtahUseCheck(readPtahCommands(packageRoot));
   return listWorkflowFiles(projectRoot)
     .map((path) => ({
       path,
-      lineNumbers: findLinesNamingPtah(join(projectRoot, path)),
+      lineNumbers: findMatchingLines(join(projectRoot, path), isUseOfPtah),
     }))
     .filter(({ lineNumbers }) => lineNumbers.length > 0)
     .map(({ path, lineNumbers }) => ({
       path,
-      remedy: `names ptah on ${describeLines(lineNumbers)}. Take it out: ${KEEP_PTAH_PER_MACHINE}.`,
+      remedy: `uses ptah on ${describeLines(lineNumbers)}. Take it out: ${KEEP_PTAH_PER_MACHINE}.`,
     }));
 }
 
@@ -229,11 +234,11 @@ function removeYamlComment(line) {
   return line;
 }
 
-function findLinesNamingPtah(workflowPath) {
+function findMatchingLines(workflowPath, isMatch) {
   return readFileSync(workflowPath, 'utf8')
     .split('\n')
     .map((line, index) => ({ line, lineNumber: index + 1 }))
-    .filter(({ line }) => NAMES_PTAH.test(removeYamlComment(line)))
+    .filter(({ line }) => isMatch(removeYamlComment(line)))
     .map(({ lineNumber }) => lineNumber);
 }
 
@@ -343,6 +348,7 @@ async function main() {
     projectRoot,
     allowedCopies: await readAllowedCopies(projectRoot),
     claudeFolder: findClaudeFolder(),
+    environment: process.env,
   });
   const report = describeExamination(basename(projectRoot), examination);
   if (examination.problems.length === 0) {

@@ -27,6 +27,7 @@ declare -A SHELL_COMMANDS=(
   [reel]="tools/showcase/reel.sh"
   [demo]="tools/showcase/demo.sh"
   [media-deploy]="tools/pr-media/deploy.sh"
+  [exec]="tools/run-with-imports.sh"
 )
 
 main() {
@@ -57,7 +58,7 @@ fail_with_usage() {
     echo "  plan check|render|post|read     the issue's showcase plan"
     echo "  config check|show|shell         this project's ptah.config"
     echo "  statusline install              the context-size status line, in ~/.claude"
-    echo "  doctor                          fail on a copied skill or tool, no plugin, or ptah in CI"
+    echo "  doctor                          fail on a copied skill or tool, no plugin, ptah in CI, or nx building another checkout"
     echo "  upgrade <tag> [--apply]         what moving ptah to a release would change here, and moving it"
     echo "  screenshots <pr> [page...]      before and after screenshots of the plan's items, or of pages"
     echo "  walkthrough <pr> [name...]      paced walkthrough videos of the plan's items, or of named ones"
@@ -72,6 +73,7 @@ fail_with_usage() {
     echo "  demo [--local] <name>           a demo file's recorded clips as one narrated video"
     echo "  voice check | setup [--sample <wav>]  the narration's voices on this machine, and installing the local one"
     echo "  media-deploy                    create or update the PR media bucket"
+    echo "  exec -- <command>               one of the project's own commands, able to import ptah's modules"
     echo "  --version                       the installed ptah's version"
   } >&2
   exit 2

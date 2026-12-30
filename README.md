@@ -41,9 +41,9 @@ The tools need:
 - Node 22.5 or later, `git`, `curl`, the `gh` CLI signed in, and util-linux's `script`, `flock` and
   `setsid`;
 - Chrome, for screenshots, terminal sessions, walkthroughs, the reel and demos;
-- `@playwright/test` in the project, for walkthroughs, which are Playwright tests written with
-  `ptah/walkthrough`. A per-machine install does not yet make that import resolve in a project:
-  [#25](https://github.com/gregunderwood/ptah/issues/25);
+- `@playwright/test` in the project and Node 22.15 or later, for walkthroughs, which are Playwright
+  tests written with `ptah/walkthrough`, as
+  [Scripts that import ptah](#scripts-that-import-ptah) describes;
 - ffmpeg and ffprobe, for video;
 - the AWS CLI signed in with `aws login`, for uploads and narration by Amazon Polly;
 - `uv`, for narration by Chatterbox on the machine, installed with `ptah voice setup`.
@@ -206,8 +206,13 @@ It exits non-zero, naming each path and what to do, when the project:
   It names each, and the `ptah upgrade` command that brings them together;
 - **lists ptah in its `package.json`**, in any dependency field, by name or by a specifier that
   names ptah;
-- **names ptah in CI**: on any line of a file under `.github/workflows/` or `.github/actions/`
-  other than a comment.
+- **uses ptah in CI**: a line of a file under `.github/workflows/` or `.github/actions/` that
+  installs it, fetches it or runs one of its commands. Its bare name, as in a list of projects, a
+  comment or a step's `name`, is not a use;
+- **would build another checkout with nx**: `NX_WORKSPACE_ROOT_PATH` is set to a folder outside the
+  checkout, or to another worktree kept inside it. nx then builds and tests that folder without
+  saying so. Take it out of whatever exports it, or clear it in the same command as nx, as in
+  `unset NX_WORKSPACE_ROOT_PATH && npx nx run-many`. A project with no `nx.json` passes.
 
 Both lists are read from the installed package each run, so a skill or tool ptah adds is covered
 without a change in the project. A clean project gets one line saying so. A copy kept on purpose,
@@ -279,8 +284,8 @@ in any section, and
 | `demos`                | for `ptah walkthrough --box`         | A demo script records a demo; a demo file joins recordings into one. `folder` and `suffix` of the demo scripts; `record`, the command that runs the demo scripts it is given against the box in `PTAH_BOX_URL`; `recordingsFolder`, where it writes them; `devBoxes`, by name, the boxes a demo or a `--local` terminal recording may reach, none refused nor a number. `filesFolder`, where `ptah demo` finds each `<name>.demo.json`, `folder` or else `demos` by default; a section with only these two records nothing. The demo file's format is in the showcase reference. |
 | `video`                | for `ptah video`                     | `record`, the command that runs the end-to-end specs it is given and writes each test's webm into `$PTAH_VIDEOS_FOLDER`; `videosFolder`.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `redGreen`             | no                                   | `projectMarker`, the file marking a spec's project, `package.json` by default; `projectFolders` and `sharedPaths`, what a spec's staleness counts.                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `scenarios`            | for `scenario-comparison`            | `folder` and `suffix` of the scenario files; `capture`, the project's own comparison command; `safetySet`, the scenarios a change to `safetySetTriggers` must play.                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `terminal`             | no                                   | `refusedHosts`, real hosts a recorded command or typed session may never name or open on, and a demo may never record on, even under `--local`.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `scenarios`            | for `scenario-comparison`            | `folder` and `suffix` of the scenario files; `capture`, the project's own comparison command; `runCommand`, the command that plays one scenario by name, so a safety proof can name a scenario; `safetySet`, the scenarios a change to `safetySetTriggers` must play.                                                                                                                                                                                                                                                                                                            |
+| `terminal`             | no                                   | `refusedHosts`, real hosts a recorded command or typed session may never name or open on, and a demo may never record on, even under `--local`. A whole address, loopback aside, is refused without an entry.                                                                                                                                                                                                                                                                                                                                                                    |
 | `doctor`               | no                                   | `allowedCopies`, the paths of copies of ptah skills or tools the project keeps on purpose, such as `tools/lib/console.sh`; `ptah doctor` passes them and names them.                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `evidenceDependencies` | no                                   | Per kind, the files and folders (ending in `/`) whose change makes its evidence stale, as `git diff` names them from the repository's root. A kind left out counts the whole checkout. An app under `apps` may give its own for `screenshots`, `walkthrough` and `api-examples`, which replace these for its captures.                                                                                                                                                                                                                                                           |
 | `media`                | yes                                  | `stackName`, `region`, `profile`; `prefix`, `pr/{repository}` by default; `retentionDays`, 180 by default.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -350,6 +355,55 @@ under `apps` in place of `app`, `routes` and `walkthroughs`:
 - **`ptah config shell --app <name>`** prints that app's variables for a script of the project's
   own.
 
+### Scripts that import ptah
+
+A project's walkthroughs, demos and their Playwright configs import `ptah/walkthrough` and
+`ptah/walkthrough/settings`, though no project installs ptah. `ptah walkthrough` makes `ptah/...`
+resolve to the install on the machine for the run it starts, from JavaScript and TypeScript, as ES
+modules or CommonJS. ptah's own import of `@playwright/test` resolves to the project's copy, so there
+is only ever one. Nothing is written to the project.
+
+Any other command whose scripts import ptah, such as a Playwright run by hand or a scenario tool, runs
+through `ptah exec`:
+
+```bash
+ptah exec -- npx playwright test --config walkthroughs/playwright.config.mjs --list
+```
+
+It does this through `NODE_OPTIONS`, so a script in between that sets `NODE_OPTIONS` must add to it
+rather than replace it.
+
+**Keep these files out of the project's CI typecheck**, since a runner never has ptah. Leave them out
+in the `tsconfig.json` CI uses, along with anything that imports them:
+
+```json
+{ "exclude": ["walkthroughs", "demos"] }
+```
+
+A lint rule that resolves imports, such as `import/no-unresolved`, needs
+`{ "ignore": ["^ptah/"] }`; other rules can stay on. To typecheck the files on a machine that has
+ptah, write a second config into an ignored folder and run it in the local gate:
+
+```bash
+mkdir -p dist && cat >dist/tsconfig.ptah.json <<CONFIG
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "paths": {
+      "ptah/walkthrough": ["$(npm root -g)/ptah/tools/walkthrough/walkthrough.d.mts"],
+      "ptah/walkthrough/settings": ["$(npm root -g)/ptah/tools/walkthrough/recording-settings.d.mts"]
+    }
+  },
+  "include": ["../walkthroughs/**/*.ts", "../demos/**/*.ts"],
+  "exclude": []
+}
+CONFIG
+npx tsc -p dist/tsconfig.ptah.json
+```
+
+A project whose own config sets `paths` repeats them there, since these replace them.
+
 ### Moving a project that already has the cycle
 
 A project that had its own copy of these tools keeps its existing media URLs working by setting
@@ -388,7 +442,9 @@ bin/ptah present offline fixture/showcase/stub-pull-request.json
 captions and a `timelapse` over a slow check, which `--replace-steps` places again on the recording
 without running it, answer a menu, sign in
 with a masked password, and open on `bench-box`, the fixture's dev box, or `production-box`, its
-refused host, which are refused as the showcase reference describes.
+refused host, which are refused as the showcase reference describes. `on-numbered-host` opens on
+a box given by number, which is refused everywhere, and
+`fixture/stand-ins/try-numbered-hosts.sh refused` tries more of those in both recording modes.
 
 Adding four notes repeats one action, so its repeats can play fast. The `adding-notes` walkthrough
 marks them in the script, with `scene(title, description, steps, { fast: true })`; the
