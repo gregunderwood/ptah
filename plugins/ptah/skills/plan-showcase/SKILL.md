@@ -110,6 +110,11 @@ These rules are not optional:
   else it picks.
 - **A walkthrough for anything the user does**, when the project captures walkthroughs, with its
   script at `<walkthroughs.folder>/<name><walkthroughs.suffix>` of the item's app.
+- **Every `terminal` recording has lines**, spoken in its video as each step happens. A typed session
+  has `say` steps in its steps file. A plain command has them in `details.steps`, each after the text
+  in the output it goes with, as
+  [the reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#lines-for-a-plain-command) shows. Put
+  a `timelapse` over any long wait, with a `say` before it that says what is happening.
 - **API examples cover the happy path and each error code** the endpoint can answer. Write a
   value the capture tool looks up in braces, such as `/api/users/{ada}/settings` for that user's
   id. Every path starts with the item's app's `apiPrefix`.

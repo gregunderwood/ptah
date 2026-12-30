@@ -27,7 +27,7 @@ both, and in each project's settings below.
 ### 1. The tools
 
 ```bash
-npm install -g github:gregunderwood/ptah#v0.8.1
+npm install -g github:gregunderwood/ptah#v0.9.0
 ptah --version
 ```
 
@@ -55,11 +55,11 @@ The tools need:
 From a shell, pinned to the same tag with `#<tag>`:
 
 ```bash
-claude plugin marketplace add gregunderwood/ptah#v0.8.1
+claude plugin marketplace add gregunderwood/ptah#v0.9.0
 claude plugin install ptah@ptah
 ```
 
-Or in Claude Code, with `/plugin marketplace add gregunderwood/ptah#v0.8.1`, then
+Or in Claude Code, with `/plugin marketplace add gregunderwood/ptah#v0.9.0`, then
 `/plugin install ptah@ptah`.
 
 Then `/ptah:plan-showcase`, `/ptah:open-pr`, `/ptah:review-round`, `/ptah:present` and
@@ -106,7 +106,7 @@ Commit the marketplace, pinned to the release tag, and the plugin in the project
       "source": {
         "source": "github",
         "repo": "gregunderwood/ptah",
-        "ref": "v0.8.1"
+        "ref": "v0.9.0"
       }
     }
   },
@@ -322,6 +322,9 @@ PATH="$PWD/bin:$PATH" bin/ptah terminal --local notes-listed -- ptah typed-sessi
 bin/ptah terminal --local --replace-steps notes-listed fixture/typed-sessions/notes-listed.steps
 PATH="$PWD/bin:$PATH" bin/ptah terminal --local menu-answered -- ptah typed-session typed-sessions/menu-answered.steps
 bin/ptah walkthrough --local --plan fixture/showcase/plan.json
+PTAH_NARRATION_PROVIDER=auto bin/ptah terminal --local --voiced --steps fixture/stand-ins/package-server.steps package-server \
+  -- stand-ins/package-server.sh   # a long plain command, its lines spoken at marks in its output
+PTAH_NARRATION_PROVIDER=auto bin/ptah walkthrough --local --voiced notes-tour   # its captions spoken, by a free voice or not at all
 (cd fixture && node app/serve.mjs &)   # the fixture's dev box, on localhost:8610
 bin/ptah walkthrough --local --box http://localhost:8610 add-note add-four-notes
 bin/ptah walkthrough --local --fast-scenes fixture/dist/showcase/local/demos/add-four-notes \

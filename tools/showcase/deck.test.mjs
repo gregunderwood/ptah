@@ -180,9 +180,9 @@ describe('the deck page', () => {
     );
     assert.match(
       page,
-      /\(function runDeckPlayer\(\s*slideWidth,\s*slideHeight,\s*silentSlideMilliseconds,?\s*\)/,
+      /\(function runDeckPlayer\(\s*slideWidth,\s*slideHeight,\s*silentSlideMilliseconds,\s*stalledMediaMilliseconds,?\s*\)/,
     );
-    assert.match(page, /\}\)\(1920, 1080, 4000\);/);
+    assert.match(page, /\}\)\(1920, 1080, 4000, 15000\);/);
     assert.match(page, /@page \{\n {4}size: 1920px 1080px;/);
     assert.match(page, /break-after: page;/);
   });

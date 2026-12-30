@@ -10,6 +10,7 @@ import {
   isCapturedAt,
 } from './storyboard.mjs';
 import { countWords } from './markdown-text.mjs';
+import { placePresentationSection } from './presentation-section.mjs';
 import {
   combineEvidence,
   readEvidenceFromComments,
@@ -135,10 +136,35 @@ describe('the storyboard', () => {
     const overview = findScene(storyboard, 'node-configuration');
     assert.equal(overview.content.video, WALKTHROUGH_ITEM.files.mp4);
     assert.equal(overview.content.picture, WALKTHROUGH_ITEM.files.poster);
-    assert.match(overview.narration, /2 chapters: 1, Choose the cut-off level/);
+    assert.match(overview.narration, /^Watch for this\. /);
+    assert.doesNotMatch(overview.narration, /chapters|sped up/);
     const firstChapter = findScene(storyboard, 'node-configuration-chapter-1');
     assert.equal(firstChapter.content.still, WALKTHROUGH_ITEM.files.stills[1]);
     assert.equal(firstChapter.seconds, 40);
+  });
+
+  it('narrates what a walkthrough shows when there is no video to tell it', () => {
+    const { mp4, ...stillFiles } = WALKTHROUGH_ITEM.files;
+    const stillsOnly = buildStoryboard(
+      buildInputs({ evidence: [{ ...WALKTHROUGH_ITEM, files: stillFiles }] }),
+    );
+    assert.match(
+      findScene(stillsOnly, 'node-configuration').narration,
+      /2 chapters: 1, Choose the cut-off level/,
+    );
+  });
+
+  it('says a video speaks only when its capture does, read from the manifest or its comment', () => {
+    const findContent = (evidence) =>
+      findScene(
+        buildStoryboard(buildInputs({ evidence })),
+        'node-configuration',
+      ).content;
+    assert.equal(findContent([WALKTHROUGH_ITEM]).isSpoken, undefined);
+    assert.equal(
+      findContent([{ ...WALKTHROUGH_ITEM, isSpoken: true }]).isSpoken,
+      true,
+    );
   });
 
   it('shows the API requests before and after, flagging an unexpected status', () => {
@@ -184,8 +210,8 @@ describe('the storyboard', () => {
     );
     assert.deepEqual(verified.content.checks, [
       {
-        lead: 'Bench run on host-four',
-        detail: 'Stopped the agent and watched each line fall.',
+        lead: 'Bench run on host-four: passed',
+        detail: 'Stopped the agent and watched each line fall, as it should.',
         isBench: true,
       },
     ]);
@@ -589,6 +615,26 @@ describe('screenshots no plan lists', () => {
   });
 });
 
+describe('a story told from the description', () => {
+  it('never takes the Presentation section for the reason', () => {
+    const inputs = buildInputs({ plan: null });
+    const { description } = placePresentationSection(
+      'Closes #244.',
+      '## Presentation\n\n**[Open the presentation](https://media.example/deck)**: 9 slides.',
+      'https://media.example/deck',
+    );
+    const pullRequest = {
+      ...inputs.pullRequest,
+      body: `${description}\n\nNodes were configured by hand.\n`,
+    };
+    const storyboard = buildStoryboard({ ...inputs, pullRequest });
+    assert.equal(
+      findScene(storyboard, 'problem').narration,
+      'Nodes were configured by hand.',
+    );
+  });
+});
+
 describe('a moved page', () => {
   it('is read back in pr-screenshots.sh’s before=after form', () => {
     const [screenshots] = readEvidenceFromComments([
@@ -684,38 +730,6 @@ describe('walkthroughs from the manifest and the PR', () => {
       combineEvidence([manifestItem], [commentItem], HEAD)[0],
       manifestItem,
     );
-  });
-});
-
-describe('a bench proof', () => {
-  function buildWithVerified(verifiedBullets) {
-    const body = `Closes #244.\n\nWhy.\n\n## Verified locally\n\n${verifiedBullets}\n`;
-    const storyboard = buildStoryboard(
-      buildInputs({ pullRequest: { ...buildInputs().pullRequest, body } }),
-    );
-    return findScene(storyboard, 'nothing-sent-unseen').content.proofs[1];
-  }
-
-  it('counts only a bullet led by "Bench run on <host>:" for a proof naming that host', () => {
-    assert.equal(
-      buildWithVerified('- **Bench run on host-four:** each line fell.')
-        .shownBy,
-      'the bench run on host-four in Verified locally',
-    );
-    assert.equal(
-      buildWithVerified('- Bench run on host-four: each line fell.').shownBy,
-      'the bench run on host-four in Verified locally',
-    );
-  });
-
-  it('never infers one from prose about a bench run', () => {
-    for (const bullet of [
-      '- **Not bench-run on host-four yet.** That waits on the agent release.',
-      '- The bench test on host-four is still to do, after merge.',
-      '- **Bench run on host-three:** each line fell.',
-    ]) {
-      assert.equal(buildWithVerified(bullet).shownBy, null, bullet);
-    }
   });
 });
 
@@ -1195,7 +1209,8 @@ describe('a terminal session', () => {
     assert.equal(scene.content.command, 'tools/agent-update.sh --dry-run');
     assert.equal(scene.content.exitCode, 0);
     assert.match(scene.content.transcript, /now 1\.3\.0$/);
-    assert.match(scene.narration, /^The agent updates itself.*exits 0\./);
+    assert.match(scene.narration, /^Watch for this\. The agent updates itself/);
+    assert.doesNotMatch(scene.narration, /exits/);
   });
 
   it('is no longer left out of the deck', () => {
@@ -1251,12 +1266,13 @@ describe('a terminal session', () => {
     );
   });
 
-  it('narrates a token it masked without a variable', () => {
+  it('narrates a token it masked without a variable, when there is no video to tell it', () => {
+    const { mp4, ...stillFiles } = TERMINAL_ITEM.files;
     const scene = findTerminalScene(
       buildStoryboard(
         buildInputs({
           plan: planWithTerminal,
-          evidence: [TERMINAL_ITEM],
+          evidence: [{ ...TERMINAL_ITEM, files: stillFiles }],
           evidenceData: {
             [TERMINAL_ITEM.files.data]: {
               ...TERMINAL_SESSION,
@@ -1746,5 +1762,350 @@ describe('staleness in a project with two apps', () => {
       ),
       null,
     );
+  });
+});
+
+describe('a screenshots item for the home page', () => {
+  const HOME_PLAN_ITEM = {
+    id: 'home-page',
+    kind: 'screenshots',
+    proves: 'The home page lists the latest work.',
+    setup: '',
+    capture: 'pre-review',
+    details: { pages: ['/', 'about'], mode: 'before-after', history: false },
+  };
+  const HOME_ITEM = {
+    id: 'home-page',
+    kind: 'screenshots',
+    commit: HEAD,
+    pages: ['/', 'about'],
+    files: {
+      '-desktop-before': `${MEDIA}/home-page/-desktop-before.png`,
+      '-desktop-after': `${MEDIA}/home-page/-desktop-after.png`,
+      '-phone-after': `${MEDIA}/home-page/-phone-after.png`,
+      'about-desktop-after': `${MEDIA}/home-page/about-desktop-after.png`,
+    },
+  };
+
+  function buildHomeStoryboard(item, plan) {
+    return buildStoryboard(
+      buildInputs({ comments: [], evidence: [item], plan }),
+    );
+  }
+
+  it('gets a slide for the page at /, beside its other pages', () => {
+    const storyboard = buildHomeStoryboard(HOME_ITEM, {
+      ...PLAN,
+      evidence: [HOME_PLAN_ITEM],
+    });
+    const home = findScene(storyboard, 'home-page');
+    assert.equal(home.content.page, '/');
+    assert.equal(home.content.hasBefore, true);
+    assert.equal(home.content.desktop.after, HOME_ITEM.files['-desktop-after']);
+    assert.equal(home.onScreen, 'The home page lists the latest work');
+    assert.equal(
+      findScene(storyboard, 'home-page-about').content.page,
+      '/about',
+    );
+    assert.deepEqual(storyboard.leftOut, []);
+  });
+
+  it('is shot again as /, though its comment names the page by an empty path', () => {
+    const storyboard = buildHomeStoryboard(
+      { ...HOME_ITEM, id: 'pr-screenshots', commit: OLD_COMMIT, pages: [''] },
+      { ...PLAN, evidence: [] },
+    );
+    assert.deepEqual(storyboard.recaptureCommands, [
+      'ptah screenshots 270 / about',
+    ]);
+  });
+});
+
+describe('a capture no slide can be made from', () => {
+  const REASON =
+    'captured, but its picture, video or data could not be read, so it has no slide';
+
+  it('is named as left out when the plan has it', () => {
+    const storyboard = buildStoryboard(
+      buildInputs({ comments: [], evidenceData: {}, evidence: [API_ITEM] }),
+    );
+    assert.deepEqual(
+      storyboard.leftOut.find((item) => item.id === API_ITEM.id),
+      { id: API_ITEM.id, kind: 'api-examples', reason: REASON },
+    );
+  });
+
+  it('is named as left out when the plan does not have it', () => {
+    const storyboard = buildStoryboard(
+      buildInputs({
+        comments: [],
+        plan: { ...PLAN, evidence: [] },
+        evidence: [
+          {
+            id: 'pr-screenshots',
+            kind: 'screenshots',
+            commit: HEAD,
+            files: { 'no-form-factor': `${MEDIA}/no-form-factor.png` },
+          },
+        ],
+      }),
+    );
+    assert.deepEqual(storyboard.leftOut, [
+      { id: 'pr-screenshots', kind: 'screenshots', reason: REASON },
+    ]);
+  });
+});
+
+describe('a bench run in the PR body', () => {
+  const PASSED =
+    '**Bench run on host-four: passed.** Each line fell when the agent died.';
+  const FAILED =
+    '**Bench run on host-four: failed.** The third line stayed high.';
+  const UNSTATED =
+    '**Bench run on host-four:** before the change, all lines on.';
+
+  function buildWithBullets(bullets, plan = PLAN) {
+    const inputs = buildInputs({ comments: [], plan });
+    return buildStoryboard({
+      ...inputs,
+      pullRequest: {
+        ...inputs.pullRequest,
+        body: `Closes #244.\n\n## Verified locally\n\n${bullets.map((bullet) => `- ${bullet}`).join('\n')}`,
+      },
+    });
+  }
+
+  function planProvenBy(...provenBy) {
+    const plan = structuredClone(PLAN);
+    plan.evidence.find((item) => item.kind === 'safety').details.provenBy =
+      provenBy;
+    return plan;
+  }
+
+  function findBenchProof(bullets, plan) {
+    return findScene(
+      buildWithBullets(bullets, plan),
+      'nothing-sent-unseen',
+    ).content.proofs.at(-1).shownBy;
+  }
+
+  it('proves a safety item with "passed" straight after the host, then what was seen', () => {
+    assert.equal(
+      findBenchProof([PASSED]),
+      'the bench run on host-four in Verified locally',
+    );
+    assert.deepEqual(buildWithBullets([PASSED]).uncountedBenchRuns, []);
+  });
+
+  for (const bullet of [
+    '**Bench run on host-four:** each line fell, as it should, and all passed.',
+    'Bench run on host-four: passed. Each line fell.',
+    '**Bench run on host-four**: passed. Each line fell.',
+    '**Bench run on host-four, passed:** each line fell.',
+    '**Bench run on host-four: passed**. Each line fell.',
+    '**Bench run on host-four: Passed.** Each line fell.',
+    '**Bench run on host-four: passed 4/5.** Each line fell.',
+    '**Bench run on host-four: passed: 4 out of 5.** Each line fell.',
+    '**Bench run on host-four: passed, 5 of 5.** Each line fell.',
+    '**Bench run on host-four: passed. Mostly.** Each line fell.',
+    '**Bench run on host-four: not passed.** Each line stayed.',
+    '**Bench run on host-four: completed with errors.** Each line fell.',
+    '**Bench run on host-four: worked.** Each line fell.',
+    '**Bench run on host-four: failed midway.** Nothing was left on.',
+    '**Bench run on host-four: Failed.** The line stayed on.',
+    '**Bench run on host-four: failed** The line stayed on.',
+    '**Bench run on host-four: failed:** the line stayed on.',
+    '**Bench run on `host-four`: failed.** The line stayed on.',
+    'Bench run on **host-four**: failed. The line stayed on.',
+    '**Bench run on host-four:** the cut-off failed: the line stayed on.',
+    'Bench run on host-four: the cut-off failed: the line stayed on.',
+    'Bench run on host-four: failed. The line stayed on.',
+    '**Bench run on `host-four`: passed.** Each line fell.',
+    '**bench run on host-four: passed.** Each line fell.',
+    '**Bench run on host-four: passed.**',
+    '**Bench run on host-four:** the restart passed; the third line stayed on.',
+    '**Bench run on host-four:** the restart passed. The cut-off is untried.',
+    '**Bench run on host-four:** pending.',
+  ]) {
+    it(`proves nothing with no result in its place, blocks one that passed, and is named: ${bullet}`, () => {
+      assert.equal(findBenchProof([bullet]), null);
+      const [named, ...others] = buildWithBullets([bullet]).uncountedBenchRuns;
+      assert.deepEqual(others, []);
+      assert.equal(named.host, 'host-four');
+      assert.equal(named.hasFailed, false);
+      for (const bullets of [
+        [bullet, PASSED],
+        [PASSED, bullet],
+      ]) {
+        assert.equal(findBenchProof(bullets), null);
+        assert.equal(buildWithBullets(bullets).uncountedBenchRuns.length, 1);
+      }
+    });
+  }
+
+  it('is outweighed by one that failed on the same host, in either order', () => {
+    const plan = planProvenBy('host-four bench run');
+    for (const bullets of [
+      [PASSED, FAILED],
+      [FAILED, PASSED],
+      [PASSED, '**Bench run on Host-Four: failed.**', UNSTATED],
+    ]) {
+      const storyboard = buildWithBullets(bullets, plan);
+      const { content, narration } = findScene(
+        storyboard,
+        'nothing-sent-unseen',
+      );
+      assert.equal(content.isProven, false);
+      assert.match(narration, /To be proven by host-four bench run/);
+      assert.equal(
+        storyboard.uncountedBenchRuns.filter((run) => run.hasFailed).length,
+        1,
+      );
+    }
+    const passedOnly = buildWithBullets([PASSED, PASSED], plan);
+    assert.equal(
+      findScene(passedOnly, 'nothing-sent-unseen').content.isProven,
+      true,
+    );
+  });
+
+  it('blocks a proof that names a failed host beside one that passed', () => {
+    const bullets = [PASSED, '**Bench run on host-five: failed.** Stuck.'];
+    assert.equal(
+      findBenchProof(bullets, planProvenBy('runs on host-four and host-five')),
+      null,
+    );
+    assert.notEqual(findBenchProof(bullets), null);
+  });
+
+  it('counts only for a proof naming that very host', () => {
+    for (const host of ['host-three', 'host', 'four', 'host-four-b']) {
+      const bullet = PASSED.replace('host-four', host);
+      assert.equal(findBenchProof([bullet]), null, host);
+    }
+  });
+
+  it('is never read from prose', () => {
+    for (const bullet of [
+      '**Not bench-run on host-four yet.** That waits on the agent release.',
+      'The bench test on host-four passed.',
+      `The unit tests pass. ${PASSED}`,
+    ]) {
+      assert.equal(findBenchProof([bullet]), null, bullet);
+    }
+  });
+
+  it('is named as uncounted only when a safety proof names its host', () => {
+    const withoutSafety = { ...PLAN, evidence: [] };
+    assert.deepEqual(
+      buildWithBullets([UNSTATED, FAILED], withoutSafety).uncountedBenchRuns,
+      [],
+    );
+    assert.deepEqual(
+      buildWithBullets(['**Bench run on host-nine: failed.** Stuck.'])
+        .uncountedBenchRuns,
+      [],
+    );
+  });
+});
+
+describe('a check the PR body says was not run', () => {
+  function buildVerified(bullets) {
+    const inputs = buildInputs({ comments: [] });
+    const storyboard = buildStoryboard({
+      ...inputs,
+      pullRequest: {
+        ...inputs.pullRequest,
+        body: `Closes #244.\n\n## Verified locally\n\n${bullets.map((bullet) => `- ${bullet}`).join('\n')}`,
+      },
+    });
+    return {
+      shown: storyboard.scenes
+        .filter((scene) => scene.layout === 'verified')
+        .flatMap((scene) => scene.content.checks.map((check) => check.lead)),
+      notRun: storyboard.notRun,
+      storyboard,
+    };
+  }
+
+  for (const bullet of [
+    '**Not run on a real host:** nothing ran on arm64.',
+    '**Not run:** Cypress locally.',
+    '**Not yet tested here:** the arm64 build.',
+    '**The comparison was not run, and waiving it is the owner’s call.** One word changes.',
+    'The linter could not run here: it is not installed.',
+    'The source check, which needs a mirror, was not run locally. CI runs it.',
+    '**The source check**, which needs a mirror, was not run locally.',
+    '**The source check**: not run, for lack of a mirror.',
+    '**No part of it has run on a real box.** Only in a container.',
+    '`round-trip` not run: this change touches no migration or server code.',
+    '`round-trip` was not run here, since nothing in this change touches the schema.',
+    '`npm run lint:shell` could not run here: shellcheck is not installed on this machine.',
+    '`lint` and `synth` were not run, and CI ran no task for them.',
+    'The host tests, `lint:shell` and `synth` were not run locally: CI runs them.',
+    'Cypress itself was not run.',
+    'The gate was not run: only one workflow condition changes.',
+    'Not done: shellcheck is not installed here, so there is no shellcheck target.',
+    '**Not done here:** no snapshot was taken.',
+    'Not verifiable here: real hardware. This is tools only, with no app code.',
+    'I could not test on hardware: there is none here.',
+    'I did not run the full sandbox, because its ports may be in use.',
+    '**Not hardware-tested.** The change is covered by its unit tests only.',
+    'Not tested against a real broker or agents.',
+    'Nothing was run against the real settings file.',
+    'Phone layout: not tested, for lack of a phone.',
+    'Bench run on host-four: not run.',
+    'The phone layout was not checked.',
+    'The arm64 image was not tested.',
+    'The page was not opened in a browser.',
+    'The walkthrough on a phone was not run.',
+    'Cypress cannot run here.',
+    'I was not able to run Cypress.',
+    'Unable to run Cypress here.',
+    'Nothing ran on hardware.',
+    'Not verified on hardware: no stale reading was produced there.',
+  ]) {
+    it(`is never shown as verified: ${bullet}`, () => {
+      const { shown, notRun } = buildVerified([bullet, '**The form works.**']);
+      assert.deepEqual(shown, ['The form works']);
+      assert.deepEqual(notRun, [bullet.replaceAll(/\*\*|`/g, '')]);
+    });
+  }
+
+  it('still shows a check that ran and mentions what did not', () => {
+    const bullets = [
+      'The unit tests pass. The host tests were not run locally; CI runs them.',
+      '**The job does not run twice.** A second start is refused.',
+      '**The form keeps its values.** The phone layout was not checked.',
+      'The site check: 3 passed, 1 skipped.',
+      'The remote migration check, with stubbed `sudo`: a clean run gives 0; killed by signal 3, did not run with a stale status 3, gives 1.',
+      '**A cancelled job was not run.** The spec shows the queue drops it.',
+      '**The migration was not run twice.** The second start found it done.',
+      '**Skipped specs are named.** Each with its reason.',
+      '`lint:shell` passes from its container, since it is not installed locally.',
+      '**An unsigned release** could not be verified once downloaded, and was refused.',
+      'The phone layout was not checked at first. It is now checked on a phone.',
+      '**No request left the site’s own origin** while the pages loaded.',
+    ];
+    const { shown, notRun } = buildVerified(bullets);
+    assert.equal(shown.length, bullets.length);
+    assert.deepEqual(notRun, []);
+  });
+
+  it('names the ones that may not have run, for the presenter to judge', () => {
+    const unclear = [
+      'A cancelled job was not run. The spec shows the queue drops it.',
+      'The migration was not run.',
+      'The phone layout was not checked at first. It is now checked on a phone.',
+      'The password was not checked, since the account is locked.',
+      'The token was not verified. The guard refused first.',
+    ];
+    const { storyboard, shown } = buildVerified([
+      ...unclear,
+      'The migration was not run twice.',
+      '**The form works.**',
+    ]);
+    assert.deepEqual(storyboard.unclearChecks, unclear);
+    assert.equal(shown.length, unclear.length + 2);
   });
 });

@@ -385,6 +385,7 @@ describe('filling in the defaults', () => {
     assert.equal(config.gate.checkName, 'gate');
     assert.deepEqual(config.narration, {
       provider: 'polly',
+      isProviderNamed: false,
       polly: { voiceId: 'Ruth', engine: 'neural', region: 'us-east-2' },
     });
     assert.equal(config.redGreen.projectMarker, 'package.json');

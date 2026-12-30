@@ -53,6 +53,14 @@ export function readProviderChoice(narration, machine) {
   return { name: override, source: PROVIDER_OVERRIDE_VARIABLE };
 }
 
+// The default provider is paid, so a capture speaks only in a voice somebody chose.
+export function isVoiceChosen(narration, machine = readMachine()) {
+  return (
+    Boolean(machine.env[PROVIDER_OVERRIDE_VARIABLE]) ||
+    narration.isProviderNamed === true
+  );
+}
+
 export function buildVoice(providerName, narration, machine) {
   return findVoiceProvider(providerName).buildVoice({
     settings: narration[providerName] ?? {},
