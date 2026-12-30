@@ -423,11 +423,27 @@ ptah terminal --local --replace-steps <id> <steps file>    # the captions placed
 - **A command that names a host in the adapter's `terminal.refusedHosts` is refused**, in any case
   and inside an address, even under `--local`.
 - **A command that gives a host by number is refused**, even under `--local`, since it could be any
-  box: an IPv4 or IPv6 address, in any form a resolver reads, such as `10.0.0.50`, `[fe80::1]`,
-  `::ffff:10.0.0.50` or `ssh 167772210`. A loopback address, such as `127.0.0.1` or `::1`, still
-  records. One to three numbers, such as `10.50`, count only where a host goes: in a URL, after a
-  host option, or given to a network client such as `ssh`. Four numbers with dots count anywhere,
-  so a version such as `1.2.3.4` is refused too. An address a script builds from parts is not seen.
+  box. The rule catches an accident, such as recording `ssh 10.0.0.50`, not somebody hiding an
+  address. A typed session's text is held to it too. It refuses:
+  - **a whole address anywhere in the text**, inside quotes and scripts too: four numbers with
+    dots, in decimal, octal or hexadecimal, or an IPv6 address, such as `[fe80::1]` or
+    `::ffff:10.0.0.50`. A version such as `1.2.3.4` reads the same, so it is refused too;
+  - **one to three numbers, such as `10.50` or `167772210`, only where a host stands**: after
+    `://`; after `user@` when it is a single number or a colon follows; in `/dev/tcp/` and
+    `/dev/udp/`; as the value of `--host`, `--hostname`, `--proxy`, `--preproxy`, a `--socks`
+    option, `-connect`, `HostName` or `ProxyJump`; as the value of the one-letter host or proxy
+    option of a client the rule lists, such as `ssh -J`, `curl -x` or `psql -h`; or as the first
+    operand of a listed client that takes a host there, such as `ssh`, `scp`, `sftp`, `ping`,
+    `curl` or `nc`. `tools/showcase/short-addresses.mjs` has the list.
+- **What still records:** a loopback address, such as `127.0.0.1` or `::1`; `0.0.0.0` and `::`, by
+  which a server listens on its own machine; and a decimal anywhere else, such as
+  `mosquitto_pub -m 21.5` or `ssh bench-box sleep 1.5`.
+- **What the rule does not see:** one to three numbers held in a variable, in a here-document,
+  inside a forwarding such as `-L`, after a later operand, as in `scp notes.txt 10.50:`, or given
+  to a client it does not list, such as `git clone 167772210:notes`; an address a script builds
+  from parts or breaks up with quotes; an IPv6 address with no digit in it, which reads as a name
+  such as `db::add`; and what a script file the command runs does. For a number
+  that is no host but is refused, put the command in a script and record that.
 - **A dev box, one the adapter lists in `demos.devBoxes`, is reached only under `--local`**, which
   uploads and posts nothing. A PR recording that names one is refused. A loopback name such as
   `localhost` is this machine, never a dev box for this rule, so a PR recording against the local

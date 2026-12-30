@@ -29,6 +29,8 @@ const NOTHING_LEAVES_THIS_MACHINE =
 const LOCAL_SESSION_NEEDS_NO_HOST =
   'A session on this machine needs no host line: leave it out for a local shell.';
 const COULD_BE_ANY_BOX = 'a box given by number could be any box';
+const IF_IT_IS_NO_HOST =
+  'If it is no host, such as a version, put the command in a script and run that.';
 
 export function isLocalRecording(environment) {
   return environment[RECORDING_MODE_VARIABLE] === LOCAL_RECORDING;
@@ -96,10 +98,10 @@ export function describeHostRefusals(
       `the command names the real host ${namedRefusedHosts.join(', ')}. Record against the local stack or a virtual environment instead.`,
     );
   }
-  const numberedHosts = findHostsGivenByNumber(texts.join(' '));
+  const numberedHosts = findHostsGivenByNumber(texts);
   if (numberedHosts.length > 0) {
     refusals.push(
-      `the command gives ${numberedHosts.join(', ')}, and ${COULD_BE_ANY_BOX}. Give a dev box by name, or this machine as localhost.`,
+      `the command gives ${numberedHosts.join(', ')}, and ${COULD_BE_ANY_BOX}. Give a dev box by name, or this machine as localhost. ${IF_IT_IS_NO_HOST}`,
     );
   }
   const namedDevBoxes = isLocal ? [] : findHostsNamed(texts, devBoxes);
@@ -180,10 +182,10 @@ function describeTypedTextRefusals(script, knownHosts) {
       `the typed session types the host ${otherHosts.join(', ')}. A session stays on its own host.`,
     );
   }
-  const numberedHosts = findHostsGivenByNumber(typedTexts.join('\n'));
+  const numberedHosts = findHostsGivenByNumber(typedTexts);
   if (numberedHosts.length > 0) {
     refusals.push(
-      `the typed session types ${numberedHosts.join(', ')}, and ${COULD_BE_ANY_BOX}. A session stays on its own host.`,
+      `the typed session types ${numberedHosts.join(', ')}, and ${COULD_BE_ANY_BOX}. A session stays on its own host. ${IF_IT_IS_NO_HOST}`,
     );
   }
   const typedCredentials = [
@@ -228,7 +230,7 @@ function describeTypedSecretRefusals(
         `type-secret reads ${variable}, whose value names the host ${hosts.join(', ')}.`,
       ];
     }
-    if (findHostsGivenByNumber(value).length > 0) {
+    if (findHostsGivenByNumber([value]).length > 0) {
       return [
         `type-secret reads ${variable}, whose value gives a host by number, and ${COULD_BE_ANY_BOX}.`,
       ];

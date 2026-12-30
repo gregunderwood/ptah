@@ -15,7 +15,6 @@ import {
   listProviderSettingKeys,
 } from '../showcase/voices/voice-providers.mjs';
 
-export { isGivenByNumber };
 export const CONFIG_FILE_NAMES = ['ptah.config.json', 'ptah.config.mjs'];
 export const EVIDENCE_KINDS = [
   'screenshots',

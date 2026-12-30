@@ -1,5 +1,6 @@
 // Reads a host given by number rather than by name. It imports nothing, since both the adapter's check and the step scripts' reader use it.
 
+export const NUMBER_IN_ADDRESS = String.raw`(?:0x[\da-f]+|\d+)`;
 const IPV4_ADDRESS = /^\d{1,3}(\.\d{1,3}){3}$/;
 const IPV6_MARK = ':';
 

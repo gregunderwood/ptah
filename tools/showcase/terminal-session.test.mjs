@@ -116,7 +116,7 @@ describe('a command that gives a host by number', () => {
           isLocal,
         }),
         [
-          'the command gives 10.0.0.50, and a box given by number could be any box. Give a dev box by name, or this machine as localhost.',
+          'the command gives 10.0.0.50, and a box given by number could be any box. Give a dev box by name, or this machine as localhost. If it is no host, such as a version, put the command in a script and run that.',
         ],
       );
     });
@@ -818,7 +818,7 @@ describe('the host rule for a typed session', () => {
       assert.deepEqual(
         describeTypedRefusals('type ssh 10.0.0.50\n', { isLocal }),
         [
-          'the typed session types 10.0.0.50, and a box given by number could be any box. A session stays on its own host.',
+          'the typed session types 10.0.0.50, and a box given by number could be any box. A session stays on its own host. If it is no host, such as a version, put the command in a script and run that.',
         ],
       );
     });

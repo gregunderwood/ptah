@@ -15,7 +15,6 @@ const HOSTS_FOUND = [
   ['ssh -L 8080:10.0.0.50:80 bench-box', '10.0.0.50'],
   ['env NOTES_HOST=10.0.0.50 deploy.sh', '10.0.0.50'],
   ['cat </dev/tcp/10.0.0.50/80', '10.0.0.50'],
-  ['ssh 0.0.0.0', '0.0.0.0'],
   ['ping 010.0.0.062', '010.0.0.062'],
   ['ping 0xa.0.0.0x32', '0xa.0.0.0x32'],
   ['ping 192.168.001.008', '192.168.001.008'],
@@ -27,22 +26,49 @@ const HOSTS_FOUND = [
   ['ping ::ffff:10.0.0.50', '::ffff:10.0.0.50'],
   ['ping ::ffff:a00:32', '::ffff:a00:32'],
   ['ping 64:ff9b::127.0.0.1', '64:ff9b::127.0.0.1'],
-  ['ping ::', '::'],
   ['ssh 167772210', '167772210'],
   ['ssh 0x0a000032', '0x0a000032'],
   ['ssh 01200000062', '01200000062'],
   ['ssh 10.50', '10.50'],
   ['ssh -v 10.0.50', '10.0.50'],
-  ['rsync notes.txt 10.50:notes.txt', '10.50'],
-  ['ssh -L 8080:10.50:80 bench-box', '10.50'],
   ["sh -c 'sleep 1.5; ssh 10.50 true'", '10.50'],
   ['some-client --host=10.50', '10.50'],
-  ['some-client -h 167772210', '167772210'],
   ['git clone git@167772210:notes', '167772210'],
   ['cat </dev/tcp/10.50/80', '10.50'],
   ['open http://10.50/', '10.50'],
   ['open http://someone:made-up@167772210/', '167772210'],
   ['open http://10%2e0%2e0%2e50/', '10%2e0%2e0%2e50'],
+  ["sh -c 'ssh 192.2>/dev/null'", '192.2'],
+  ["sh -c 'ssh 2>/dev/null 192.2'", '192.2'],
+  ["sh -c 'ssh 2> /dev/null 192.2'", '192.2'],
+  ["sh -c 'ssh -v \\\n192.2'", '192.2'],
+  ["sh -c 'notes=$(ssh 192.2 cat notes.txt)'", '192.2'],
+  ["curl -H 'Accept: text/html;q=0.9' 192.2", '192.2'],
+  ['curl -x3221225989:3128 http://notes.example/', '3221225989'],
+  ['curl -sx 192.2:3128 http://notes.example/', '192.2'],
+  ['curl --proxy 192.2:3128 http://notes.example/', '192.2'],
+  ['curl --silent -m 2.5 192.0.517:8080/notes', '192.0.517'],
+  ['ssh 3221225989 true', '3221225989'],
+  ['/usr/bin/ssh -p 2222 ops@192.0.517 true', '192.0.517'],
+  ['ssh -J bench-box,ops@192.2 notes-box', '192.2'],
+  ['ssh -o ProxyJump=192.2 notes-box', '192.2'],
+  ['ssh bench-box ssh 192.2', '192.2'],
+  ['scp 192.2:notes.txt .', '192.2'],
+  ['ping -c 1 192.2', '192.2'],
+  ['mosquitto_pub -h 192.2 -t temp -m 21.5', '192.2'],
+  ['psql -h192.2 notes', '192.2'],
+  ['git clone ops@192.0.517:notes', '192.0.517'],
+  ['sshfs 192.0.517:/x /m', '192.0.517'],
+  ['openssl s_client -connect 192.0.517:443', '192.0.517'],
+  ["psql -c 'select 10.0.0.50'", '10.0.0.50'],
+];
+
+// The reference says these are not seen, since the rule guards against an accident.
+const HOSTS_NOT_SEEN = [
+  'BOX=3221225989; ssh $BOX',
+  'git clone 3221225989:notes',
+  'scp notes.txt 192.2:notes.txt',
+  'ssh -L 8080:192.2:80 bench-box',
 ];
 
 const LOOPBACK_ADDRESSES = [
@@ -78,12 +104,29 @@ const TEXTS_NAMING_NO_HOST = [
   'echo ::error::12:34:56',
   'echo aa:bb:cc:dd:ee:ff',
   'snmpget 1.3.6.1.2.1',
+  'mosquitto_pub -h localhost -t temp -m 21.5',
+  'curl -m 2.5 localhost:8610',
+  'curl -d amount=12.50 localhost:8610',
+  'curl -d 12.50 localhost:8610',
+  "psql -c 'select 1.5'",
+  'redis-cli set price 9.99',
+  'ping -i 1.5 bench-box',
+  'ssh bench-box sleep 1.5',
+  'ls -h logs 20261228',
+  'npx vite --host 0.0.0.0',
+  'npx vite --host ::',
+  'docker run -p 0.0.0.0:80:80 notes',
+  'cargo test db::add',
 ];
+
+function findHostsInLine(line) {
+  return findHostsGivenByNumber([line]);
+}
 
 describe('finding a host given by number', () => {
   for (const [text, host] of HOSTS_FOUND) {
     it(`finds ${host} in: ${text}`, () => {
-      assert.deepEqual(findHostsGivenByNumber(text), [host]);
+      assert.deepEqual(findHostsInLine(text), [host]);
       assert.equal(isHostGivenByNumber(host), true);
     });
   }
@@ -91,13 +134,13 @@ describe('finding a host given by number', () => {
   for (const address of LOOPBACK_ADDRESSES) {
     it(`passes over ${address}, which is this machine`, () => {
       assert.equal(isLoopbackAddress(address), true);
-      assert.deepEqual(findHostsGivenByNumber(`ssh ${address} true`), []);
+      assert.deepEqual(findHostsInLine(`ssh ${address} true`), []);
     });
   }
 
   it('passes over a loopback address in a URL and beside a port', () => {
     assert.deepEqual(
-      findHostsGivenByNumber(
+      findHostsInLine(
         'curl http://127.0.0.1:3000 http://[::1]:3000 http://127.1/ --resolve notes.example:443:::1',
       ),
       [],
@@ -106,14 +149,33 @@ describe('finding a host given by number', () => {
 
   it('finds an address beside a loopback one', () => {
     assert.deepEqual(
-      findHostsGivenByNumber('ssh -L 127.0.0.1:8080:10.0.0.50:80 bench-box'),
+      findHostsInLine('ssh -L 127.0.0.1:8080:10.0.0.50:80 bench-box'),
       ['10.0.0.50'],
     );
   });
 
   for (const text of TEXTS_NAMING_NO_HOST) {
     it(`finds none in: ${text}`, () => {
-      assert.deepEqual(findHostsGivenByNumber(text), []);
+      assert.deepEqual(findHostsInLine(text), []);
     });
   }
+
+  for (const text of HOSTS_NOT_SEEN) {
+    it(`does not see the one in: ${text}`, () => {
+      assert.deepEqual(findHostsInLine(text), []);
+    });
+  }
+
+  it('reads the words of a command as they are, without splitting them', () => {
+    const header = ['curl', '-H', 'Accept: text/html;q=0.9'];
+    assert.deepEqual(findHostsGivenByNumber([...header, '192.2']), ['192.2']);
+    assert.deepEqual(
+      findHostsGivenByNumber(['sh', '-c', 'sleep 1.5; ssh 192.2 true']),
+      ['192.2'],
+    );
+    assert.deepEqual(
+      findHostsGivenByNumber(['ssh', 'bench-box', 'sleep 1.5']),
+      [],
+    );
+  });
 });
