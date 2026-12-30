@@ -1,6 +1,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import {
   chmodSync,
   cpSync,
@@ -27,6 +28,12 @@ const PLAYWRIGHT_PACKAGES = [
 const PLAYWRIGHT_COMMAND = 'node_modules/@playwright/test/cli.js';
 const EXECUTABLE_FILE_MODE = 0o755;
 const EXIT_USAGE = 2;
+const EXIT_ON_SIGNAL = 42;
+const WAITS_FOR_SIGNAL = `
+  process.on('SIGTERM', () => process.exit(${EXIT_ON_SIGNAL}));
+  setInterval(() => {}, 1000);
+  console.log(process.pid);
+`;
 
 const TYPESCRIPT_CONFIG = `import { defineConfig } from '@playwright/test';
 import { RECORDING_USE } from 'ptah/walkthrough/settings';
@@ -117,6 +124,14 @@ function run(command, commandArguments, environment = {}) {
       ...environment,
     },
   });
+}
+
+function stopIfRunning(processId) {
+  try {
+    process.kill(processId, 'SIGKILL');
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+  }
 }
 
 function listTests(config) {
@@ -215,6 +230,52 @@ describe('ptah exec', () => {
       { NODE_OPTIONS: '--expose-gc' },
     );
     assert.equal(outcome.status, 7, outcome.stderr);
+  });
+
+  it('passes a signal sent to ptah alone on to the command', async () => {
+    const ptah = spawn(
+      installedPtah,
+      ['exec', '--', 'node', '-e', WAITS_FOR_SIGNAL],
+      { cwd: projectRoot, stdio: ['ignore', 'pipe', 'inherit'] },
+    );
+    const [readyLine] = await once(ptah.stdout, 'data');
+    const commandProcessId = Number(readyLine);
+    try {
+      ptah.kill('SIGTERM');
+      const [exitCode] = await once(ptah, 'exit');
+      assert.equal(exitCode, EXIT_ON_SIGNAL);
+      assert.throws(() => process.kill(commandProcessId, 0), { code: 'ESRCH' });
+    } finally {
+      stopIfRunning(commandProcessId);
+    }
+  });
+
+  it('names a command it cannot find or run, and nothing of its own source', () => {
+    writeFileSync(join(projectRoot, 'notes.txt'), 'Sow the beans');
+    for (const [command, exitCode, message] of [
+      ['nosuchcommand', 127, 'ptah exec: nosuchcommand was not found\n'],
+      [
+        './notes.txt',
+        126,
+        'ptah exec: ./notes.txt is not a program that can be run\n',
+      ],
+    ]) {
+      const outcome = run(installedPtah, ['exec', '--', command]);
+      assert.equal(outcome.stderr, message);
+      assert.equal(outcome.status, exitCode);
+    }
+  });
+
+  it('says nothing of its own when the command is killed', () => {
+    const outcome = run(installedPtah, [
+      'exec',
+      '--',
+      'sh',
+      '-c',
+      'kill -9 $$',
+    ]);
+    assert.equal(outcome.signal, 'SIGKILL');
+    assert.equal(outcome.stderr, '');
   });
 
   it('shows its usage with no command', () => {

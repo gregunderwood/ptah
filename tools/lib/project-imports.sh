@@ -8,7 +8,19 @@ require_ptah_imports_supported() {
 }
 
 run_with_ptah_imports() {
-  NODE_OPTIONS="--import=$(describe_import_hook_url)${NODE_OPTIONS:+ $NODE_OPTIONS}" "$@"
+  NODE_OPTIONS="$(describe_node_options)" "$@"
+}
+
+# Leaves no ptah process between the command and whoever sends it a signal.
+become_command_with_ptah_imports() {
+  local node_options
+  node_options="$(describe_node_options)"
+  export NODE_OPTIONS="$node_options"
+  exec -- "$@"
+}
+
+describe_node_options() {
+  echo "--import=$(describe_import_hook_url)${NODE_OPTIONS:+ $NODE_OPTIONS}"
 }
 
 # A URL, since NODE_OPTIONS splits a path at its spaces.
