@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { addNote } from './notes.mjs';
 import { PAGES } from './pages.mjs';
@@ -32,6 +33,11 @@ function isNoteBeingAdded(request) {
 function answerRequest(request, response) {
   if (isNoteBeingAdded(request)) return addNoteFromForm(request, response);
   renderPage(request, response);
+}
+
+// The closing page reads PTAH_CLOCK, and copying it here lets ptah say so.
+if (process.env.PTAH_CLOCK) {
+  writeFileSync(process.env.PTAH_CLOCK_CONFIRMATION, process.env.PTAH_CLOCK);
 }
 
 createServer(answerRequest).listen(webPort, () =>

@@ -529,7 +529,7 @@ describe('two planned screenshot items over the same pages (#301)', () => {
     );
   });
 
-  it('says ready-made images were made for the PR, and asks for them again when stale', () => {
+  it('says ready-made images were made elsewhere, never that they show the PR, and asks for them again when stale', () => {
     const readyMadeStoryboard = buildStoryboard({
       ...buildInputs({ plan, comments: [] }),
       evidence: [
@@ -543,7 +543,13 @@ describe('two planned screenshot items over the same pages (#301)', () => {
     const [scene] = readyMadeStoryboard.scenes.filter(({ id }) =>
       id.startsWith('report-loading-state-'),
     );
-    assert.match(scene.narration, /in images made for this PR\.$/);
+    assert.match(
+      scene.narration,
+      /were made elsewhere, and are shown as they were given\.$/,
+    );
+    assert.doesNotMatch(scene.narration, /merge-base|this PR|throwaway/);
+    assert.equal(scene.content.isReadyMade, true);
+    assert.equal(scene.evidence[0].isReadyMade, true);
     assert.equal(
       readyMadeStoryboard.stale[0].command,
       'ptah screenshots --images <folder> --item report-loading-state 270',

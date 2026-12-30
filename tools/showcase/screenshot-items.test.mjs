@@ -156,9 +156,9 @@ describe('a stubbed item', () => {
   });
 
   it('leaves nothing to shoot when every item is stubbed', () => {
-    assert.throws(
-      () => selectScreenshotItems({ ...PLAN, evidence: [STUBBED] }),
-      /every screenshots item .* is shot from stubbed responses/,
+    assert.deepEqual(
+      selectScreenshotItems({ ...PLAN, evidence: [STUBBED] }),
+      [],
     );
   });
 });

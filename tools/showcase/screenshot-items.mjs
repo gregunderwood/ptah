@@ -63,11 +63,6 @@ export function selectScreenshotItems(plan, requestedIds = []) {
       `the plan for #${plan.issue} has no ${SCREENSHOTS_KIND} items`,
     );
   }
-  if (chosen.length === 0) {
-    throw new Error(
-      `every ${SCREENSHOTS_KIND} item of the plan for #${plan.issue} is shot from stubbed responses`,
-    );
-  }
   return chosen.map(toCaptureItem);
 }
 

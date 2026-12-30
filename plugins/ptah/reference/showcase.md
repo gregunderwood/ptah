@@ -220,18 +220,25 @@ ptah screenshots --images dist/refused --item users-refused 138   # images shot 
   is that app; with several, it is the item's app under `apps`, and `PTAH_APP` names it.
 
 - **A `Stub:` item is left out**, since its page shot from the app would show another state. The run
-  names it, with the command that posts its images. `--item <id>` alone shoots it all the same, for an
+  names it, with the command that posts its images, and has nothing to shoot when every item is one. `--item <id>` alone shoots it all the same, for an
   app whose start command answers with the stub.
 - **`--images <folder> --item <id>` posts ready-made images** as that item's evidence, and starts no
   app. The folder holds a PNG for each page, width and side, named as the tool names its own:
   `<page>-<desktop|phone>-<before|after>.png`, with the page's slashes as dashes, such as
   `users-ada-phone-after.png`. An `after-only` item needs no `before`. A missing image, one that is
-  not a PNG or a picture the item does not have is refused by name, and nothing is posted. The
-  comment, the manifest and the deck say the images were made outside the tool.
+  a link, over 10 MB or not a whole PNG, one shot given for both widths, or a picture the item does not
+  have is refused by name, and nothing is posted. The comment, the manifest, the deck and the reel say
+  the images were made elsewhere, never which commit, clock or colour scheme they show, since ptah
+  cannot know.
 - **`details.clock` sets the time an item is shot at**, a date and time with its UTC offset, such as
-  `2027-01-01T09:00:00-07:00`. The page's own clock starts there and keeps running. The start command
-  gets it as `PTAH_CLOCK`, empty for an item with none, and the project's app has to read that for
-  what its server decides by the date. Each clock gets an app of its own.
+  `2027-01-01T09:00:00-07:00`. The page's own clock starts there and keeps running, at that offset
+  whatever the machine's own is, for `Date` and `Intl` alike; a worker and `Temporal` keep the real
+  time. Each clock gets an app of its own.
+- **The app's server uses the clock only if the app reads it.** The start command gets it as
+  `PTAH_CLOCK`, empty for an item with none. An app that uses it copies it to the file
+  `PTAH_CLOCK_CONFIRMATION` names, before or as it starts, as `printf %s "$PTAH_CLOCK"
+  > "$PTAH_CLOCK_CONFIRMATION"` does. Without that, on either side, the comment says the clock was set in
+  > the browser only.
 - **`details.colorScheme` is `light` or `dark`**, what the browser says its user prefers. An item with
   neither is shot as before.
 - **A run that is stopped part way clears up after its app**, however it ends: a watcher stops the
@@ -241,8 +248,8 @@ ptah screenshots --images dist/refused --item users-refused 138   # images shot 
 - **Each side runs the adapter's `app.start`** in its own checkout: the merge-base in a temporary
   worktree for "before", then head. It is started in its own process group with `PTAH_SIDE`
   (`before` or `after`), `PTAH_CHECKOUT`, `PTAH_PULL_REQUEST`, `PTAH_SERVER_PORT`, `PTAH_WEB_PORT`
-  (from `app.ports.screenshots`), `PTAH_WORK_DIR`, `PTAH_SEED_HISTORY` (`1` with `--history`) and
-  `PTAH_CLOCK`,
+  (from `app.ports.screenshots`), `PTAH_WORK_DIR`, `PTAH_SEED_HISTORY` (`1` with `--history`),
+  `PTAH_CLOCK` and `PTAH_CLOCK_CONFIRMATION`,
   and is ready when `http://localhost:<web port><app.readyPath>` answers. After the shots its
   process group is stopped, and `app.stop`, if set, runs with the same variables before the next
   app starts. Items with seeded history and items without each get an app of their own.
@@ -627,11 +634,14 @@ their server port, each app's by its own, and the walkthroughs and the PR video 
 stack. When several
 agents reach capture together, the tools queue instead of refusing.
 
-- **Each stack has a lock**, `$XDG_RUNTIME_DIR/<project name>/<stack>.lock` (or under `/tmp`),
-  held with `flock` for the whole run.
+- **Each stack has a lock**, `$XDG_RUNTIME_DIR/<project name>/<stack>.lock`, or under
+  `/tmp/ptah-<user id>` without that variable, held with `flock` for the whole run. The folder is the
+  user's alone, and one that belongs to somebody else is refused.
 - **A run that has to wait says once who it waits for**: the PR and the worktree.
 - **A run that dies frees the stack, however it ends**, even killed: a small watcher stops the
-  process groups the run started and runs its app's stop command, then lets the lock go.
+  process groups the run started and runs its app's stop command, as the project's config gives it,
+  then lets the lock go. One that could not be run is tried again by the next run, which names it if it
+  still cannot be.
 - **It gives up after 45 minutes**, or `SHOWCASE_LOCK_WAIT` seconds, naming the holder.
 - **The port check still follows the lock**, for anything outside the tools holding a port.
 - **A tool started by another** runs in its caller's turn: `PTAH_HELD_STACK_LOCKS` names the stacks

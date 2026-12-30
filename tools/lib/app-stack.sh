@@ -34,6 +34,18 @@ app_environment() {
   echo PTAH_WORK_DIR="$WORK_DIR"
   echo PTAH_SEED_HISTORY="$($SHOULD_SEED_HISTORY && echo 1 || echo 0)"
   echo PTAH_CLOCK="$APP_CLOCK"
+  echo PTAH_CLOCK_CONFIRMATION="$(clock_confirmation_file "$side")"
+}
+
+clock_confirmation_file() {
+  local side=$1
+  echo "$WORK_DIR/$(describe_app_label "$side")-clock"
+}
+
+# Only an app that copies PTAH_CLOCK here is known to use it; one that ignores it writes nothing.
+did_app_confirm_clock() {
+  local side=$1
+  [[ "$(cat "$(clock_confirmation_file "$side")" 2>/dev/null)" == "$APP_CLOCK" ]]
 }
 
 # Each app, and each side with and without seeded history or a clock, keeps its own log and browser profile.
@@ -53,21 +65,13 @@ start_app() {
   say "Starting $(describe_app) for $side, from $(git -C "$checkout" rev-parse --short HEAD), on ports $SERVER_PORT and $WEB_PORT"
   local environment
   mapfile -t environment < <(app_environment "$checkout" "$side")
-  remember_app_stop_command "$checkout" "${environment[@]}"
+  [[ -z "$PTAH_APP_STOP" ]] || remember_stack_stop_command "$checkout" "${environment[@]}"
   (cd "$checkout" && exec setsid env "${environment[@]}" bash -c "$PTAH_APP_START") >"$WORK_DIR/$log_name" 2>&1 &
   APP_PROCESS=$!
   APP_CHECKOUT="$checkout"
   APP_SIDE="$side"
   remember_stack_process_group "$APP_PROCESS"
   wait_until_answering "$ready_url" "$APP_PROCESS" "$log_name"
-}
-
-# A run that is killed never reaches its tear-down, so whoever clears up after it runs the stop command.
-remember_app_stop_command() {
-  local checkout=$1
-  [[ -n "$PTAH_APP_STOP" ]] || return 0
-  remember_stack_stop_command env -C "$checkout" PTAH_PROJECT_ROOT="${PTAH_PROJECT_ROOT:-$checkout}" "${@:2}" \
-    bash -c "$PTAH_APP_STOP"
 }
 
 wait_until_answering() {

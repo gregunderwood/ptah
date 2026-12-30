@@ -8,6 +8,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,7 +19,8 @@ import { findImageProblems, listImageNames } from './ready-made-images.mjs';
 
 const REPOSITORY_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const PTAH = join(REPOSITORY_ROOT, 'bin/ptah');
-const PNG = Buffer.from('89504e470d0a1a0a', 'hex');
+const DESKTOP_PNG = buildPng(1280, 860);
+const PHONE_PNG = buildPng(780, 1688);
 const STUBBED_ITEM = {
   id: 'notes-unavailable',
   isAfterOnly: true,
@@ -36,9 +38,24 @@ beforeEach(() => {
 
 afterEach(() => rmSync(workDir, { recursive: true, force: true }));
 
-function writeImages(imageNames, contents = PNG) {
+// A PNG as far as its size: the signature, the header, and the chunk that ends one.
+function buildPng(width, height) {
+  const png = Buffer.concat([
+    Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'),
+    Buffer.alloc(17),
+    Buffer.from('0000000049454e44ae426082', 'hex'),
+  ]);
+  png.writeUInt32BE(width, 16);
+  png.writeUInt32BE(height, 20);
+  return png;
+}
+
+function writeImages(imageNames, contents) {
   for (const imageName of imageNames) {
-    writeFileSync(join(imagesFolder, imageName), contents);
+    writeFileSync(
+      join(imagesFolder, imageName),
+      contents ?? (imageName.includes('-phone-') ? PHONE_PNG : DESKTOP_PNG),
+    );
   }
 }
 
@@ -76,9 +93,39 @@ describe('the images a ready-made item needs', () => {
     writeImages(['notes-desktop-after.png'], '<html>');
     writeImages(['notes-tablet-after.png']);
     assert.deepEqual(findImageProblems(STUBBED_ITEM, imagesFolder), [
-      'notes-desktop-after.png is not a PNG',
+      'notes-desktop-after.png is not a whole PNG',
       'notes-phone-after.png is missing',
       "notes-tablet-after.png is not one of the item's images",
+    ]);
+  });
+
+  it('are refused when one is cut short, has no size, is too large, or is a link', () => {
+    const refuseDesktopImage = (contents) => {
+      writeImages(listImageNames(STUBBED_ITEM));
+      writeImages(['notes-desktop-after.png'], contents);
+      return findImageProblems(STUBBED_ITEM, imagesFolder);
+    };
+    const notWhole = ['notes-desktop-after.png is not a whole PNG'];
+    assert.deepEqual(refuseDesktopImage(DESKTOP_PNG.subarray(0, 8)), notWhole);
+    assert.deepEqual(refuseDesktopImage(DESKTOP_PNG.subarray(0, 33)), notWhole);
+    assert.deepEqual(refuseDesktopImage(buildPng(0, 860)), notWhole);
+    assert.deepEqual(refuseDesktopImage(Buffer.alloc(11 * 1024 * 1024)), [
+      'notes-desktop-after.png is larger than 10 MB',
+    ]);
+
+    const outsideImage = join(workDir, 'private.png');
+    writeFileSync(outsideImage, DESKTOP_PNG);
+    rmSync(join(imagesFolder, 'notes-desktop-after.png'));
+    symlinkSync(outsideImage, join(imagesFolder, 'notes-desktop-after.png'));
+    assert.deepEqual(findImageProblems(STUBBED_ITEM, imagesFolder), [
+      'notes-desktop-after.png is a link, not a file',
+    ]);
+  });
+
+  it('are refused when one shot is given for both widths', () => {
+    writeImages(listImageNames(STUBBED_ITEM), DESKTOP_PNG);
+    assert.deepEqual(findImageProblems(STUBBED_ITEM, imagesFolder), [
+      'notes-phone-after.png is the same size as notes-desktop-after.png, 1280 by 860',
     ]);
   });
 
@@ -174,8 +221,48 @@ describe('ptah screenshots --images', () => {
     );
     const [commentItem] = readEvidenceFromComments([{ body: commentBody }]);
     assert.equal(commentItem.isReadyMade, true);
+    assert.match(commentBody, /\*\*These images were made elsewhere\.\*\*/);
+    assert.doesNotMatch(commentBody, /Taken at|after is this PR|Shot with/);
     assert.deepEqual(commentItem.files, manifestItem.files);
     assert.ok(manifestItem.commit.startsWith(commentItem.commit));
+  });
+
+  it('gives the plan’s clock and colour scheme as what it asks for, not as how they were made', () => {
+    const item = { isAfterOnly: true, pages: ['closing'] };
+    writeImages(listImageNames(item));
+    const run = runScreenshots(
+      '--images',
+      imagesFolder,
+      '--item',
+      'after-closing-dark',
+    );
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    const commentBody = readFileSync(
+      join(
+        projectDir,
+        'dist/stand-ins/comments/pr-screenshots-after-closing-dark.md',
+      ),
+      'utf8',
+    );
+    assert.match(
+      commentBody,
+      /The plan asks for the clock at `2027-01-01T12:00:00Z` and the dark colour scheme\. Whether the images were made so is not known\./,
+    );
+    assert.doesNotMatch(commentBody, /Taken at|Shot with/);
+  });
+
+  it('shoots nothing, and does not fail, when every item is a stub', () => {
+    const planFile = join(projectDir, 'showcase/closing-plan.json');
+    const plan = JSON.parse(readFileSync(planFile, 'utf8'));
+    plan.evidence = plan.evidence.filter(({ setup }) =>
+      setup.startsWith('Stub:'),
+    );
+    writeFileSync(planFile, JSON.stringify(plan));
+    runGit('commit', '--quiet', '--no-gpg-sign', '--all', '-m', 'Only stubs');
+    const run = runScreenshots();
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /nothing to shoot/);
+    assert.match(run.stderr, /notes-unavailable is not shot/);
   });
 
   it('posts nothing when an image is missing', () => {

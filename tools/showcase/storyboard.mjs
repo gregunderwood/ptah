@@ -63,6 +63,8 @@ const CHECK_WORDS_AT_MOST = 30;
 const CONVENTIONAL_PREFIX = /^\w+(\([^)]*\))?!?:\s*/;
 const CLOSING_KEYWORD =
   /^\s*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#\d+\.?\s*$/i;
+// Said wherever a ready-made image is shown, since nothing tells which commit it shows.
+export const MADE_ELSEWHERE = 'made elsewhere';
 // The home page has no name of its own, so its files are named -desktop-before and so on.
 const SCREENSHOT_KEY = /^(.*)-(desktop|phone)-(before|after)$/;
 const HOME_PAGE_ARGUMENT = '/';
@@ -709,6 +711,7 @@ function referToEvidence(context, item) {
     commit: item.commit ?? null,
     isStale: isStale(context, item),
     isCapturedAtHead: isCapturedAt(item, context.headSha),
+    ...(item.isReadyMade ? { isReadyMade: true } : {}),
   };
 }
 
@@ -825,29 +828,50 @@ function buildScreenshotScenes(context, item) {
       findPageArgument(context, item, group.page),
     );
     const proves =
-      planItem?.proves ??
-      `Screenshots of ${pagePath}, taken on this PR by ptah screenshots${context.plan ? ', though its showcase plan did not list them' : ''}.`;
-    const sides = hasBefore
-      ? 'Before is the merge-base and after is this PR'
-      : 'Taken at this PR’s head';
+      planItem?.proves ?? describeUnplannedShots(context, item, pagePath);
     return createScene({
       id: `${item.id}-${group.page}`,
       act: ACTS.seeIt,
       layout: 'screenshots',
       onScreen: planItem
         ? makeHeadline(planItem.proves, ON_SCREEN_WORDS_AT_MOST)
-        : `${pagePath}, ${hasBefore ? 'before and after' : 'as it is now'}`,
-      narration: `${proves} ${sides}, at desktop and phone width, ${describeScreenshotSource(item)}.`,
+        : `${pagePath}, ${describeShownSides(item, hasBefore)}`,
+      narration: `${proves} ${describeScreenshotSource(item, hasBefore)}`,
       evidence: [referToEvidence(context, item)],
-      content: { ...group, page: pagePath, hasBefore },
+      content: {
+        ...group,
+        page: pagePath,
+        hasBefore,
+        ...(item.isReadyMade ? { isReadyMade: true } : {}),
+      },
     });
   });
 }
 
-function describeScreenshotSource(item) {
-  return item.isReadyMade
-    ? 'in images made for this PR'
-    : 'on a throwaway local stack';
+function describeUnplannedShots(context, item, pagePath) {
+  const source = item.isReadyMade
+    ? 'made elsewhere'
+    : 'taken on this PR by ptah screenshots';
+  const planNote = context.plan
+    ? ', though its showcase plan did not list them'
+    : '';
+  return `Screenshots of ${pagePath}, ${source}${planNote}.`;
+}
+
+function describeShownSides(item, hasBefore) {
+  if (item.isReadyMade) return 'in images made elsewhere';
+  return hasBefore ? 'before and after' : 'as it is now';
+}
+
+// Nothing tells which commit a ready-made image shows, so its narration claims none.
+function describeScreenshotSource(item, hasBefore) {
+  if (item.isReadyMade) {
+    return 'These images, at desktop and phone width, were made elsewhere, and are shown as they were given.';
+  }
+  const sides = hasBefore
+    ? 'Before is the merge-base and after is this PR'
+    : 'Taken at this PR’s head';
+  return `${sides}, at desktop and phone width, on a throwaway local stack.`;
 }
 
 // Said before the video plays, so it tells the viewer what to look for and leaves what happens to the video.

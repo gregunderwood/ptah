@@ -1,8 +1,17 @@
 import { describe, it, before, beforeEach, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -65,12 +74,33 @@ async function findFreePort() {
   return port;
 }
 
+// The stop command is read again from the project's config, so the project is the folder the capture works in.
+function writeProjectConfig(projectRoot) {
+  writeFileSync(
+    join(projectRoot, 'ptah.config.json'),
+    JSON.stringify({
+      name: 'notes-app',
+      repository: 'notes-app',
+      evidenceKinds: ['screenshots'],
+      gate: { commands: ['npm test'] },
+      app: {
+        start: APP_START,
+        stop: APP_STOP,
+        ports: { screenshots: { server: 8611, web: 8610 } },
+      },
+      media: { stackName: 'notes-pr-media', region: 'us-east-2' },
+    }),
+  );
+}
+
 async function buildEnvironment(workDir) {
+  writeProjectConfig(workDir);
   return {
     PATH: process.env.PATH,
     TOOLS_LIB_DIR,
     WORK_DIR: workDir,
     XDG_RUNTIME_DIR: workDir,
+    PTAH_PROJECT_ROOT: workDir,
     APP_EVENTS: join(workDir, 'events.log'),
     PTAH_APP_START: APP_START,
     PTAH_APP_STOP: APP_STOP,
@@ -170,5 +200,176 @@ describe('a capture killed while its app runs', () => {
       'started after history=0 clock=',
       'stopped after history=0',
     ]);
+  });
+});
+
+describe('what a killed run left, read back by the next one', () => {
+  const TAKE_THE_STACK = `
+    set -euo pipefail
+    source "$TOOLS_LIB_DIR/console.sh"
+    source "$TOOLS_LIB_DIR/failure.sh"
+    source "$TOOLS_LIB_DIR/stack-lock.sh"
+    TOOL_NAME=next-capture
+    PROJECT_ROOT="$PWD"
+    take_stack_lock some-stack
+    echo "took the stack"
+  `;
+  let runtimeDir;
+  let stackDir;
+
+  beforeEach(() => {
+    runtimeDir = mkdtempSync(join(tmpdir(), 'app-leftovers-'));
+    stackDir = join(runtimeDir, 'ptah');
+  });
+
+  afterEach(() => rmSync(runtimeDir, { recursive: true, force: true }));
+
+  function takeStackAfter(leftovers) {
+    if (leftovers) {
+      mkdirSync(stackDir);
+      writeFileSync(join(stackDir, 'some-stack.leftovers'), leftovers);
+    }
+    return takeStack({ XDG_RUNTIME_DIR: runtimeDir });
+  }
+
+  function takeStack(environment) {
+    return spawnSync('bash', ['-c', TAKE_THE_STACK], {
+      cwd: runtimeDir,
+      encoding: 'utf8',
+      env: {
+        PATH: process.env.PATH,
+        TOOLS_LIB_DIR,
+        APP_EVENTS: join(runtimeDir, 'events.log'),
+        ...environment,
+      },
+    });
+  }
+
+  function describeStopCommand({ checkout, command, environment = [] }) {
+    const fields = [runtimeDir, '', checkout, command, ...environment];
+    const encoded = fields.map(
+      (field) => Buffer.from(field).toString('base64') || '-',
+    );
+    return `stop-command ${encoded.join(' ')}\n`;
+  }
+
+  it('runs the stop command the project’s config gives, never one the file gives', () => {
+    writeProjectConfig(runtimeDir);
+    const run = takeStackAfter(
+      describeStopCommand({
+        checkout: runtimeDir,
+        command: 'touch from-the-file',
+        environment: ['PTAH_SIDE=after', 'PTAH_SEED_HISTORY=0'],
+      }) + 'stop-command touch from-a-line\n',
+    );
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(readEvents(runtimeDir), ['stopped after history=0']);
+    assert.ok(!existsSync(join(runtimeDir, 'from-the-file')));
+    assert.ok(!existsSync(join(runtimeDir, 'from-a-line')));
+  });
+
+  it('refuses a variable that is not the app’s, such as one that changes what bash runs', () => {
+    writeProjectConfig(runtimeDir);
+    const run = takeStackAfter(
+      describeStopCommand({
+        checkout: runtimeDir,
+        command: APP_STOP,
+        environment: ['BASH_ENV=/tmp/somewhere'],
+      }),
+    );
+    assert.equal(run.status, 0, run.stderr);
+    assert.ok(!existsSync(join(runtimeDir, 'events.log')));
+    assert.match(run.stderr, /could not be run/);
+  });
+
+  it('names the stop command that cannot be run, as when the checkout is gone', () => {
+    writeProjectConfig(runtimeDir);
+    const run = takeStackAfter(
+      describeStopCommand({
+        checkout: join(runtimeDir, 'removed-checkout'),
+        command: 'docker rm --force notes',
+      }),
+    );
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(
+      run.stderr,
+      /could not be run in .*removed-checkout; run it by hand: docker rm --force notes/,
+    );
+    assert.match(run.stdout, /took the stack/);
+  });
+
+  it('is kept where only the user can write', () => {
+    assert.equal(takeStackAfter(null).status, 0);
+    assert.equal(statSync(stackDir).mode & 0o777, 0o700);
+  });
+
+  it('is refused from a folder somebody else owns', () => {
+    const run = takeStack({ XDG_RUNTIME_DIR: '/usr' });
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /\/usr is not a folder of yours/);
+  });
+
+  it('is refused from a folder or a file that is a link', () => {
+    const elsewhere = join(runtimeDir, 'elsewhere');
+    mkdirSync(elsewhere);
+    symlinkSync(elsewhere, stackDir);
+    assert.match(takeStackAfter(null).stderr, /ptah is not a folder of yours/);
+
+    rmSync(stackDir);
+    mkdirSync(stackDir);
+    writeFileSync(join(elsewhere, 'list'), 'stop-command touch\n');
+    symlinkSync(
+      join(elsewhere, 'list'),
+      join(stackDir, 'some-stack.leftovers'),
+    );
+    assert.match(takeStackAfter(null).stderr, /is not a file of yours/);
+  });
+});
+
+describe('whether the app’s server used the clock', () => {
+  function askWhetherConfirmed(startCommand) {
+    const workDir = mkdtempSync(join(tmpdir(), 'app-clock-'));
+    try {
+      const run = spawnSync(
+        'bash',
+        [
+          '-c',
+          `set -euo pipefail
+          source "$TOOLS_LIB_DIR/app-name.sh"
+          source "$TOOLS_LIB_DIR/app-stack.sh"
+          SERVER_PORT=8611 WEB_PORT=8610 PULL_REQUEST=7 APP_CLOCK=2027-01-01T09:00:00Z
+          mapfile -t environment < <(app_environment "$PWD" after)
+          env "\${environment[@]}" bash -c "$START"
+          if did_app_confirm_clock after; then echo confirmed; else echo "not confirmed"; fi`,
+        ],
+        {
+          encoding: 'utf8',
+          env: {
+            PATH: process.env.PATH,
+            TOOLS_LIB_DIR,
+            WORK_DIR: workDir,
+            START: startCommand,
+          },
+        },
+      );
+      assert.equal(run.status, 0, run.stderr);
+      return run.stdout.trim();
+    } finally {
+      rmSync(workDir, { recursive: true, force: true });
+    }
+  }
+
+  it('is known only from an app that copies the clock to the file it is given', () => {
+    assert.equal(
+      askWhetherConfirmed(
+        'printf %s "$PTAH_CLOCK" >"$PTAH_CLOCK_CONFIRMATION"',
+      ),
+      'confirmed',
+    );
+    assert.equal(askWhetherConfirmed('true'), 'not confirmed');
+    assert.equal(
+      askWhetherConfirmed('date >"$PTAH_CLOCK_CONFIRMATION"'),
+      'not confirmed',
+    );
   });
 });

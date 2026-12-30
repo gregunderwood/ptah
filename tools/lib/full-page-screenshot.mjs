@@ -15,6 +15,7 @@ const PAGE_SETTLE_MILLISECONDS = 8000;
 const RELAYOUT_SETTLE_MILLISECONDS = 1000;
 const GIVE_UP_AFTER_MILLISECONDS = 120_000;
 const CHROME_EXIT_GRACE_MILLISECONDS = 5000;
+const CLOCK_OFFSET = /[+-]\d{2}:\d{2}$/;
 const DEVTOOLS_LISTENING_PATTERN = /DevTools listening on (ws:\/\/\S+)/;
 
 export function parseArguments(commandLine) {
@@ -42,20 +43,41 @@ export function parseArguments(commandLine) {
 }
 
 // The page's own clock keeps running, from the moment given, so its timers and waits still end.
+// The browser's own Date is kept, and only its idea of now moved, so dates the browser makes itself still match it.
 export function buildClockScript(clock) {
   return `{
-    const millisecondsAhead = ${Date.parse(clock)} - Date.now();
     const RealDate = Date;
-    globalThis.Date = class Date extends RealDate {
-      constructor(...parts) {
-        if (parts.length === 0) super(RealDate.now() + millisecondsAhead);
-        else super(...parts);
-      }
-      static now() {
-        return RealDate.now() + millisecondsAhead;
-      }
+    const readRealNow = RealDate.now;
+    const millisecondsAhead = ${Date.parse(clock)} - readRealNow();
+    const readNow = () => readRealNow() + millisecondsAhead;
+    RealDate.now = readNow;
+    globalThis.Date = new Proxy(RealDate, {
+      apply: () => new RealDate(readNow()).toString(),
+      construct: (target, parts, newTarget) =>
+        Reflect.construct(target, parts.length === 0 ? [readNow()] : parts, newTarget),
+    });
+    RealDate.prototype.constructor = globalThis.Date;
+
+    const formats = Intl.DateTimeFormat.prototype;
+    const { get: readFormat } = Object.getOwnPropertyDescriptor(formats, 'format');
+    Object.defineProperty(formats, 'format', {
+      configurable: true,
+      get() {
+        const format = readFormat.call(this);
+        return (date = readNow()) => format(date);
+      },
+    });
+    const { formatToParts } = formats;
+    formats.formatToParts = function (date = readNow()) {
+      return formatToParts.call(this, date);
     };
   }`;
+}
+
+// Chrome takes an offset as GMT-07:00, so the page's day does not depend on where the shot is taken.
+export function describeClockTimezone(clock) {
+  const offset = CLOCK_OFFSET.exec(clock)?.[0];
+  return offset ? `GMT${offset}` : 'UTC';
 }
 
 export function buildChromeArguments(formFactor, profileFolder) {
@@ -194,6 +216,9 @@ async function captureFullPage(chrome, shot) {
 
 async function setClockAndColorScheme(session, { clock, colorScheme }) {
   if (clock) {
+    await session.send('Emulation.setTimezoneOverride', {
+      timezoneId: describeClockTimezone(clock),
+    });
     await session.send('Page.addScriptToEvaluateOnNewDocument', {
       source: buildClockScript(clock),
     });

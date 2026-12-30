@@ -347,7 +347,11 @@ describe('validatePlan', () => {
   }
 
   it('takes a screenshots item’s clock and colour scheme', () => {
-    for (const clock of ['2027-01-01T09:00:00-07:00', '2027-01-01T16:00Z']) {
+    for (const clock of [
+      '2027-01-01T09:00:00-07:00',
+      '2027-01-01T16:00Z',
+      '2028-02-29T00:30+14:00',
+    ]) {
       assert.equal(
         checkScreenshotConditions({ clock, colorScheme: 'dark' }),
         '',
@@ -360,6 +364,9 @@ describe('validatePlan', () => {
       '2027-01-01',
       '2027-01-01T09:00:00',
       '2027-13-01T09:00:00Z',
+      '2027-02-30T09:00:00Z',
+      '2027-02-29T09:00:00Z',
+      '2027-01-01T09:00:00+15:00',
       'tomorrow',
       1767225600,
     ]) {

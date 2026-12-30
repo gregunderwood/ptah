@@ -48,6 +48,7 @@ ITEM_IS_AFTER_ONLY=()
 ITEM_HAS_HISTORY=()
 ITEM_CLOCKS=()
 ITEM_COLOR_SCHEMES=()
+ITEM_IS_CLOCK_BROWSER_ONLY=()
 ITEM_PAGES=()
 WORK_DIR=""
 BASE_SHA=""
@@ -161,6 +162,7 @@ choose_items() {
       --out "$WORK_DIR/items.json")" ||
       fail "could not read the screenshots items from the plan"
   fi
+  [[ -n "$item_lines" ]] || finish_with_nothing_to_shoot
   local id app marker is_after_only has_history clock color_scheme pages
   while IFS=$'\t' read -r id app marker is_after_only has_history clock color_scheme pages; do
     ITEM_IDS+=("$id")
@@ -173,6 +175,11 @@ choose_items() {
     ITEM_PAGES+=("$pages")
     echo "  $id: $pages, $(describe_mode "$is_after_only")$(describe_history "$has_history")$(describe_clock "${clock#"$UNSET_FIELD"}")$(describe_color_scheme "${color_scheme#"$UNSET_FIELD"}")"
   done <<<"$item_lines"
+}
+
+finish_with_nothing_to_shoot() {
+  say "Every screenshots item in the plan is a stub, so there is nothing to shoot"
+  exit 0
 }
 
 describe_mode() {
@@ -238,10 +245,8 @@ shoot_items_with_app_setting() {
   fi
 }
 
-# The before images are the author's own, so the base is only named, never checked out.
 take_ready_made_images() {
   say "Taking the ready-made images in $READY_MADE_FOLDER"
-  [[ "${ITEM_IS_AFTER_ONLY[0]}" == true ]] || find_base
   node "$SCREENSHOT_ITEMS" take-images --items "$WORK_DIR/items.json" --images "$READY_MADE_FOLDER" \
     --shots "$WORK_DIR/shots" || fail "the images were not posted, for the reason above"
 }
@@ -258,13 +263,16 @@ find_base() {
     fail "cannot find PR #$PULL_REQUEST's merge-base, for the reason above"
 }
 
-# The adapter's start command seeds history itself when PTAH_SEED_HISTORY is 1, and serves as at PTAH_CLOCK when it is set.
+# The adapter's start command seeds history itself when PTAH_SEED_HISTORY is 1, and serves as at PTAH_CLOCK when it is set, copying it to the file PTAH_CLOCK_CONFIRMATION names.
 shoot_checkout() {
   local checkout=$1 side=$2
-  local item_indexes=("${@:3}")
+  local item_indexes=("${@:3}") index
   say "Screenshots of $side$(describe_history "$SHOULD_SEED_HISTORY")$(describe_clock "$APP_CLOCK")$(describe_on_app), from $(git -C "$checkout" rev-parse --short HEAD)"
   start_app "$checkout" "$side" "http://localhost:$WEB_PORT$PTAH_APP_READY_PATH"
   take_screenshots "$side" "${item_indexes[@]}"
+  if ! did_app_confirm_clock "$side"; then
+    for index in "${item_indexes[@]}"; do ITEM_IS_CLOCK_BROWSER_ONLY[index]=true; done
+  fi
   stop_app
 }
 
@@ -393,9 +401,12 @@ describe_plan_item() {
 describe_what_was_taken() {
   local is_after_only=$1
   local storage="Stored in the PR media bucket, which keeps them for $MEDIA_RETENTION_DAYS days."
+  if is_posting_ready_made_images; then
+    describe_ready_made_images "$is_after_only"
+    echo "$storage"
+    return
+  fi
   local source="by \`ptah screenshots\` on a throwaway app started by the project's adapter, with headless Chrome, each the full height of the page."
-  # present reads these words to know the images are ready-made.
-  ! is_posting_ready_made_images || source="outside \`ptah screenshots\`, which posted the images as they were given."
   if [[ "$is_after_only" == true ]]; then
     echo "Taken at \`${HEAD_SHA:0:7}\` $source $storage"
   else
@@ -403,12 +414,33 @@ describe_what_was_taken() {
   fi
 }
 
+# present reads these words to know the images are ready-made, and when they were posted.
+describe_ready_made_images() {
+  local is_after_only=$1
+  echo "**These images were made elsewhere.** \`ptah screenshots\` did not take them: it posted the images as they were given, while this PR's head was \`${HEAD_SHA:0:7}\`, and cannot tell which commit they show."
+  [[ "$is_after_only" == true ]] || echo "Which are before and which after is as their file names say."
+}
+
 describe_conditions() {
   local index=$1
   local clock="${ITEM_CLOCKS[$index]}" color_scheme="${ITEM_COLOR_SCHEMES[$index]}"
   [[ -n "$clock$color_scheme" ]] || return 0
   echo
-  echo "Shot${clock:+ with the clock at \`$clock\`}${clock:+${color_scheme:+ and}}${color_scheme:+ in the $color_scheme colour scheme}."
+  if is_posting_ready_made_images; then
+    echo "The plan asks for${clock:+ the clock at \`$clock\`}${clock:+${color_scheme:+ and}}${color_scheme:+ the $color_scheme colour scheme}. Whether the images were made so is not known."
+    return
+  fi
+  echo "Shot${clock:+ with the browser clock at \`$clock\`}${clock:+${color_scheme:+ and}}${color_scheme:+ in the $color_scheme colour scheme}."
+  [[ -z "$clock" ]] || describe_server_clock "$index"
+}
+
+describe_server_clock() {
+  local index=$1
+  if [[ "${ITEM_IS_CLOCK_BROWSER_ONLY[$index]:-false}" == true ]]; then
+    echo "The clock was set in the browser only: the app did not confirm that its server used it."
+  else
+    echo "The app confirmed that its server used the same clock."
+  fi
 }
 
 write_before_and_after_table() {

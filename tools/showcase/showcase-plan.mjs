@@ -38,7 +38,7 @@ const KEBAB_CASE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const LOOKS_LIKE_PATH = /^[\w./-]+\/[\w.-]+$/;
 // A clock with no UTC offset would mean another moment on each machine.
 const CLOCK =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
+  /^(?<day>\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/;
 const VITEST_SPEC = /\.(?:spec|test)\.[cm]?[jt]sx?$/;
 const API_PATH_PREFIX = '/';
 const PLAN_FENCE = new RegExp(
@@ -401,10 +401,16 @@ function checkScreenshotDetails(details) {
 }
 
 function isClock(clock) {
+  if (!isFilledString(clock)) return false;
+  const day = CLOCK.exec(clock)?.groups.day;
+  return Boolean(day && !Number.isNaN(Date.parse(clock)) && isCalendarDay(day));
+}
+
+// Date.parse takes 30 February for 2 March.
+function isCalendarDay(day) {
+  const moment = new Date(`${day}T00:00:00Z`);
   return (
-    isFilledString(clock) &&
-    CLOCK.test(clock) &&
-    !Number.isNaN(Date.parse(clock))
+    !Number.isNaN(moment.getTime()) && moment.toISOString().startsWith(day)
   );
 }
 
