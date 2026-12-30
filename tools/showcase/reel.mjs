@@ -372,7 +372,7 @@ function describeDownloadedMedia(mediaFiles) {
   return Object.fromEntries(
     Object.entries(mediaFiles).map(([url, file]) => [
       url,
-      { seconds: isVideo(file) ? measureMediaSeconds(file) : null },
+      { file, seconds: isVideo(file) ? measureMediaSeconds(file) : null },
     ]),
   );
 }
