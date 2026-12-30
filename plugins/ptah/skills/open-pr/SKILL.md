@@ -176,7 +176,8 @@ gate, push, and capture again what `ptah present stale <pr>` lists.
 only when the lower branch is deleted. Otherwise your PR would merge into the lower branch, never
 reach `main`, and leave its issue open.
 
-1. Change the base, then merge `main` in. Note your branch's last commit first, for step 3:
+1. Change the base, then merge `main` in. Never rebase instead: it replaces the commits the review
+   rounds and the evidence name. Note your branch's last commit first, for step 3:
 
    ```bash
    git rev-parse HEAD
@@ -204,4 +205,5 @@ reach `main`, and leave its issue open.
    `origin/<lower branch>`.
 
 4. Take the `Stacked on` line out of the body, run the gate, push, and capture again what
-   `ptah present stale <pr>` lists. This is not a new review round.
+   `ptah present stale <pr>` lists. If the PR was already presented, present it again. This is not a
+   new review round.
