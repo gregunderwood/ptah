@@ -9,6 +9,7 @@ import {
   ON_SCREEN_WORDS_AT_MOST,
   describeExchangeStatus,
   findWordyScenes,
+  isPlannedProof,
   shortenCommit,
 } from './storyboard.mjs';
 import { FRAME_SIZE } from './video-encoding.mjs';
@@ -396,26 +397,34 @@ function renderSafety(scenes) {
   ];
 }
 
-function renderRule({ invariant, isProven }) {
+function renderRule({ invariant, isProven, isFailed }) {
   if (isProven) return escapeHtml(invariant);
-  return `${escapeHtml(invariant)} <strong class="unproven">Not proven yet.</strong>`;
+  const verdict = isFailed ? 'Proof failed.' : 'Not proven yet.';
+  return `${escapeHtml(invariant)} <strong class="unproven">${verdict}</strong>`;
 }
 
 // The plan names each rule's proof before the work, so one no capture shows is only a plan.
-function renderSafetyProof({ proof, shownBy }) {
-  const status = shownBy
-    ? escapeHtml(shownBy)
-    : '<strong class="unproven">planned, and no capture shows it</strong>';
-  return `<li>${escapeHtml(proof)}, ${status}</li>`;
+function renderSafetyProof(proof) {
+  return `<li>${escapeHtml(proof.proof)}, ${renderProofStatus(proof)}</li>`;
 }
 
-// Printed for the presenter rather than shown to the reader, who can do nothing about it.
+function renderProofStatus({ shownBy, failedBy }) {
+  if (failedBy) {
+    return `<strong class="unproven">failed: ${escapeHtml(failedBy)}</strong>`;
+  }
+  if (shownBy) return escapeHtml(shownBy);
+  return '<strong class="unproven">planned, and no capture shows it</strong>';
+}
+
+// Printed for the presenter rather than shown to the reader, who can do nothing about it. One the PR has some evidence for is printed with why instead.
 export function describeUnmatchedProofs(storyboard) {
+  const explained = (storyboard.unprovenProofs ?? []).map(({ proof }) => proof);
   return storyboard.scenes
     .filter(({ layout }) => layout === 'safety')
     .flatMap(({ id, content }) =>
       content.proofs
-        .filter(({ shownBy }) => !shownBy)
+        .filter(isPlannedProof)
+        .filter(({ proof }) => !explained.includes(proof))
         .map(
           ({ proof }) =>
             `Safety item ${id} names ${proof}, which no capture on the PR shows, so the page says it is planned and not proven.`,
