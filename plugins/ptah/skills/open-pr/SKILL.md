@@ -168,42 +168,53 @@ shows only this PR's change.
 **Open it** with `gh pr create --base <lower branch>`, and put
 `Stacked on #<lower PR>; merge that first.` at the top of the body, above `Closes #N.`
 
-**When the lower PR gains commits**, merge its branch into yours, as often as it happens. Take
-`main`'s changes the same way, through the lower branch, never from `main` directly. Then run the
-gate, push, and capture again what `ptah present stale <pr>` lists.
+**When the lower PR gains commits**, merge its branch into yours with `git merge --signoff`, as often
+as it happens. Take `main`'s changes the same way, through the lower branch, never from `main`
+directly. Then run the gate, push, and [refresh the evidence](#refresh-the-evidence).
 
-**When the lower PR merges**, move yours to `main` before it is merged. GitHub does that by itself
-only when the lower branch is deleted. Otherwise your PR would merge into the lower branch, never
-reach `main`, and leave its issue open.
+**When the lower PR merges**, take every step below before yours is merged. Until its base is `main`,
+your PR would merge into the lower branch, never reach `main`, and leave its issue open. If the lower
+branch was deleted, GitHub has already changed the base, but nothing else: take the steps all the same.
 
-1. Change the base, then merge `main` in. Never rebase instead: it replaces the commits the review
-   rounds and the evidence name. Note your branch's last commit first, for step 3:
+1. Merge in the lower PR's last commit, in case it gained some you never took. Otherwise step 3 can
+   undo them. Note both commits this prints, the lower PR's last and then yours, for step 4:
 
    ```bash
-   git rev-parse HEAD
+   git fetch origin pull/<lower PR>/head
+   git merge --signoff FETCH_HEAD
+   git rev-parse FETCH_HEAD HEAD
+   ```
+
+2. Change the base, then merge `main` in. Never rebase instead: it replaces the commits the review
+   rounds and the evidence name.
+
+   ```bash
    gh api -X PATCH repos/{owner}/{repo}/pulls/<pr> -f base=main
-   git fetch origin
-   git merge origin/main
+   git fetch origin main
+   git merge --signoff origin/main
    ```
 
-2. Resolve any conflict. After a squash merge, `main` holds the lower PR's lines as one new commit,
-   so git can report a conflict on lines you already have. Keep your side of those, and keep both
-   sides of any other change on `main`.
-3. Commit the merge, then check that only your PR's change is left. This compares it before and
-   after the merge, and works however often the lower branch was merged in:
+3. Resolve any conflict, and finish with `git commit -s`. After a squash merge, `main` holds the lower
+   PR's lines as one new commit, so git can report a conflict on lines you already have. Keep your
+   side of those, and keep both sides of any other change on `main`.
+4. Check that only your PR's change is left, by comparing it before and after the merge. This works
+   however often the lower branch was merged in:
 
    ```bash
-   diff <(git diff origin/<lower branch>...<noted commit> | grep '^[-+]') \
-        <(git diff origin/main...HEAD | grep '^[-+]')
+   list_change() { git diff --no-renames --name-status "$1"; git diff --no-renames "$1" | grep '^[-+]'; }
+   diff <(list_change <lower PR's last commit>...<your noted commit>) <(list_change origin/main...HEAD)
    ```
 
-   No output means nothing else is left. Read any line it prints: it should come only from a line
-   that both you and another change on `main` touched. The merge can also drop or undo your change
-   without a conflict: a file you deleted comes back when the squash added it. Fix that, commit and
-   check again. If the lower branch is gone, use the commit
-   `gh pr view <lower PR> --json headRefOid --jq .headRefOid` prints in place of
-   `origin/<lower branch>`.
+   No output means nothing else is left. Read any line it prints: it should come only from a line, or
+   a binary file, that both you and another change on `main` touched. The merge can also undo your
+   change without a conflict: a file you deleted comes back when the squash added it. Fix that,
+   commit and check again.
 
-4. Take the `Stacked on` line out of the body, run the gate, push, and capture again what
-   `ptah present stale <pr>` lists. If the PR was already presented, present it again. This is not a
-   new review round.
+5. Take the `Stacked on` line out of the body, run the gate, push, and
+   [refresh the evidence](#refresh-the-evidence). If the PR was already presented, present it again.
+   This is not a new review round.
+
+### Refresh the evidence
+
+Capture again what `ptah present stale <pr>` lists. Skip this when the plan has no showcase: there is
+nothing to capture, and the command refuses a docs-only PR.

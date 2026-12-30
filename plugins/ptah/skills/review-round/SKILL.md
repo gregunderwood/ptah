@@ -20,7 +20,8 @@ set and the change touches anything its `safety.triggers` name, read that doc fi
 
 - **Review only the PR's own diff against its base**, `git diff origin/<base>...HEAD`. The base of a
   stacked PR is another PR's branch. A finding about that lower PR goes on the lower PR: in its next
-  round, or in a plain comment if its review has ended.
+  round, or in a plain comment if its review has ended. That comment reopens nothing, so if the
+  finding is blocking or important, tell the user too.
 - **Round 1 reviews the whole PR**, its evidence included.
 - **Every round names the commit it reviewed.** If the head moves before you post, review the new
   commits too and name the last one.
