@@ -1,5 +1,5 @@
 {
-  "description": "Gives every session the shared rules and the development cycle, again after a clear or a compaction, says when the ptah tools on the PATH are missing or not the plugin's version, and refuses a shell command that breaks a rule no session may break.",
+  "description": "Gives every session the shared rules and the development cycle, again after a clear or a compaction, says when the ptah tools on the PATH are missing or are not one release with the plugin and the project's pin, and refuses a shell command that breaks a rule no session may break.",
   "hooks": {
     "SessionStart": [
       {

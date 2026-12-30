@@ -1,0 +1,86 @@
+import { execFileSync } from 'node:child_process';
+import { lstatSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { replaceFile } from '../lib/replace-file.mjs';
+
+const JSON_INDENT = 2;
+const MARKETPLACE_NAME = 'ptah';
+const NAMES_PTAH = /\bptah\b/i;
+
+export function movePin(settingsPath, tag) {
+  const text = readFileSync(settingsPath, 'utf8');
+  replaceFile(settingsPath, moveRefInText(text, tag));
+}
+
+// Changes only the ref's own characters where it can, so the project's formatting survives.
+export function moveRefInText(text, tag) {
+  const settings = JSON.parse(text);
+  const source = settings.extraKnownMarketplaces[MARKETPLACE_NAME].source;
+  const previousTag = source.ref;
+  source.ref = tag;
+  const candidates = [...text.matchAll(/"ref"\s*:\s*"([^"]*)"/g)]
+    .filter(([, ref]) => ref === previousTag)
+    .map((match) => {
+      const pair = match[0];
+      const movedPair = pair.replace(`"${previousTag}"`, () => `"${tag}"`);
+      return (
+        text.slice(0, match.index) +
+        movedPair +
+        text.slice(match.index + pair.length)
+      );
+    });
+  return (
+    candidates.find((candidate) =>
+      isDeepStrictEqual(JSON.parse(candidate), settings),
+    ) ?? `${JSON.stringify(settings, null, JSON_INDENT)}\n`
+  );
+}
+
+// Lines of the project's tracked Markdown that name ptah and the tag it is pinned to.
+export function findDocLines(projectRoot, pinnedTag) {
+  return listTrackedMarkdown(projectRoot).flatMap((path) =>
+    readFileSync(join(projectRoot, path), 'utf8')
+      .split('\n')
+      .map((line, index) => ({ path, lineNumber: index + 1, line }))
+      .filter(({ line }) => namesPinnedPtah(line, pinnedTag)),
+  );
+}
+
+export function moveDocLines(projectRoot, docLines, pinnedTag, tag) {
+  for (const path of new Set(docLines.map((docLine) => docLine.path))) {
+    const filePath = join(projectRoot, path);
+    const movedLines = readFileSync(filePath, 'utf8')
+      .split('\n')
+      .map((line) =>
+        namesPinnedPtah(line, pinnedTag)
+          ? line.replace(matchTag(pinnedTag), () => tag)
+          : line,
+      );
+    replaceFile(filePath, movedLines.join('\n'));
+  }
+}
+
+function namesPinnedPtah(line, pinnedTag) {
+  return NAMES_PTAH.test(line) && matchTag(pinnedTag).test(line);
+}
+
+function matchTag(tag) {
+  return new RegExp(
+    String.raw`(?<![\w.-])${tag.replaceAll('.', String.raw`\.`)}(?![\w-]|\.\d)`,
+    'g',
+  );
+}
+
+function listTrackedMarkdown(projectRoot) {
+  return execFileSync('git', ['-C', projectRoot, 'ls-files', '-z', '*.md'], {
+    encoding: 'utf8',
+  })
+    .split('\0')
+    .filter((path) => path && isFileOfItsOwn(join(projectRoot, path)));
+}
+
+// A tracked file can be deleted, or a link to another tracked one.
+function isFileOfItsOwn(path) {
+  return lstatSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+}
