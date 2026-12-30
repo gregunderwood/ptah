@@ -9,9 +9,9 @@ The review loop runs for at most three rounds, or two when the showcase plan's `
 `docs-only`. It ends when a round finds nothing or only nits, or when the last round's blocking and
 important findings are all answered fixed. There is never a round past that cap.
 
-Start round 1's reviewer on the plan's `models.firstReviewer.model` when it has one, and every other
-round's on `models.reviewer.model`. With no plan, choose by the `ptah:plan-showcase` skill's step
-5 and say which model and why when starting it.
+Start each round's reviewer as the agent `ptah plan agents <issue>` names for that round, and pass no
+model: the agent has its own. With no plan, choose one by the `ptah:plan-showcase` skill's step 5 and
+say which and why when starting it.
 
 ## As the reviewer
 
@@ -164,8 +164,8 @@ gh api repos/{owner}/{repo}/collaborators/<login>/permission --jq .permission
 
 ## As the author, after a round with blocking or important findings
 
-The author fixes and answers on the plan's `models.builder.model`. With no plan, say which model
-and why when starting it.
+The author who fixes and answers is the builder agent `ptah plan agents <issue>` names. With no plan,
+say which agent and why when starting it.
 
 1. Fix every blocking and important finding, or reply saying why it is declined.
 2. Run the gate (see the `ptah:open-pr` skill, step 1) and push.

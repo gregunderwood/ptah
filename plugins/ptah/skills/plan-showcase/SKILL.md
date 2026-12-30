@@ -102,10 +102,10 @@ A plan already on its issue from before ratings stays valid without a `size`, an
 **If the issue is `large`, first ask whether it should be split.** If parts of it could be merged and
 used on their own, tell the user which, and plan each as its own issue once they agree.
 
-Whoever starts the builder or the reviewers for the issue starts them on the plan's model for that
-role: anything that builds or fixes runs on the builder's model, the design check and round 1 on the
-first reviewer's when there is one, and every other review on the reviewer's. With no plan, choose by
-the same rule and say which model and why when starting it.
+The plugin ships an agent for each role and model, such as `ptah:builder-opus`, with its model already
+set. `ptah plan agents <n>` prints which to start for the build, the design check and each review
+round. Start that agent and pass no model of your own, which would override the agent's. With no plan,
+choose by the same rule and say which agent and why when starting it.
 
 ## 6. Write the story
 
@@ -215,7 +215,7 @@ and the same comment is updated.
 - For a `large` issue, [check its design](#11-check-a-large-issues-design) next.
 - `ptah plan ready <n>` says whether the build can start, and fails while it cannot. Run it before
   writing any code.
-- The implementation builds the obligations along with the change, on the plan's builder model.
+- The implementation builds the obligations along with the change, by the plan's builder agent.
 - When the PR opens, the `ptah:open-pr` skill captures the rest.
 
 ## 11. Check a large issue's design
@@ -226,7 +226,7 @@ someone other than its author.
 1. **The builder writes the design** as a comment on the issue, about a page, headed `## Design`. It
    covers the parts and what each does, what is shared, what can fail and how it recovers, and what
    was considered and dropped.
-2. **A fresh reviewer, on the plan's `models.firstReviewer.model`, answers it** in a comment on the
+2. **A fresh reviewer, the design check agent `ptah plan agents <n>` names, answers it** in a comment on the
    issue, reading the code the design touches. Its findings take the ratings and the shape of a
    review round, `Count:` line included, under a heading of its own:
 

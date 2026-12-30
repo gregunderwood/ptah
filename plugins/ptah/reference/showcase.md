@@ -149,6 +149,7 @@ ptah plan check <plan.json>          # refuses an invalid plan or one the adapte
 ptah plan render <plan.json>         # prints the comment
 ptah plan post <issue> <plan.json>   # posts it, or updates the issue's plan comment
 ptah plan read <issue>               # prints the issue's plan as JSON
+ptah plan agents <issue>             # prints the plugin's agent to start for the build, the design check and each round
 ptah plan ready <issue>              # fails while a large issue's design is not checked, so run it before building
 ```
 

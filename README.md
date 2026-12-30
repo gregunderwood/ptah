@@ -8,8 +8,9 @@ It comes in two parts, both installed once per machine and pinned to the same re
 skills and the tools they call always agree:
 
 - **A Claude Code plugin**, from this repo as its own marketplace. It gives every session the
-  shared rules and the development cycle, and the five skills that run it: `ptah:plan-showcase`,
-  `ptah:open-pr`, `ptah:review-round`, `ptah:present` and `ptah:handoff`.
+  shared rules and the development cycle, the five skills that run it: `ptah:plan-showcase`,
+  `ptah:open-pr`, `ptah:review-round`, `ptah:present` and `ptah:handoff`, and the builder and
+  reviewer agents they start.
 - **A Node package of the tools**, installed globally and run as `ptah <command>` from the `PATH`.
 
 A small adapter in each project, `ptah.config.json`, tells both what that project is: how to start
@@ -65,6 +66,12 @@ Or in Claude Code, with `/plugin marketplace add gregunderwood/ptah#v0.10.0`, th
 
 Then `/ptah:plan-showcase`, `/ptah:open-pr`, `/ptah:review-round`, `/ptah:present` and
 `/ptah:handoff` are available, and Claude uses them when the work calls for them.
+
+**Which model does the work.** The plugin ships an agent for each role and model in
+[plugins/ptah/agents](plugins/ptah/agents), such as `ptah:builder-opus` and `ptah:reviewer-sonnet`,
+with the model fixed in its definition. `ptah plan agents <issue>` names the ones an issue's plan
+calls for. No ptah agent belongs in `~/.claude/agents/`: if a machine has one from before, such as
+`docs-reviewer`, delete it, since `ptah:reviewer-sonnet` replaces it.
 
 **How the rules reach every session.** A plugin cannot ship a CLAUDE.md, so the plugin has a
 `SessionStart` hook, [plugins/ptah/hooks/hooks.json](plugins/ptah/hooks/hooks.json), that prints
@@ -455,6 +462,7 @@ with a masked password, and open on `bench-box`, the fixture's dev box, or `prod
 refused host, which are refused as the showcase reference describes. `on-numbered-host` opens on
 a box given by number, which is refused everywhere, and
 `fixture/stand-ins/try-numbered-hosts.sh refused` tries more of those in both recording modes.
+`fixture/stand-ins/name-the-agents.sh` prints the agents two plans call for, and
 `fixture/stand-ins/rate-and-check-a-design.sh` runs `ptah plan` on a plan with no size rating, and on
 a large issue before and after its design is checked.
 
