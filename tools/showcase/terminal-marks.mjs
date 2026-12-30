@@ -128,8 +128,17 @@ export function placeSteps(session, steps) {
     captions,
     timelapses,
     outputDelays,
-    ...(Object.keys(cut).length > 0 ? { cut } : {}),
+    ...describeCut(cut, toMilliseconds(printed.outputEvents[0]?.seconds ?? 0)),
   };
+}
+
+// Marks at one moment, as when a command prints everything in one burst, leave nothing to show, so nothing is cut.
+function describeCut(cut, firstPrintedMilliseconds) {
+  if (Object.keys(cut).length === 0) return {};
+  const { startMilliseconds = firstPrintedMilliseconds, stopMilliseconds } =
+    cut;
+  const isNothingBetween = stopMilliseconds <= startMilliseconds;
+  return isNothingBetween ? { emptyCut: cut } : { cut };
 }
 
 // A plain command is shown above its output, and a word of it is not a mark in what it printed.
@@ -438,6 +447,7 @@ export function describeMarks(marks, steps) {
     })),
     ...unsqueezed,
     ...describeCutMarks(marks.cut),
+    ...describeEmptyCut(marks.emptyCut),
   ]
     .sort((first, second) => first.line - second.line)
     .map((mark) => `  line ${mark.line}: ${mark.description}`);
@@ -477,6 +487,21 @@ function describeCutMarks({
             description: `the video stops at ${formatMilliseconds(stopMilliseconds)}`,
           },
         ]),
+  ];
+}
+
+function describeEmptyCut(emptyCut) {
+  if (!emptyCut) return [];
+  const { stopMilliseconds, startLine, stopLine } = emptyCut;
+  const videoStart =
+    startLine === undefined
+      ? 'the recording starts'
+      : `line ${startLine} starts it`;
+  return [
+    {
+      line: stopLine,
+      description: `warning: the video would stop at ${formatMilliseconds(stopMilliseconds)}, the moment ${videoStart}, so nothing is cut and the whole recording is shown`,
+    },
   ];
 }
 

@@ -20,6 +20,7 @@ export const DECK_PAGE_FILE = 'index.html';
 export const DECK_STYLESHEET_FILE = 'deck.css';
 // The folder beside the page that holds the presenter's crops, uploaded with it.
 export const CROPS_FOLDER = 'crops';
+const CHANGED_PARTS_SHOWN_AT_MOST = 3;
 
 const LESSON_ID = 'lesson';
 const LESSON_PROBLEM_ID = 'lesson-problem';
@@ -249,27 +250,52 @@ function renderScreenshots({ content }) {
       ]
     : [['after', 'As it is now']];
   return Object.keys(FORM_FACTORS).flatMap((formFactor) =>
-    renderFigures(
-      formFactor,
-      sides.map(([side, label]) => ({
-        url: content[formFactor][side],
-        caption: formFactor === 'phone' ? `${label}, on a phone` : label,
-        alt: `${content.page} at ${formFactor} width, ${side}`,
-        crop: describeCrop(content, formFactor, side),
-      })),
+    listShownParts(content, formFactor).flatMap((part) =>
+      renderFigures(
+        formFactor,
+        sides.map(([side, label]) => ({
+          url: content[formFactor][side],
+          caption: [
+            label,
+            ...(formFactor === 'phone' ? ['on a phone'] : []),
+            ...(part.description ? [part.description] : []),
+          ].join(', '),
+          alt: `${content.page} at ${formFactor} width, ${side}`,
+          crop: describeCrop(part.area, content[formFactor].sizes?.[side]),
+        })),
+      ),
     ),
   );
 }
 
-// The presenter's area wins over the one found by comparing the two pictures, and null there shows the whole page.
-export function findShownArea({ crop, ...content }, formFactor) {
-  if (crop && formFactor in crop) return crop[formFactor];
-  return content[formFactor].changedArea ?? null;
+// The presenter's area wins over the ones found by comparing the two pictures, and null there shows the whole page.
+export function listShownParts(content, formFactor) {
+  const wholePage = { area: null, description: null };
+  const canPlaceAnArea = Boolean(content[formFactor].sizes);
+  if (content.crop === null || !canPlaceAnArea) return [wholePage];
+  const chosenArea = content.crop?.[formFactor];
+  if (chosenArea)
+    return [{ area: chosenArea, description: 'part of the page' }];
+  const { changedAreas = [] } = content[formFactor];
+  if (chosenArea === null || changedAreas.length === 0) return [wholePage];
+  if (changedAreas.length > CHANGED_PARTS_SHOWN_AT_MOST) {
+    return [
+      {
+        area: null,
+        description: `the whole page, which changed in ${changedAreas.length} places`,
+      },
+    ];
+  }
+  if (changedAreas.length === 1) {
+    return [{ area: changedAreas[0], description: 'the part that changed' }];
+  }
+  return changedAreas.map((area, index) => ({
+    area,
+    description: `part ${index + 1} of the ${changedAreas.length} that changed`,
+  }));
 }
 
-function describeCrop(content, formFactor, side) {
-  const area = findShownArea(content, formFactor);
-  const size = content[formFactor].sizes?.[side];
+function describeCrop(area, size) {
   return area && size ? { area, size } : null;
 }
 
@@ -311,7 +337,7 @@ function renderCroppedFigure({ url, caption, alt, crop: { area, size } }) {
     `left:${describeShare(-area.x, area.width)}`,
     `top:${describeShare(-area.y, area.height)}`,
   ].join(';');
-  return `<figure><figcaption>${escapeHtml(caption)}, the part that changed</figcaption><a class="crop" style="${frameStyle}" href="${escapeAttribute(url)}"><img style="${pictureStyle}" src="${escapeAttribute(url)}" alt="${escapeAttribute(alt)}" loading="lazy"></a></figure>`;
+  return `<figure><figcaption>${escapeHtml(caption)}</figcaption><a class="crop" style="${frameStyle}" href="${escapeAttribute(url)}"><img style="${pictureStyle}" src="${escapeAttribute(url)}" alt="${escapeAttribute(alt)}" loading="lazy"></a></figure>`;
 }
 
 function describeShare(length, whole) {
@@ -626,7 +652,7 @@ export function listPicturesToCrop(storyboard) {
 }
 
 function findScreenshotToCrop(content) {
-  if (content.focus || findShownArea(content, 'desktop')) return null;
+  if (content.focus || isShownCropped(content, 'desktop')) return null;
   const shownWidth = content.hasBefore
     ? WIDTHS_ON_PAGE.pair
     : WIDTHS_ON_PAGE.alone;
@@ -636,6 +662,10 @@ function findScreenshotToCrop(content) {
     cropField: 'focus',
     drawnPercent: describePercent(shownWidth, FORM_FACTORS.desktop.width),
   };
+}
+
+function isShownCropped(content, formFactor) {
+  return listShownParts(content, formFactor).every(({ area }) => area);
 }
 
 function findRecordingToCrop(content) {

@@ -155,7 +155,12 @@ export function cutToMarks(frames, marks) {
   const endMilliseconds = toMilliseconds(
     lastFrame.seconds + lastFrame.duration,
   );
-  const { startMilliseconds, stopMilliseconds = endMilliseconds } = marks.cut;
+  const { stopMilliseconds = endMilliseconds } = marks.cut;
+  // Output that changed nothing on the screen draws no frame, so a start after the last one shows that one.
+  const startMilliseconds = Math.min(
+    marks.cut.startMilliseconds,
+    toMilliseconds(lastFrame.seconds),
+  );
   const isStopped = stopMilliseconds < endMilliseconds;
   const moveBack = (milliseconds) =>
     Math.max(0, milliseconds - startMilliseconds);

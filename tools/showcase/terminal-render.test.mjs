@@ -209,6 +209,15 @@ describe('cutting a clip to its marks', () => {
     assert.equal(cutToMarks(recorded, MARKS).frames, recorded);
   });
 
+  it('shows the last picture when it starts after the last thing drawn', () => {
+    const { frames } = cutBetween({ startMilliseconds: 60_000 });
+
+    assert.deepEqual(
+      frames.map((frame) => frame.duration),
+      [LAST_FRAME_HOLD_SECONDS],
+    );
+  });
+
   it('is announced by the first picture with something printed, not by the last', () => {
     const frames = planFrames(
       buildSession([

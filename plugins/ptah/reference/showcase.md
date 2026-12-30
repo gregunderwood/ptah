@@ -280,7 +280,8 @@ ptah video 164 [spec...]                  # the end-to-end specs at test speed
   and the same on `caption`, `click`, `choose`, `waitFor` and `emphasis`. The part is shown up to twice as
   large from the moment the step starts, and the picture goes back to the whole page as it ends, or
   straight to the next part when the next step zooms too. A caption zooms on what the step after it
-  acts on. Give `zoom` a locator, `{ zoom: (page) => page.getByRole('dialog') }`, to show more or
+  acts on, or shows the whole page, with a warning, when that is not on the page yet. A `waitFor` keeps in
+  view both where it starts and where what it waits for ends up. Give `zoom` a locator, `{ zoom: (page) => page.getByRole('dialog') }`, to show more or
   something else. In a scene that zooms, the captions are drawn on the finished picture, so none is
   enlarged or cut off, and one sits at the top where the part shown would be under it. Zoom wherever
   the app's own text has to be read: at the whole page's size it cannot be, on a phone or in a
@@ -503,7 +504,8 @@ follows, cut the video to what happened between them:
 The video opens with what was on the screen by the first mark, under the line in force there, and rests
 on the second. Either may be left out. The whole recording is kept beside it, silent, and the comment and
 the presentation say how much is shown and link to it. A `say` cut away is never seen or heard, and the
-console names it. A video over a minute long with neither is warned about.
+console names it. When both land on one moment, as when a command prints everything at once, nothing is
+cut and the console names the line. A video over a minute long with neither is warned about.
 
 Marks printed close together, as a script prints in bursts, are pulled apart in the video, for a
 typed session too: each caption is up for at least a second, and spoken, before the output after its
@@ -769,9 +771,13 @@ ptah present offline <stub.json>     # builds the storyboard and page from a stu
   prints each one, so the presenter can capture it or leave it.
 - **Before and after are shown at the part that changed**, cropped to the same area of both, with each
   whole page one click away. The two pictures are compared, from the top down and from the foot up, so
-  what an added part only pushed down is not called changed. A change too tall to read is shown from its
-  start. Set `content.crop` in `narration.json` to choose the area, in the picture's own pixels, or to
-  `null` for the whole page: `{ "desktop": { "x": 0, "y": 640, "width": 900, "height": 400 }, "phone": null }`.
+  what an added part only pushed down is not called changed. No change is cut: a tall one is shown whole,
+  up to three changes far apart are each shown and counted, and with more the whole page is shown, saying
+  in how many places it changed. Between pages of different heights all that lies between the first
+  change and the last is one part. Set `content.crop` in `narration.json` to choose the area, in the
+  picture's own pixels, or to `null` for the whole page, on both sizes or on one:
+  `{ "desktop": { "x": 0, "y": 640, "width": 900, "height": 400 }, "phone": null }`. It also crops a page
+  with nothing before it. An area outside the picture stops `ptah present`.
 - **A video fills the page's width and opens on its first meaningful picture**, never on how it ends, with
   its chapters out of sight until asked for. A recording cut to its marks says how much of it is shown.
 - **A part with only a title that speaks for over ten seconds is warned about**, since a reel says it

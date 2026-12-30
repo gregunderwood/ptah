@@ -272,6 +272,29 @@ describe('start and stop', () => {
     });
   });
 
+  for (const [moment, stepsText, message] of [
+    [
+      'the start',
+      'start\nwait a.txt\nstop\n',
+      /line 3: warning: .* the moment line 1 starts it, so nothing is cut/,
+    ],
+    [
+      'the recording’s own start',
+      'stop\n',
+      /line 1: warning: .* the moment the recording starts, so nothing is cut/,
+    ],
+  ]) {
+    it(`cut nothing when the stop lands on the moment of ${moment}, naming the line`, () => {
+      const { steps } = parseTypedSteps(stepsText);
+      const session = { events: [printed(0.5, 'a.txt\r\ndone\r\n')] };
+
+      const marks = placeSteps(session, steps);
+
+      assert.equal(marks.cut, undefined);
+      assert.match(describeMarks(marks, steps).join('\n'), message);
+    });
+  }
+
   it('name the lines they cut away', () => {
     const described = describeMarks(
       place(CUT_STEPS),

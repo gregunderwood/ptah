@@ -4,30 +4,42 @@ export function keepWithin(value, lowest, highest) {
   return Math.min(Math.max(value, lowest), highest);
 }
 
+export function coverBoxes(boxes) {
+  const x = Math.min(...boxes.map((box) => box.x));
+  const y = Math.min(...boxes.map((box) => box.y));
+  return {
+    x,
+    y,
+    width: Math.max(...boxes.map((box) => box.x + box.width)) - x,
+    height: Math.max(...boxes.map((box) => box.y + box.height)) - y,
+  };
+}
+
 // clearBelowShare is the share of the view, from the bottom up, that something drawn over the picture may cover.
 export function fitView(
   boxes,
   { frame, narrowestWidth, marginPixels, clearBelowShare = 0 },
 ) {
   const aspect = frame.width / frame.height;
-  const left = Math.min(...boxes.map((box) => box.x));
-  const top = Math.min(...boxes.map((box) => box.y));
-  const right = Math.max(...boxes.map((box) => box.x + box.width));
-  const bottom = Math.max(...boxes.map((box) => box.y + box.height));
+  const subject = coverBoxes(boxes);
   const clearShare = 1 - clearBelowShare;
   const width = Math.min(
     Math.max(
       narrowestWidth,
-      right - left + 2 * marginPixels,
-      ((bottom - top + 2 * marginPixels) / clearShare) * aspect,
+      subject.width + 2 * marginPixels,
+      ((subject.height + 2 * marginPixels) / clearShare) * aspect,
     ),
     frame.width,
   );
   const height = width / aspect;
   return {
-    x: keepWithin((left + right - width) / 2, 0, frame.width - width),
+    x: keepWithin(
+      subject.x + (subject.width - width) / 2,
+      0,
+      frame.width - width,
+    ),
     y: keepWithin(
-      (top + bottom - height * clearShare) / 2,
+      subject.y + (subject.height - height * clearShare) / 2,
       0,
       frame.height - height,
     ),

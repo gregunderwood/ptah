@@ -342,7 +342,7 @@ describe('the proof below it', () => {
       Object.assign(
         findScene(edited, 'pr-screenshots-nodes-sample-node').content.desktop,
         {
-          changedArea,
+          changedAreas: [changedArea],
           sizes: {
             before: { width: 1200, height: 1500 },
             after: { width: 1200, height: 1800 },
@@ -374,7 +374,9 @@ describe('the proof below it', () => {
           'pr-screenshots-nodes-sample-node',
         );
         const size = { width: 1200, height: 1500 };
-        content.desktop.changedArea = { x: 0, y: 0, width: 400, height: 200 };
+        content.desktop.changedAreas = [
+          { x: 0, y: 0, width: 400, height: 200 },
+        ];
         content.desktop.sizes = { before: size, after: size };
         content.crop = crop;
       });
@@ -383,7 +385,58 @@ describe('the proof below it', () => {
       renderWithCrop({ desktop: { x: 0, y: 0, width: 500, height: 100 } }),
       /aspect-ratio:500\/100/,
     );
-    assert.doesNotMatch(renderWithCrop({ desktop: null }), /class="crop"/);
+    for (const wholePage of [
+      null,
+      { desktop: null },
+      { desktop: null, phone: null },
+    ]) {
+      assert.doesNotMatch(renderWithCrop(wholePage), /class="crop"/);
+    }
+  });
+
+  function buildWithChangedAreas(count) {
+    const edited = structuredClone(storyboard);
+    const size = { width: 1200, height: 5000 };
+    Object.assign(
+      findScene(edited, 'pr-screenshots-nodes-sample-node').content.desktop,
+      {
+        changedAreas: Array.from({ length: count }, (unused, index) => ({
+          x: 0,
+          y: 1000 * index,
+          width: 400,
+          height: 200,
+        })),
+        sizes: { before: size, after: size },
+      },
+    );
+    return edited;
+  }
+
+  it('shows each part when a page changed in two places', () => {
+    const shown = renderPage(buildWithChangedAreas(2));
+
+    assert.equal([...shown.matchAll(/class="crop"/g)].length, 4);
+    for (const caption of [
+      'Before, part 1 of the 2 that changed',
+      'After, part 1 of the 2 that changed',
+      'Before, part 2 of the 2 that changed',
+      'After, part 2 of the 2 that changed',
+    ]) {
+      assert.ok(shown.includes(caption), caption);
+    }
+  });
+
+  it('shows the whole page, saying so, when it changed in too many places', () => {
+    const scattered = buildWithChangedAreas(5);
+    const shown = renderPage(scattered);
+
+    assert.doesNotMatch(shown, /class="crop"/);
+    assert.match(shown, /Before, the whole page, which changed in 5 places/);
+    assert.ok(
+      listPicturesToCrop(scattered).some(
+        ({ sceneId }) => sceneId === 'pr-screenshots-nodes-sample-node',
+      ),
+    );
   });
 
   it('lists a recording’s chapters out of sight until asked for', () => {

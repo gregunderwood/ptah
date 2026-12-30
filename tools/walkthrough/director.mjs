@@ -9,6 +9,7 @@ import {
   planTyping,
   scrollMilliseconds,
 } from '../showcase/pacing.mjs';
+import { coverBoxes } from '../showcase/camera-view.mjs';
 import { findCaptionBandPixels } from '../showcase/caption-placement.mjs';
 import {
   findRestingPoint,
@@ -59,6 +60,8 @@ export class Director {
   cursorPoint;
   cursorOverlay = null;
   viewChangedAtMilliseconds = null;
+  isZooming = false;
+  zoomedBoxes = [];
   caption;
   players = {
     caption: (step, nextStep) => this.playCaption(step, nextStep),
@@ -128,7 +131,9 @@ export class Director {
   async playStep(step, nextStep) {
     const startedAtMilliseconds = this.elapsedMilliseconds();
     const player = this.players[step.verb];
-    const zoom = step.zoom ? await this.startZoom(step, nextStep) : null;
+    this.isZooming = await this.canZoom(step, nextStep);
+    this.zoomedBoxes = [];
+    const zoom = this.isZooming ? await this.startZoom(step, nextStep) : null;
     const plannedMilliseconds = await player(step, nextStep);
     if (zoom) this.endZoom(zoom);
     this.timeline.actions.push({
@@ -139,14 +144,29 @@ export class Director {
     });
   }
 
+  // A caption is there to be read at once, so it never waits for a part that is still to appear.
+  async canZoom(step, nextStep) {
+    if (!step.zoom) return false;
+    if (step.verb !== 'caption') return true;
+    const isOnPage = await (
+      await this.findZoomTarget(step, nextStep)
+    ).isVisible();
+    if (!isOnPage) {
+      console.warn(
+        `warning: what the caption "${step.text}" zooms on is not on the page yet, so the whole page is shown with it`,
+      );
+    }
+    return isOnPage;
+  }
+
   // The page is scrolled first, so the picture moves in on where the part will stay.
   async startZoom(step, nextStep) {
-    const box = await this.bringIntoView(
-      await this.findZoomTarget(step, nextStep),
-    );
+    this.zoomedBoxes = [
+      await this.bringIntoView(await this.findZoomTarget(step, nextStep)),
+    ];
     await this.waitForPageToSettle();
     this.viewChangedAtMilliseconds = null;
-    return { box, fromMilliseconds: this.elapsedMilliseconds() };
+    return { fromMilliseconds: this.elapsedMilliseconds() };
   }
 
   findZoomTarget(step, nextStep) {
@@ -161,6 +181,7 @@ export class Director {
   endZoom(zoom) {
     this.timeline.zooms.push({
       ...zoom,
+      box: coverBoxes(this.zoomedBoxes),
       toMilliseconds:
         this.viewChangedAtMilliseconds ?? this.elapsedMilliseconds(),
     });
@@ -223,12 +244,14 @@ export class Director {
   // The wait is watched where it happens, a time-lapse too, under the caption that says what is happening.
   async playWaitFor(step) {
     const box = await this.bringIntoView(step.target(this.page));
+    this.zoomedBoxes.push(box);
     const fromMilliseconds = this.elapsedMilliseconds();
     await this.caption.keepClearOf(box);
     await expect(step.target(this.page)).toContainText(step.text, {
       timeout: step.timeoutMilliseconds,
     });
     const toMilliseconds = this.elapsedMilliseconds();
+    await this.keepInCloseUp(step.target(this.page));
     const timelapse = step.isTimelapse
       ? planTimelapse(toMilliseconds - fromMilliseconds)
       : null;
@@ -241,6 +264,25 @@ export class Director {
       });
     }
     return { realWait: toMilliseconds - fromMilliseconds };
+  }
+
+  // What a wait waits for may grow or move as it arrives, so the close-up is made wide enough for where it ended up.
+  async keepInCloseUp(target) {
+    if (!this.isZooming) return;
+    const box = await target.boundingBox();
+    if (!box) return;
+    this.zoomedBoxes.push(box);
+    const viewport = this.page.viewportSize();
+    const isOffScreen =
+      box.y < 0 ||
+      box.x < 0 ||
+      box.x + box.width > viewport.width ||
+      box.y + box.height > viewport.height;
+    if (isOffScreen) {
+      console.warn(
+        `warning: what a zoomed wait waits for ends partly off the screen, so not all of it is recorded: ${target}`,
+      );
+    }
   }
 
   async playEmphasis(step) {
@@ -264,6 +306,7 @@ export class Director {
 
   async pointAndAct(target, act, { isNavigating } = { isNavigating: false }) {
     const box = await this.bringIntoView(target);
+    this.zoomedBoxes.push(box);
     await this.caption.keepClearOf(box);
     const hover = hoverMilliseconds(this.tempo);
     const glide = await this.moveCursor(centreOf(box), {
