@@ -223,7 +223,8 @@ someone other than its author.
    Here **blocking** means that code built to this design would have to be built again.
 
 3. **If anything is blocking, the builder posts the whole design again**, as a new `## Design` comment
-   that answers it, and a fresh reviewer checks that one. Never edit a design that was checked. After
+   that answers it, and a fresh reviewer checks that one. Never edit a design that was checked, since
+   `ptah plan ready` does not notice: post the changed one as a new comment and have it checked. After
    a third check with something blocking left, ask the user.
 4. **The build starts once `ptah plan ready <n>` passes.** The builder takes in the important findings
    while building. If the design has to change later, post and check it again before going on.

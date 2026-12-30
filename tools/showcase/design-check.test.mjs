@@ -80,21 +80,18 @@ describe('describeBuildReadiness', () => {
     assert.match(readiness.reason, /its count says 1 blocking/);
   });
 
-  it('holds it back when the design was edited after its check, and not when edited before', () => {
-    const design = {
-      body: DESIGN,
-      createdAt: '2026-12-01T10:00:00Z',
-      updatedAt: '2026-12-01T10:05:00Z',
-    };
-    const judgeCheckedAt = (createdAt) =>
-      describeBuildReadiness(LARGE_PLAN, [
-        design,
-        { body: CLEAN_CHECK, createdAt },
-      ]);
-    assert.equal(judgeCheckedAt('2026-12-01T11:00:00Z').isReady, true);
-    const editedLater = judgeCheckedAt('2026-12-01T10:01:00Z');
-    assert.equal(editedLater.isReady, false);
-    assert.match(editedLater.reason, /edited after its check/);
+  it('is never ready when any of its count lines says something is blocking', () => {
+    const itsOwnCount = 'Count: 1 blocking, 0 important, 0 nits.';
+    const lastCheckCount = 'Count: 0 blocking, 0 important, 0 nits.';
+    for (const countLines of [
+      [lastCheckCount, itsOwnCount],
+      [itsOwnCount, lastCheckCount],
+    ]) {
+      const check = ['## Design check', ...countLines].join('\n\n');
+      const readiness = judge(DESIGN, check);
+      assert.equal(readiness.isReady, false);
+      assert.match(readiness.reason, /its count says 1 blocking/);
+    }
   });
 
   it('reads a check saved from the browser with Windows line endings', () => {
