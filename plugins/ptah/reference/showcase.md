@@ -648,6 +648,12 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
   and beside a recording's id included. One that failed fails the proof. Separate several runs with
   "and" or a comma, and put what they show after a colon. A part ptah cannot find on the PR, or a
   spec, check or hyphenated name after the colon that it does not know, keeps the proof planned.
+- **Write one proof for each host.** ptah hears a one-word host beside another only when the adapter
+  lists it (`demos.devBoxes`, `terminal.refusedHosts`), the PR has a bullet that opens
+  `Bench run on <host>`, or the proof says "on `<host>`" and the PR reports a bench run there. Any other
+  host goes unheard, and the proof can read proven without it, or even beside its failure:
+  `the mistral bench run as well as the valley bench run` with nothing on the PR for valley, or
+  `bench run on mistral: holds; valley too` when valley's failure opens `Second bench run on valley:`.
 - **A proof still planned though the PR has evidence for something it names is named in the draft**,
   with why. A spec counts only as a proof of its own, with nothing but its path, or beside a scenario
   or a recording.
@@ -658,6 +664,8 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
   stated `passed`, in a bullet of its own: a `failed`, or any other form or place, such as
   `**Bench run on <host>:**`, `Scenario run for <name>` or a nested or numbered item, stops them
   all, a pass in the comparison included. The draft names each of those, with the form to write.
+  Below a fence, `<pre>`, `<details>` or comment that is never closed, a failed run is still heard and
+  a pass never counts.
 - **Every full-page screenshot and terminal recording is listed as too small to read** until
   `narration.json` points its slide at a crop in the deck's `crops/` folder: `content.focus` for a
   screenshot, `content.picture` for a recording.

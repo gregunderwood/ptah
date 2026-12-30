@@ -108,6 +108,10 @@ These rules are not optional:
   command, `<scenarios.runCommand> <name>`, when the adapter sets one, and a check run as a
   `terminal` item of this plan by that item's id. The command must exit 0 only when the check passes.
   Give each run a proof of its own.
+- **Write one proof for each host**, such as `Bench run on mistral` and `Bench run on valley`. A second
+  host in the same proof can go unheard, and the item then reads proven without it. It is heard only
+  when the adapter lists it, the PR has a `Bench run on <host>` bullet for it, or the proof says
+  "on `<host>`" and the PR reports a bench run there.
 - **A rule or control change gets a scenario comparison** when the adapter has `scenarios`: the
   same scenarios run on the base and the branch, named in `details.scenarios` from its
   `scenarios.folder`.
