@@ -625,7 +625,8 @@ address. Nothing is committed to git.
   otherwise, so PR numbers from different repos never share a folder. Each run uploads to
   `<prefix>/<pr>/<commit>-<time>/`, never replacing a file. A PR's deck is the one exception: it
   lives in `<prefix>/<pr>/deck/` with `no-cache`, so a rerun replaces it under the same URL.
-- **A lifecycle rule deletes media `media.retentionDays` days after upload**, 180 by default.
+- **A lifecycle rule deletes PR media `media.retentionDays` days after upload**, 180 by default. Demos
+  have a folder of their own, `media.demoPrefix`, and are never expired.
 - **The media is public by URL**, since GitHub fetches comment images through its own proxy.
   Nothing can list the bucket. Keep real hosts, addresses and names out of the frames.
 - **Uploading needs AWS credentials.** Sign in with `aws login`; the tools use `media.profile`
@@ -751,6 +752,7 @@ under `narration`, and the config check takes them from there.
 ```bash
 ptah demo --local <name>   # renders it only, into dist/showcase/demos/<name>/
 ptah demo <name>           # renders it and publishes it with a player page; posts nothing
+ptah demo --remove <name>  # takes a published demo down
 ```
 
 A demo belongs to no PR, such as how to install a project: several recordings joined into one
@@ -808,8 +810,11 @@ same recordings and tools as PR evidence, and looks and sounds like a reel.
 - **Every spoken clip is named by a hash of its words and voice** and kept in the demo's
   `narration/` folder, so a rerun voices only words that changed. With `--local`, narration the
   voice cannot voice stays muted.
-- **Publishing replaces the demo's folder** in the media bucket, `<prefix>/demo/<name>/` with
-  `no-cache`, beside the repository's PR folders, such as `pr/notes-app/demo/getting-started/`.
+- **Publishing replaces the demo's folder** in the media bucket, `<demo prefix>/<name>/` with
+  `no-cache`, such as `demo/notes-app/getting-started/`, and removes files the last one no longer has.
+  The demo prefix is the adapter's `media.demoPrefix`, `demo/{repository}` by default.
   The link stays the same across reruns and is printed, and nothing is posted on GitHub.
-- **The bucket deletes a demo `media.retentionDays` days after it is published**, as it does PR
-  media. `ptah demo` prints the date; publishing it again renews it.
+- **A demo lasts until it is removed**, with `ptah demo --remove <name>`. Its folder is outside the PR
+  media's, which the bucket's expiry rule covers, and the config check refuses a demo prefix inside it.
+- **The media stack has to serve the demo prefix's top folder.** `ptah demo` stops before it renders
+  when the stack was deployed without it: `ptah media-deploy` adds it.

@@ -14,6 +14,7 @@ import {
   listRemoteDevBoxes,
   loadProjectConfig,
   loadProjectConfigSync,
+  resolveDemoPrefix,
   resolveMediaPrefix,
   validateProjectConfig,
 } from './project-config.mjs';
@@ -95,6 +96,7 @@ const EVERY_KEY_CONFIG = {
     region: 'us-east-2',
     profile: 'media',
     prefix: 'pr',
+    demoPrefix: 'videos',
     retentionDays: 90,
   },
   narration: {
@@ -366,6 +368,30 @@ describe('validating a project config', () => {
   });
 });
 
+describe('the demo prefix', () => {
+  const validateMedia = (media) =>
+    validateProjectConfig({
+      ...MINIMAL_CONFIG,
+      media: { ...MINIMAL_CONFIG.media, ...media },
+    });
+
+  it('must not share its top folder with the PR media, which expire', () => {
+    const [problem] = validateMedia({ demoPrefix: 'pr/{repository}/demo' });
+    assert.match(problem, /media\.demoPrefix must not be under pr\//);
+    assert.match(
+      validateMedia({ prefix: 'demo/media' })[0],
+      /media\.demoPrefix must not be under demo\//,
+    );
+    assert.deepEqual(validateMedia({ demoPrefix: 'videos' }), []);
+  });
+
+  it('must be a folder', () => {
+    assert.deepEqual(validateMedia({ demoPrefix: '' }), [
+      'media.demoPrefix must be a folder such as demo/{repository}',
+    ]);
+  });
+});
+
 describe('filling in the defaults', () => {
   it('puts the repository name in the media prefix, so PR numbers from two repos never share a folder', () => {
     const config = applyDefaults(MINIMAL_CONFIG, PROJECT);
@@ -378,6 +404,17 @@ describe('filling in the defaults', () => {
       PROJECT,
     );
     assert.equal(resolveMediaPrefix(config), 'pr');
+  });
+
+  it('gives demos a folder of their own beside the PR media, named for the repository', () => {
+    assert.equal(
+      resolveDemoPrefix(applyDefaults(MINIMAL_CONFIG, PROJECT)),
+      'demo/notes-app',
+    );
+    assert.equal(
+      resolveDemoPrefix(applyDefaults(EVERY_KEY_CONFIG, PROJECT)),
+      'videos',
+    );
   });
 
   it('defaults the gate check, the narration voice in the media region, and the red-green marker', () => {
@@ -431,6 +468,7 @@ describe('the config as shell variables', () => {
       /^PTAH_APP_START='npm run serve -- --name '\\''notes'\\'''$/m,
     );
     assert.match(shellVariables, /^PTAH_MEDIA_PREFIX='pr\/notes-app'$/m);
+    assert.match(shellVariables, /^PTAH_MEDIA_DEMO_PREFIX='demo\/notes-app'$/m);
   });
 
   it('gives the shell the demos section, and leaves it empty when there is none', () => {

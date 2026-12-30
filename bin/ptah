@@ -68,6 +68,7 @@ fail_with_usage() {
     echo "  present <pr> | publish | stale  the PR's deck"
     echo "  reel <pr>                       the PR's reel"
     echo "  demo [--local] <name>           a demo file's recorded clips as one narrated video"
+    echo "  demo --remove <name>            take a published demo down"
     echo "  voice check | setup [--sample <wav>]  the narration's voices on this machine, and installing the local one"
     echo "  media-deploy                    create or update the PR media bucket"
     echo "  --version                       the installed ptah's version"

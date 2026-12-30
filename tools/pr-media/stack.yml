@@ -1,6 +1,6 @@
-# Where the ptah capture tools store what they post on a PR. Deployed by ptah media-deploy.
+# Where the ptah capture tools store what they post on a PR, and ptah demo the demos it publishes. Deployed by ptah media-deploy.
 AWSTemplateFormatVersion: '2010-09-09'
-Description: PR media, readable by URL and expired after a set number of days.
+Description: PR media, readable by URL and expired after a set number of days, and demos, which last until removed.
 
 Parameters:
   RetentionDays:
@@ -12,6 +12,17 @@ Parameters:
     Default: pr
     AllowedPattern: '[a-z0-9-]+'
     Description: The top folder of the media prefix. Every repo sharing the bucket uploads beneath it.
+  DemoRoot:
+    Type: String
+    Default: demo
+    AllowedPattern: '[a-z0-9-]+'
+    Description: The top folder of the demo prefix. Nothing beneath it expires.
+
+Rules:
+  DemosNeverExpire:
+    Assertions:
+      - Assert: !Not [!Equals [!Ref DemoRoot, !Ref MediaRoot]]
+        AssertDescription: The demo root must not be the media root, whose files expire.
 
 Resources:
   MediaBucket:
@@ -53,10 +64,16 @@ Resources:
             Principal: '*'
             Action: s3:GetObject
             Resource: !Sub ${MediaBucket.Arn}/${MediaRoot}/*
+          - Sid: ReadDemosByUrl
+            Effect: Allow
+            Principal: '*'
+            Action: s3:GetObject
+            Resource: !Sub ${MediaBucket.Arn}/${DemoRoot}/*
 
   MediaPublisherPolicy:
     Type: AWS::IAM::ManagedPolicy
     Properties:
+      # A new description would replace the policy, and take it from everyone it is attached to.
       Description: Lets the PR tools find this stack and upload PR media, and nothing else.
       PolicyDocument:
         Version: '2012-10-17'
@@ -65,6 +82,19 @@ Resources:
             Effect: Allow
             Action: s3:PutObject
             Resource: !Sub ${MediaBucket.Arn}/${MediaRoot}/*
+          - Sid: PublishAndRemoveDemos
+            Effect: Allow
+            Action:
+              - s3:PutObject
+              - s3:DeleteObject
+            Resource: !Sub ${MediaBucket.Arn}/${DemoRoot}/*
+          - Sid: ListDemos
+            Effect: Allow
+            Action: s3:ListBucket
+            Resource: !GetAtt MediaBucket.Arn
+            Condition:
+              StringLike:
+                s3:prefix: !Sub ${DemoRoot}/*
           - Sid: FindTheMediaStack
             Effect: Allow
             Action: cloudformation:DescribeStacks
@@ -75,5 +105,7 @@ Outputs:
     Value: !Ref MediaBucket
   MediaDomain:
     Value: !GetAtt MediaBucket.RegionalDomainName
+  DemoRoot:
+    Value: !Ref DemoRoot
   PublisherPolicyArn:
     Value: !Ref MediaPublisherPolicy
