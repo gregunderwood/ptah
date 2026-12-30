@@ -516,6 +516,21 @@ describe('a fix that opens with a bare link', () => {
     assert.equal(readFix('https://example.com/notes'), 'A linked page.');
   });
 
+  it('reads two links as words, with the sentence after them', () => {
+    const issue = 'https://github.com/owner/repo/issues/3';
+    const page = 'https://example.com/notes';
+    for (const [answer, fix] of [
+      [`${issue} and ${issue} say why.`, '2 linked issues say why.'],
+      [`${issue}, ${page}: it retries now.`, 'It retries now.'],
+      [`<${issue}> <${page}> It retries now.`, 'It retries now.'],
+      [`${issue}, ${page}.`, '2 linked pages.'],
+      [`${issue} \`retry.ts\` now retries.`, 'retry.ts now retries.'],
+      [`${issue} the upload retries.`, 'The upload retries.'],
+    ]) {
+      assert.equal(readFix(answer), fix);
+    }
+  });
+
   it('reads an autolinked <link> as words too', () => {
     assert.equal(
       readFix(
@@ -743,6 +758,57 @@ describe('the outcome of each answer the review-round skill offers', () => {
         'The gate passes.',
       ],
     );
+  });
+
+  it('takes a reference off with the word that names it, its aside or its brackets', () => {
+    for (const lead of [
+      'Fixed in commit a9855f2.',
+      'Fixed in commits a9855f2 and b1234cd:',
+      'Fixed in PR #33.',
+      'Fixed in pull request #33.',
+      'Fixed in issue #33 —',
+      'Fixed (a9855f2).',
+      'Fixed in #33 (a9855f2).',
+      'Fixed in `a.ts` (line 3).',
+      'Fixed in `a.ts` (line 3) and `b.ts`:',
+      'Fixed in [a9855f2](https://github.com/owner/repo/commit/a9855f2).',
+      'Fixed at a9855f2.',
+      'Fixed as suggested.',
+      'Fixed, as the cautious default.',
+      'Fixed both ways.',
+      'Fixed in `a.py`, for `b.toml` and the leader alike:',
+      '**2 (important)** (`a.ts`). **Fixed.**',
+      'FIXED in a9855f2.',
+      'Fixed by a9855f2:',
+      '**Fixed** in a9855f2.',
+      '**Fixed** (a9855f2).',
+      '**Fixed.** Fixed in commit a9855f2.',
+      '**Finding 1:** fixed in PR #33.',
+    ]) {
+      const [answer] = parseAnswers(
+        `## Round 1 addressed\n\n1. ${lead} It retries.`,
+      );
+      assert.deepEqual(
+        [answer.outcome, answer.text],
+        ['fixed', 'It retries.'],
+        lead,
+      );
+    }
+  });
+
+  it('keeps the sentence after a bold lead whole when it opens with an outcome word', () => {
+    for (const [lead, sentence] of [
+      ['Declined.', 'Left the old name in place, since it says more.'],
+      ['Declined.', 'Added risk outweighs it: the script is small.'],
+      ['Left.', 'Fixed widths are used elsewhere. So it stays.'],
+      ['Fixed.', 'Fixed by the new guard. It refuses the second start.'],
+      ['Fixed.', 'In `a.ts`: the retry waits longer.'],
+    ]) {
+      const [answer] = parseAnswers(
+        `## Round 1 addressed\n\n1. **${lead}** ${sentence}`,
+      );
+      assert.equal(answer.text, sentence);
+    }
   });
 
   it('takes a "Fixed in <link>" lead off when more follows it', () => {

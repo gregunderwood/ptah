@@ -88,16 +88,15 @@ const ANSWER_OUTCOME =
   /\b(partly fixed|partially fixed|not fixed|fixed|declined|left|kept|added|done)\b/i;
 const ANSWER_RATING = /\b(blocking|important|nits?)\b/i;
 const ANSWER_RATING_REACH = 40;
-const ANSWER_OUTCOME_LEAD =
-  /^(?:\*\*)?(?:fixed|left|declined|added|done)\b(?:[^`.:]|`[^`]*`)*?[.:](?:\*\*)?(?=\s|$)\s*/i;
 const LEAD_SEPARATOR = String.raw`(?:[.:]|\s*[—–]|\s+-)`;
 const BARE_OUTCOME_LEAD = new RegExp(
-  `^(?:partly fixed|partially fixed|not fixed|fixed|left|declined|added|done|kept)${LEAD_SEPARATOR}(?=\\s|$)\\s*`,
+  `^(\\*\\*)?(?:partly fixed|partially fixed|not fixed|fixed|left|declined|added|done|kept)${LEAD_SEPARATOR}\\1(?=\\s|$)\\s*`,
   'i',
 );
 const CODE_SPAN_REFERENCE = /`[^`]*`/;
-const ISSUE_REFERENCE = /#\d+/;
-const COMMIT_REFERENCE = /(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/;
+const ISSUE_REFERENCE = /(?:(?:PR|[Pp]ull request|[Ii]ssue) )?#\d+/;
+const COMMIT_REFERENCE = /(?:[Cc]ommits? )?(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/;
+const LINK_REFERENCE = /\[[^\]]+\]\(https?:\/\/[^)\s]+\)/;
 const VERSION_REFERENCE = /v?\d+(?:\.\d+)+/;
 const FILE_REFERENCE =
   /(?:[A-Z][\w-]* ){0,3}[\w/-]+(?:\.[\w-]+)*\.[A-Za-z][\w-]+/;
@@ -105,26 +104,36 @@ const URL_REFERENCE = /<?https?:\/\/[^\s<>]+?>?/;
 const DIR_REFERENCE = /[\w-]+(?:\/[\w.-]+)+/;
 const NAMED_THING_REFERENCE =
   /the(?: (?!(?:and|by|so|to|with|because|since|now|as)\b)[\w-]+){1,3}/;
-const REFERENCE_TERM = [
+const EXACT_REFERENCES = [
   CODE_SPAN_REFERENCE,
+  LINK_REFERENCE,
   URL_REFERENCE,
   ISSUE_REFERENCE,
   COMMIT_REFERENCE,
   VERSION_REFERENCE,
   FILE_REFERENCE,
   DIR_REFERENCE,
+];
+const ANY_REFERENCE = listReferences([
+  ...EXACT_REFERENCES,
   NAMED_THING_REFERENCE,
-]
-  .map((reference) => reference.source)
-  .join('|');
-const REFERENCES = `(?:${REFERENCE_TERM})(?:(?:,\\s*(?:and\\s+)?|\\s+and\\s+)(?:${REFERENCE_TERM}))*`;
-const FIXED_IN_LEAD = new RegExp(
-  `^(?:[Pp]artly fixed|[Pp]artially fixed|[Ff]ixed|[Aa]dded|[Dd]one) in ${REFERENCES}${LEAD_SEPARATOR}(?=\\s+\\S)\\s*`,
-);
+]);
+const EXACT_REFERENCE = listReferences(EXACT_REFERENCES);
+const FIXED_IN_WORDS =
+  '(?:[Pp]artly fixed|[Pp]artially fixed|[Ff]ixed|FIXED|[Aa]dded|[Dd]one)';
+const UNSPECIFIC_REMARK =
+  '(?:as (?:suggested|asked|proposed|requested|the [\\w-]+ default)|both ways)';
+const PURPOSE_ASIDE = '(?:, for (?:`[^`]*`|[^`.:]){1,80})?';
+const WHERE_FIXED = `(?:in ${ANY_REFERENCE}|(?:at|by) ${EXACT_REFERENCE}|${UNSPECIFIC_REMARK}|\\(${EXACT_REFERENCE}\\))${PURPOSE_ASIDE}${LEAD_SEPARATOR}(?=\\s+\\S)\\s*`;
+const FIXED_IN_LEAD = new RegExp(`^${FIXED_IN_WORDS},? ${WHERE_FIXED}`);
+const WHERE_FIXED_AFTER_BOLD_LEAD = new RegExp(`^${WHERE_FIXED}`);
 const AUTOLINK = /<(https?:\/\/[^\s<>]+)>/g;
 const LEADING_URL = /^(https?:\/\/\S+?)([.,:;]?)(?=\s|$)\s*/;
 const SENTENCE_GLUE = /^[:;,—-]\s*/;
-const STARTS_LOWERCASE = /^[a-z]/;
+// A word such as "says" goes on from the link, while a file name or an article opens a sentence of its own.
+const GOES_ON_FROM_LINK = /^(?!(?:the|an?|it|this|now)\b)[a-z]+(?=[\s,;])/;
+const OPENS_WITH_PLAIN_WORD = /^[a-z]+(?=[\s,;])/;
+const BETWEEN_URLS = /^(?:and|or)\s+(?=https?:\/\/)/;
 const LINKED_THINGS = [
   { pattern: /#issuecomment-\d+$/, name: 'comment' },
   { pattern: /#discussion_r\d+$/, name: 'comment' },
@@ -261,13 +270,17 @@ function readAnswerLead(firstLine) {
   return readBoldLead(firstLine) ?? firstLine.slice(0, ANSWER_RATING_REACH);
 }
 
-// Many reasons open "Left the ..." or "Fixed in the module by ...", so with no bold lead only a bare "Left." or a "Fixed in <reference>:" with more after it counts as one.
+// Many reasons open "Left the ..." or "Fixed in the module by ...", so in plain text only a bare "Left." or a "Fixed in <reference>:" with more after it counts as one.
 function dropAnswerLead(text) {
   const lead = readBoldLead(text);
   if (lead) {
     const afterLead = text.slice(lead.length + 4).replace(/^[\s:.,—-]+/, '');
-    return afterLead.replace(ANSWER_OUTCOME_LEAD, '');
+    return dropPlainLead(afterLead.replace(WHERE_FIXED_AFTER_BOLD_LEAD, ''));
   }
+  return dropPlainLead(text);
+}
+
+function dropPlainLead(text) {
   return text.replace(BARE_OUTCOME_LEAD, '').replace(FIXED_IN_LEAD, '');
 }
 
@@ -485,20 +498,42 @@ function describeFix(answerText) {
   const plain = toPlainText(
     answerText.replace(/^\s*[-*] +/gm, '').replace(AUTOLINK, '$1'),
   );
-  const leadingUrl = LEADING_URL.exec(plain);
-  if (!leadingUrl) return readFirstSentence(plain);
-  const [urlWithSeparator, url, separator] = leadingUrl;
-  const afterUrl = plain.slice(urlWithSeparator.length);
-  const linkedThing = `A linked ${nameLinkedThing(url)}`;
-  if (afterUrl === '') return `${linkedThing}.`;
-  if (isUrlTheSubject(separator, afterUrl)) {
-    return readFirstSentence(`${linkedThing} ${afterUrl}`);
+  const { urls, separator, afterUrls } = readLeadingUrls(plain);
+  if (urls.length === 0) return readFirstSentence(plain);
+  const linkedThings = describeLinkedThings(urls);
+  if (afterUrls === '') return `${linkedThings}.`;
+  if (isUrlTheSubject(separator, afterUrls)) {
+    return readFirstSentence(`${linkedThings} ${afterUrls}`);
   }
-  return capitalize(readFirstSentence(afterUrl.replace(SENTENCE_GLUE, '')));
+  const fix = readFirstSentence(afterUrls.replace(SENTENCE_GLUE, ''));
+  return OPENS_WITH_PLAIN_WORD.test(fix) ? capitalize(fix) : fix;
+}
+
+function readLeadingUrls(plainText) {
+  const urls = [];
+  let separator = '';
+  let afterUrls = plainText;
+  for (
+    let leadingUrl = LEADING_URL.exec(afterUrls);
+    leadingUrl;
+    leadingUrl = LEADING_URL.exec(afterUrls)
+  ) {
+    urls.push(leadingUrl[1]);
+    separator = leadingUrl[2];
+    afterUrls = afterUrls.slice(leadingUrl[0].length).replace(BETWEEN_URLS, '');
+  }
+  return { urls, separator, afterUrls };
+}
+
+function describeLinkedThings(urls) {
+  const names = [...new Set(urls.map(nameLinkedThing))];
+  if (urls.length === 1) return `A linked ${names[0]}`;
+  const sharedName = names.length === 1 ? names[0] : LINKED_THING_FALLBACK;
+  return `${urls.length} linked ${sharedName}s`;
 }
 
 function isUrlTheSubject(separator, afterUrl) {
-  return separator === '' && STARTS_LOWERCASE.test(afterUrl);
+  return separator === '' && GOES_ON_FROM_LINK.test(afterUrl);
 }
 
 function nameLinkedThing(url) {
@@ -510,4 +545,9 @@ function nameLinkedThing(url) {
 
 function readFirstSentence(plainText) {
   return splitSentences(plainText)[0] ?? '';
+}
+
+function listReferences(references) {
+  const reference = `(?:${references.map(({ source }) => source).join('|')})(?: \\([^()]*\\))?`;
+  return `${reference}(?:(?:,\\s*(?:and\\s+)?|\\s+and\\s+)${reference})*`;
 }

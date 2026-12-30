@@ -677,10 +677,10 @@ describe('a walkthrough read from its PR comment', () => {
 
 describe('walkthroughs from the manifest and the PR', () => {
   it('keeps fresh comment walkthroughs beside a stale manifest one', () => {
-    const otherScript = 'apps/site-e2e/src/walkthroughs/worker-update.walk.ts';
+    const otherScript = 'apps/site-e2e/src/walkthroughs/node-update.walk.ts';
     const staleManifestItem = {
       ...WALKTHROUGH_ITEM,
-      id: 'worker-update',
+      id: 'node-update',
       script: otherScript,
       commit: OLD_COMMIT,
     };
@@ -689,7 +689,7 @@ describe('walkthroughs from the manifest and the PR', () => {
     ]);
     const freshUpdate = {
       ...commentItems[0],
-      id: 'worker-update',
+      id: 'node-update',
       script: otherScript,
     };
     const combined = combineEvidence(
@@ -700,7 +700,7 @@ describe('walkthroughs from the manifest and the PR', () => {
     assert.deepEqual(
       combined.map((item) => [item.id, item.commit]),
       [
-        ['worker-update', HEAD],
+        ['node-update', HEAD],
         ['node-configuration', HEAD],
       ],
     );
