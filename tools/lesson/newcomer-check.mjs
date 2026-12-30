@@ -10,7 +10,6 @@ const FRAMES_PER_SHEET = 4;
 const SHORTEST_TELLING_WORD = 4;
 const STEM_LENGTH = 5;
 const FRAME_FROM_EDGE_SECONDS = 0.2;
-const LONG_LINE_SECONDS = 5;
 const PASSED_NOTE = /^Newcomer check: passed for video `([0-9a-f]+)`\. (.+)$/m;
 
 const ANSWER_FORM = {
@@ -20,16 +19,12 @@ const ANSWER_FORM = {
   partsNotFollowed: [],
 };
 
-// The end of each line, when what it did shows, and the middle of a long one.
+// The middle of each line, before a press has taken its button away, and its end, when what it did shows.
 export function listPacketFrames(lines) {
-  return lines.flatMap(({ startsAt, seconds, say }) => {
-    const end = startsAt + seconds - FRAME_FROM_EDGE_SECONDS;
-    if (seconds < LONG_LINE_SECONDS) return [{ atSeconds: end, say }];
-    return [
-      { atSeconds: startsAt + seconds / 2, say },
-      { atSeconds: end, say },
-    ];
-  });
+  return lines.flatMap(({ startsAt, seconds, say }) => [
+    { atSeconds: startsAt + seconds / 2, say },
+    { atSeconds: startsAt + seconds - FRAME_FROM_EDGE_SECONDS, say },
+  ]);
 }
 
 export function buildSheetArguments({ framePattern, sheetPattern }) {
@@ -65,7 +60,7 @@ export function renderPacketInstructions(lesson) {
     '```',
     '',
     '- `canDoIt`: whether you could now do this yourself, without asking anybody.',
-    '- `steps`: every step, in order, in your own words. One entry for each step the lesson teaches.',
+    '- `steps`: every step, in order, in your own words. The lesson numbers its steps in the dark bar: write one entry for each number, holding everything you would do in it.',
     '- `wordsNotUnderstood`: every word the lesson used and did not explain, that you did not know.',
     '- `partsNotFollowed`: every place where you lost the thread, with its time and what was missing.',
     '',

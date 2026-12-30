@@ -96,10 +96,17 @@ describe('what a newcomer is given', () => {
     assert.match(instructions, /"video": "fade0123"/);
   });
 
-  it('pictures the end of each line, and the middle of a long one', () => {
+  it('asks for one entry a numbered step, so a careful reader is not failed for splitting one', () => {
+    assert.match(
+      renderPacketInstructions(LESSON),
+      /one entry for each number, holding everything you would do in it/,
+    );
+  });
+
+  it('pictures the middle and the end of each line', () => {
     assert.deepEqual(
       listPacketFrames(LESSON.lines).map(({ atSeconds }) => atSeconds),
-      [3.8, 7, 9.8, 12.8],
+      [2, 3.8, 7, 9.8, 11.5, 12.8],
     );
   });
 });
