@@ -191,17 +191,17 @@ Run one command block at a time, and go on only once its merge is committed.
    undo them:
 
    ```bash
-   git fetch origin pull/<lower PR>/head
-   git merge --signoff FETCH_HEAD
+   git fetch origin +pull/<lower PR>/head:refs/stacked/<lower PR>
+   git merge --signoff refs/stacked/<lower PR>
    ```
 
    A conflict here is a real one, between the lower PR's last change and yours. Keep both, and finish
    with `git commit -s`. If you deleted what it changed, move its change to wherever that now lives, or
-   keep the deletion if nothing needs it. Then print the lower PR's last commit and yours, in that
-   order, and note them for step 4. This prints nothing until the merge is committed:
+   keep the deletion if nothing needs it. Then note your commit for step 4. This prints it, and prints
+   nothing until the merge is committed:
 
    ```bash
-   git merge-base --is-ancestor FETCH_HEAD HEAD && git rev-parse FETCH_HEAD HEAD
+   git merge-base --is-ancestor refs/stacked/<lower PR> HEAD && git rev-parse HEAD
    ```
 
 2. Change the base, then merge `main` in. Never rebase instead: it replaces the commits the review
@@ -221,7 +221,7 @@ Run one command block at a time, and go on only once its merge is committed.
 
    ```bash
    list_change() { git diff --no-renames --name-status "$1"; git diff --no-renames "$1" | grep '^[-+]'; }
-   diff <(list_change <lower PR's last commit>...<your noted commit>) <(list_change origin/main...HEAD)
+   diff <(list_change refs/stacked/<lower PR>...<your noted commit>) <(list_change origin/main...HEAD)
    ```
 
    No output means nothing else is left. Read any line it prints: it should come only from a line, or
