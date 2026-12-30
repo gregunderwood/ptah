@@ -106,6 +106,9 @@ that host, with no bench run on it that `failed` or has another form, a scenario
 from `**Scenario run of <name>: passed.**` in the same way, and a spec proof only from the red-green
 spec at exactly its path; ask the author to write that form rather than reading a proof from prose.
 
+When a red-green spec could not load at the base because the code did not exist yet, say the behaviour
+is new, not that a bug was caught.
+
 Step 1 names each picture that is too small to read on its slide. Crop it: download the shot from
 its url, save the crop in `dist/showcase/<pr>/deck/crops/`, and set the scene's `content.focus` to
 `{ "url": "crops/<file>", "alt": "…", "label": "…" }` in `narration.json`. The slide then shows the

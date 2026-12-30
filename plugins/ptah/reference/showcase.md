@@ -40,7 +40,7 @@ its own item. A project captures only the kinds its adapter lists in `evidenceKi
 | Anything the adapter's `safety.triggers` name | A safety scene, always: the invariant, plus the test or bench run that proves it  | `safety`              |
 | Reports or charts                             | Screenshots with seeded history                                                   | `screenshots`         |
 | Install or command-line work                  | A terminal session                                                                | `terminal`            |
-| Docs or refactor only                         | No showcase                                                                       | none                  |
+| Docs, refactor or CI only                     | No showcase                                                                       | none                  |
 
 ## The plan
 
