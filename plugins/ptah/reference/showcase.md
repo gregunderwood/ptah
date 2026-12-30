@@ -403,8 +403,15 @@ ptah api-examples --local origin/main --plan dist/showcase/plans/<issue>.json   
 ```
 
 - **Each side runs `app.start`** as for the screenshots, on `app.ports.apiExamples`, and is ready
-  when `http://127.0.0.1:<server port><app.apiReadyPath>` answers. Each item's requests go to its
-  own app, one app's stack at a time, and all of them are posted in one comment.
+  when `http://127.0.0.1:<server port><app.apiReadyPath>` answers. An app that also has
+  `ports.screenshots` serves pages, so its `http://localhost:<web port><app.readyPath>` must answer
+  too: a start command that sets the app up through its own API starts the web last, and no request
+  is sent before then. Whether a side serves pages is read from its own config, so a base from before
+  the app had a web is captured by its server alone. Each item's requests go to its own app, one app's
+  stack at a time, and all of them are posted in one comment.
+- **An app that is not ready 4 minutes after it was started stops the run**, its server and its web
+  together, or after `SHOWCASE_START_WAIT` seconds, for screenshots too. The message says what the
+  address last answered and which setting names it.
 - **A braced path segment is looked up** in the collection before it, under `app.apiPrefix`. When
   nothing matches, or that side has no such route, the text in the braces is used as it is.
 - **A route the base lacks answers 404**, and that is the "before" of a new endpoint.
