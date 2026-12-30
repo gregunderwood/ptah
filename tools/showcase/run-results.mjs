@@ -2,7 +2,7 @@
 
 import { LINE_KINDS, readLines } from './markdown-lines.mjs';
 import { readBullets } from './markdown-text.mjs';
-import { holdsName, isSameName } from './proof-reading.mjs';
+import { NOT_A_HOST, holdsName, isSameName } from './proof-reading.mjs';
 
 export const RUN_RESULTS = { passed: 'passed', failed: 'failed' };
 
@@ -15,7 +15,7 @@ const EMPHASIS = /[*`]|__/g;
 
 export const BENCH_RUN = createRunKind({
   lead: 'Bench run on',
-  name: '[A-Za-z0-9_-]+',
+  name: `(?!${NOT_A_HOST})[A-Za-z0-9_-]+`,
   mention: /\bbench\b/i,
 });
 export const SCENARIO_RUN = createRunKind({

@@ -23,9 +23,16 @@ const NAMES_CHECK =
 // "and host-five" names one more run, where "and the lines hold" goes on explaining this one.
 const NAMES_ONE_MORE_RUN =
   /(?<=^|[,;]\s*|\b(?:and|or|plus|with|on)\s+)[A-Za-z]\w*(?:-\w+)+(?=\s*(?:$|[,;.)]))/;
-const PLACE_NAMED = /(?<=\bon )(?!(?:the|an?|it|this|that)\b)[\w-]+/gi;
+// Words that follow "on" without naming a host, as in "on this machine" or "on 2 boxes".
+export const NOT_A_HOST =
+  '(?:the|an?|its?|this|that|these|those|both|each|every|all|\\d+)(?![\\w-])';
+const PLACE_NAMED = new RegExp(
+  `(?<=(?<![\\w-])on )(?!${NOT_A_HOST})[\\w-]+`,
+  'gi',
+);
 
 // Each name has its kind, whether the PR holds any evidence for it, and shownBy or failedBy once it passed or failed.
+// A recorded command shows itself what it plays, so only what the PR tells elsewhere can speak against it.
 export function judgeProof(proof, { names, runCommand }) {
   const { plainProof, parts, explanation } = splitProof(proof);
   const wholeSpec = names.find(
@@ -37,9 +44,12 @@ export function judgeProof(proof, { names, runCommand }) {
     recorded.length > 0
       ? recorded.map((name) => ({ name }))
       : parts.map((part) => readPart(part, names, runCommand));
-  const namesHeld = names.filter(({ name }) => holdsName(plainProof, name));
-  const namesRead = partsRead.flatMap(({ name }) => name ?? []);
   const hasMoreToRead = recorded.length === 0;
+  const namesHeld = names.filter(
+    ({ name, hasEvidence }) =>
+      holdsName(plainProof, name) && (hasMoreToRead || hasEvidence),
+  );
+  const namesRead = partsRead.flatMap(({ name }) => name ?? []);
   return describeVerdict(
     [...new Set([...namesRead, ...namesHeld])],
     hasMoreToRead

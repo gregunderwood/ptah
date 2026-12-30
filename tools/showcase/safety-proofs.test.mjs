@@ -460,6 +460,42 @@ describe('a safety proof that names a terminal item of the plan', () => {
     }
   });
 
+  describe('by a command that plays a scenario', () => {
+    const PLAYED_COMMAND = `${SCENARIO_COMMAND} ${SCENARIO}`;
+
+    function readProofBeside({ exitCode = 0, body = describeBody() } = {}) {
+      const plan = buildPlanProvenBy(PLAYED_COMMAND);
+      plan.evidence.push(TERMINAL_PLAN_ITEM);
+      const inputs = buildInputs({ plan, project: SCENARIO_PROJECT });
+      return readOnlyProof(
+        buildStoryboard({
+          ...inputs,
+          pullRequest: { ...inputs.pullRequest, body },
+          evidence: [{ ...TERMINAL_ITEM, commit: HEAD }],
+          evidenceData: {
+            [TERMINAL_ITEM.files.data]: {
+              ...TERMINAL_SESSION,
+              commandLine: PLAYED_COMMAND,
+              exitCode,
+            },
+          },
+        }),
+      );
+    }
+
+    it('is proven by the recording alone', () => {
+      assert.match(readProofBeside().shownBy, /^exited 0 at head/);
+      assert.match(readProofBeside({ exitCode: 1 }).failedBy, /^exited 1/);
+    });
+
+    it('is not proven beside a run of it that did not pass', () => {
+      for (const result of ['failed.** Stuck.', 'pending.**']) {
+        const body = describeBody(`**Scenario run of ${SCENARIO}: ${result}`);
+        assert.equal(readProofBeside({ body }).shownBy, null, result);
+      }
+    });
+  });
+
   it('is proven the same from the Terminal comment, with no manifest', () => {
     const evidence = readEvidenceFromComments([{ body: TERMINAL_COMMENT }]);
     const storyboard = buildWithRecording({ evidence });
@@ -682,6 +718,30 @@ describe('a proof that names more than the PR shows passing', () => {
       assert.equal(storyboard.uncountedRuns.length, 1);
     });
   }
+
+  it('does not read an ordinary word after "on" as a host', () => {
+    for (const [proof, bullet] of [
+      [
+        `${PLAYED}: this holds on both boards`,
+        '**Bench run on this machine (simulated board).** Held.',
+      ],
+      [
+        `${PLAYED}: the pump stays off on 2 boards`,
+        '**Bench run on 2 boards.** Held.',
+      ],
+      [
+        `${PLAYED}: the lights-on refusal holds`,
+        '**Bench check of the refusal.** Held.',
+      ],
+    ]) {
+      const storyboard = buildWithEverything(
+        proof,
+        `## Verified locally\n\n- ${bullet}\n`,
+      );
+      assert.notEqual(readOnlyProof(storyboard).shownBy, null, proof);
+      assert.deepEqual(storyboard.uncountedRuns, [], bullet);
+    }
+  });
 
   const UNCLOSED_BLOCKS = [
     '```',
