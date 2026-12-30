@@ -25,7 +25,7 @@ import {
   describeStoryboardProblem,
   describeUnclearChecks,
   describeUncountedRuns,
-  describeUnreadProofs,
+  describeUnprovenProofs,
   findGateRun,
   findMediaProblem,
   mediaFileName,
@@ -692,15 +692,18 @@ describe('what the draft tells the presenter', () => {
     );
   });
 
-  it('names a safety proof with a part nothing answers', () => {
+  it('says why a proof stays planned though the PR has evidence for it', () => {
     assert.deepEqual(
-      describeUnreadProofs({
-        unreadProofs: [
-          { proof: 'host-four and host-five', unread: ['host-five'] },
+      describeUnprovenProofs({
+        unprovenProofs: [
+          {
+            proof: 'host-four and host-five',
+            problems: ['"host-five" is not a run ptah can find on the PR'],
+          },
         ],
       }),
       [
-        'A safety proof stays planned, since nothing on the PR answers "host-five". Give each run a proof of its own: host-four and host-five',
+        'A safety proof stays planned, though the PR has evidence for something it names: host-four and host-five. Why: "host-five" is not a run ptah can find on the PR.',
       ],
     );
   });

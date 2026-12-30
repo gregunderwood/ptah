@@ -643,10 +643,14 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
 - **A proof that ran and failed is shown as failed**, never planned or proven: a scenario that fails
   or does not play at head, a current recording whose command exited with anything but 0, or a run by
   hand that states `failed`. The slide is headed "Proof failed" and the narration says why.
-- **A proof that names several things is proven only once every one is shown**, and failed once any
-  has. Separate them with "and" or a comma, and put what they show after a colon. A name counts only
-  whole. Anything ptah cannot match to evidence, such as a host with no bench run or a spec, check
-  or second scenario named after the colon, keeps the whole proof planned, and the draft names it.
+- **Everything a proof names must have passed.** That is every host, scenario, recording and spec that
+  the PR has evidence for or the adapter lists, wherever the proof says its name, after the colon
+  and beside a recording's id included. One that failed fails the proof. Separate several runs with
+  "and" or a comma, and put what they show after a colon. A part ptah cannot find on the PR, or a
+  spec, check or hyphenated name after the colon that it does not know, keeps the proof planned.
+- **A proof still planned though the PR has evidence for something it names is named in the draft**,
+  with why. A spec counts only as a proof of its own, with nothing but its path, or beside a scenario
+  or a recording.
 - **A run by hand proves a safety item only from one exact form**, under "Verified locally":
   `**Bench run on <host>: passed.**` or `**Scenario run of <name>: passed.**`, followed by what was
   seen. The only results are `passed` and `failed`, and no other word in the bullet is read. A host

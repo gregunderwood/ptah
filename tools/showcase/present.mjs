@@ -416,6 +416,10 @@ function describeProjectSettings(config) {
     defaultApp: config.defaultApp,
     redGreen: config.redGreen,
     scenarios: config.scenarios,
+    hosts: [
+      ...(config.demos?.devBoxes ?? []),
+      ...(config.terminal?.refusedHosts ?? []),
+    ],
   };
 }
 
@@ -650,7 +654,7 @@ function reportGathered(storyboard, paths) {
     ...describeNotRun(storyboard),
     ...describeUnclearChecks(storyboard),
     ...describeUncountedRuns(storyboard),
-    ...describeUnreadProofs(storyboard),
+    ...describeUnprovenProofs(storyboard),
     ...describePicturesToCrop(storyboard),
   ]);
   console.log(
@@ -707,10 +711,10 @@ function describeRunsOf({ lead }, name) {
   return `${lead.toLowerCase()} ${name}`;
 }
 
-export function describeUnreadProofs(storyboard) {
-  return (storyboard.unreadProofs ?? []).map(
-    ({ proof, unread }) =>
-      `A safety proof stays planned, since nothing on the PR answers "${unread.join('", "')}". Give each run a proof of its own: ${proof}`,
+export function describeUnprovenProofs(storyboard) {
+  return (storyboard.unprovenProofs ?? []).map(
+    ({ proof, problems }) =>
+      `A safety proof stays planned, though the PR has evidence for something it names: ${proof}. Why: ${problems.join('; ')}.`,
   );
 }
 

@@ -1,57 +1,52 @@
 // Reads a hand-made run's result from the one place it may stand, never from the words around it.
 
-import { holdsName } from './proof-parts.mjs';
+import { LINE_KINDS, readLines } from './markdown-lines.mjs';
+import { readBullets } from './markdown-text.mjs';
+import { holdsName, isSameName } from './proof-reading.mjs';
 
 export const RUN_RESULTS = { passed: 'passed', failed: 'failed' };
 
-const NAME = '[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*';
-const HTML_COMMENT_LINES = /^[ \t]*<!--[\s\S]*?-->/gm;
-const CODE_FENCE = /^\s*(?:[-*+] +)?(`{3,}|~{3,})/;
+const INLINE_COMMENT = /<!--.*?-->/g;
+const QUOTE = /^\s*>/;
 const TOP_LEVEL_BULLET = /^[-*] +/;
 const ITEM_MARKERS =
   /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)]|>|#{1,6}|\|)(?:[ \t]+|(?<=>|\|)))+/;
-const EMPHASIS = /[*`]/g;
+const EMPHASIS = /[*`]|__/g;
 
 export const BENCH_RUN = createRunKind({
   lead: 'Bench run on',
-  mention: /\bbench[\s-]+(?:re-?)?(?:runs?|tests?)\b|^\W*bench\b/i,
+  name: '[A-Za-z0-9_-]+',
+  mention: /\bbench\b/i,
 });
 export const SCENARIO_RUN = createRunKind({
   lead: 'Scenario run of',
-  mention:
-    /\bscenarios?[\s-]+(?:re-?)?runs?\b|^\W*scenarios?\b(?!\s+comparison)/i,
+  name: '[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*',
+  mention: /^(?!.*\bcomparisons?\b).*\bscenarios?\b/is,
 });
 
-function createRunKind({ lead, mention }) {
+function createRunKind({ lead, name, mention }) {
   return {
     lead,
     mention,
+    openingRun: new RegExp(`^${lead} +(${name})(?=[\\s:,.;)]|$)`, 'i'),
     statedRun: new RegExp(
-      `^\\*\\*${lead} (${NAME}): (${Object.values(RUN_RESULTS).join('|')})\\.\\*\\*(?:\\s+(\\S[\\s\\S]*)|$)`,
+      `^\\*\\*${lead} (${name}): (${Object.values(RUN_RESULTS).join('|')})\\.\\*\\*(?:\\s+(\\S[\\s\\S]*)|$)`,
     ),
   };
 }
 
-// Nested, numbered and unmarked text counts too, since a failed run reported there must still be heard.
+// A pass counts only from a bullet of its own; nested, numbered and plain text is read too, since a failed run may be told there.
 export function listReportItems(section) {
+  const lines = listShownLines(section);
+  const bullets = readBullets(lines.join('\n'));
   const items = [];
-  let openFence = null;
   let isAfterBlank = true;
-  for (const line of section.replace(HTML_COMMENT_LINES, '').split('\n')) {
-    const fence = CODE_FENCE.exec(line)?.[1];
-    if (openFence) {
-      if (fence?.startsWith(openFence)) openFence = null;
-      continue;
-    }
-    if (fence) {
-      openFence = fence;
-      continue;
-    }
+  for (const line of lines) {
     const isBlank = line.trim() === '';
     if (!isBlank && (isAfterBlank || ITEM_MARKERS.test(line))) {
       items.push({
         text: line.replace(ITEM_MARKERS, '').trim(),
-        isTopLevelBullet: TOP_LEVEL_BULLET.test(line),
+        bullet: TOP_LEVEL_BULLET.test(line) ? bullets.shift() : null,
       });
     } else if (!isBlank) {
       items.at(-1).text += `\n${line.trim()}`;
@@ -61,13 +56,20 @@ export function listReportItems(section) {
   return items;
 }
 
+function listShownLines(section) {
+  return readLines(section)
+    .lines.filter(
+      ({ kind, text }) => kind === LINE_KINDS.text || QUOTE.test(text),
+    )
+    .map(({ text }) => text.replace(INLINE_COMMENT, ''));
+}
+
 // Every item that seems to report a run of the name, with no result unless it is stated in its place.
 export function listRunsOf(runKind, name, items, runCommand = null) {
-  return items.flatMap(({ text, isTopLevelBullet }) => {
-    const stated = readStatedRun(runKind, text);
+  return items.flatMap(({ text, bullet }) => {
+    const stated = readStatedRun(runKind, bullet ?? text);
     if (stated && isSameName(stated.name, name)) {
-      const isCounted =
-        isTopLevelBullet || stated.result === RUN_RESULTS.failed;
+      const isCounted = bullet !== null || stated.result === RUN_RESULTS.failed;
       const result = isCounted ? stated.result : null;
       return [{ runKind, name, text, result }];
     }
@@ -75,6 +77,13 @@ export function listRunsOf(runKind, name, items, runCommand = null) {
       ? holdsName(stated.whatWasSeen, name)
       : seemsToReport(runKind, name, text, runCommand);
     return isAboutRun ? [{ runKind, name, text, result: null }] : [];
+  });
+}
+
+export function listNamesReported({ openingRun }, items) {
+  return items.flatMap(({ text }) => {
+    const [, name] = openingRun.exec(text.replace(EMPHASIS, '')) ?? [];
+    return name ? [name] : [];
   });
 }
 
@@ -103,10 +112,6 @@ export function opensAsRun({ lead }, text) {
 
 export function describeRunLead({ lead }, name, result) {
   return `**${lead} ${name}: ${result}.**`;
-}
-
-function isSameName(name, otherName) {
-  return name.toLowerCase() === otherName.toLowerCase();
 }
 
 export function hasFailed(run) {

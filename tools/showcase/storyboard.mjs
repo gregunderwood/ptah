@@ -9,18 +9,19 @@ import {
   SCENARIO_RUN,
   hasFailed,
   haveAllPassed,
+  listNamesReported,
   listReportItems,
   listRunsOf,
   opensAsRun,
 } from './run-results.mjs';
 import {
-  dropWordsOf,
-  namesMoreEvidence,
-  readHostNamed,
-  readItemInBrackets,
-  readScenarioNamed,
-  splitProof,
-} from './proof-parts.mjs';
+  PROOF_NAME_KINDS,
+  holdsName,
+  isSameName,
+  judgeProof,
+  listPlacesNamed,
+  listScenariosPlayed,
+} from './proof-reading.mjs';
 import {
   SCENARIO_COMPARISON_KIND,
   SCENARIO_OUTCOMES,
@@ -204,7 +205,7 @@ export function buildStoryboard(inputs) {
     notRun: listChecksRead(context, CHECK_READINGS.notMade),
     unclearChecks: listChecksRead(context, CHECK_READINGS.unclear),
     uncountedRuns: listUncountedRuns(context),
-    unreadProofs: listUnreadProofs(context),
+    unprovenProofs: listUnprovenProofs(context),
   };
 }
 
@@ -394,10 +395,10 @@ export function isStale(context, item) {
 function isRecordingUsedAsProof(context, item) {
   return (
     item.kind === 'terminal' &&
-    listSafetyProofs(context).some((proof) =>
-      readProofParts(context, proof).some(
-        ({ terminalItem }) => terminalItem?.id === item.id,
-      ),
+    listSafetyProofs(context).some(
+      (proof) =>
+        holdsName(proof, item.id) ||
+        proof.replaceAll('`', '').trim() === readTerminalCommand(context, item),
     )
   );
 }
@@ -1150,93 +1151,118 @@ function buildSafetyScenes(context) {
 
 // The plan is written before the work, so a proof counts only once the PR shows it ran, never from prose.
 function findProofStatus(context, proof) {
-  return combineRunStatuses(
-    readProofParts(context, proof).map((part) => findPartStatus(context, part)),
-  );
+  const { shownBy, failedBy } = judgeProofOnPullRequest(context, proof);
+  return { shownBy, failedBy };
 }
 
-function findPartStatus(context, { scenario, terminalItem, spec, host }) {
-  if (scenario) return findScenarioStatus(context, scenario);
-  if (terminalItem) return findRecordingStatus(context, terminalItem);
-  if (spec) return describeShownStatus(findCurrentRedGreenRun(context, spec));
-  if (host) return findBenchStatus(context, host);
-  return describeShownStatus(null);
+function judgeProofOnPullRequest(context, proof) {
+  return judgeProof(proof, {
+    names: listProofNames(context),
+    runCommand: context.project.scenarios?.runCommand,
+  });
 }
 
-// Each part is one thing the proof names; an unread one keeps the proof planned, whatever the others show.
-function readProofParts(context, proof) {
-  const { plainProof, parts, explanation } = splitProof(proof);
-  const recordedItems = listPlanItemsOfKind(context, 'terminal').filter(
-    (planItem) => plainProof === readRecordedCommand(context, planItem),
-  );
-  if (recordedItems.length > 0) {
-    return recordedItems.map((terminalItem) => ({ terminalItem }));
-  }
-  const isExplained = explanation !== '';
-  const partsRead = parts.map((part) => readProofPart(context, part));
-  const isMoreNamed = namesMoreEvidence(
-    explanation,
-    listTerminalItemIds(context),
-  );
+// Every name the PR has evidence for or the project knows, so that none a proof holds goes unheard.
+function listProofNames(context) {
   return [
-    ...partsRead.map((part) =>
-      part.spec && isExplained ? { unread: plainProof } : part,
+    ...listHostNames(context).map((host) =>
+      describeProofName(PROOF_NAME_KINDS.host, host, {
+        status: findBenchStatus(context, host),
+        hasEvidence: listBenchRunsOn(context, host).length > 0,
+      }),
     ),
-    ...(isMoreNamed ? [{ unread: explanation }] : []),
+    ...listScenarioNames(context).map((scenario) =>
+      describeProofName(PROOF_NAME_KINDS.scenario, scenario, {
+        status: findScenarioStatus(context, scenario),
+        hasEvidence: hasScenarioEvidence(context, scenario),
+      }),
+    ),
+    ...listRecordingIds(context).map((id) => ({
+      ...describeProofName(PROOF_NAME_KINDS.recording, id, {
+        status: findRecordingStatus(context, id),
+        hasEvidence: Boolean(findCapturedRecording(context, id)),
+      }),
+      command: readRecordedCommand(context, id),
+    })),
+    ...listSpecsRun(context).map((spec) =>
+      describeProofName(PROOF_NAME_KINDS.spec, spec, {
+        status: describeShownStatus(findCurrentRedGreenRun(context, spec)),
+        hasEvidence: true,
+      }),
+    ),
   ];
 }
 
-function readProofPart(context, part) {
-  const scenario = readScenarioNamed(
-    part,
-    context.project.scenarios?.runCommand,
-  );
-  if (scenario) return { scenario };
-  const terminalItem = findTerminalItemNamed(context, part);
-  if (terminalItem) return { terminalItem };
-  if (findCurrentRedGreenRun(context, part)) return { spec: part };
-  const host = readHostNamed(part);
-  if (host && listBenchRunsOn(context, host).length > 0) return { host };
-  return { unread: part };
+function describeProofName(kind, name, { status, hasEvidence }) {
+  return { kind, name, hasEvidence, ...status };
 }
 
-function findTerminalItemNamed(context, part) {
-  const inBrackets = readItemInBrackets(part);
-  const planItem = listPlanItemsOfKind(context, 'terminal').find(
-    ({ id }) => id === part || id === inBrackets?.id,
-  );
-  if (!planItem || planItem.id === part) return planItem ?? null;
-  const commandLine = readRecordedCommand(context, planItem) ?? '';
-  const isMoreNamed = namesMoreEvidence(
-    dropWordsOf(inBrackets.description, commandLine),
-  );
-  return isMoreNamed ? null : planItem;
+function listHostNames(context) {
+  const items = listVerifiedItems(context);
+  const placesReported = listSafetyProofs(context)
+    .flatMap(listPlacesNamed)
+    .filter((place) => listBenchRunsOn(context, place).length > 0);
+  return listDistinctNames([
+    ...(context.project.hosts ?? []),
+    ...listNamesReported(BENCH_RUN, items),
+    ...placesReported,
+  ]);
 }
 
-function readRecordedCommand(context, planItem) {
-  const recording = findCapturedRecording(context, planItem);
-  return recording ? readTerminalCommand(context, recording) : null;
+function listScenarioNames(context) {
+  const { scenarios } = context.project;
+  return listDistinctNames([
+    ...(scenarios?.safetySet ?? []),
+    ...listSafetyProofs(context).flatMap((proof) =>
+      listScenariosPlayed(proof, scenarios?.runCommand),
+    ),
+    ...listPlanItemsOfKind(context, SCENARIO_COMPARISON_KIND).flatMap(
+      (planItem) => planItem.details.scenarios ?? [],
+    ),
+    ...listComparedRuns(context).map(({ compared }) => compared.scenario),
+    ...listNamesReported(SCENARIO_RUN, listVerifiedItems(context)),
+  ]);
 }
 
-function listTerminalItemIds(context) {
+function hasScenarioEvidence(context, scenario) {
+  return (
+    listScenarioRunsByHand(context, scenario).length > 0 ||
+    listComparedRuns(context).some(
+      ({ compared }) => compared.scenario === scenario,
+    )
+  );
+}
+
+function listRecordingIds(context) {
   return listPlanItemsOfKind(context, 'terminal').map(({ id }) => id);
+}
+
+function listSpecsRun(context) {
+  const redGreenItems = context.evidence.filter(
+    (item) => item.kind === 'red-green',
+  );
+  return listDistinctNames(
+    redGreenItems.flatMap((item) =>
+      (findProvenItem(context, item)?.specs ?? []).map(({ spec }) => spec),
+    ),
+  );
+}
+
+function listDistinctNames(names) {
+  return names.filter(
+    (name, index) =>
+      names.findIndex((otherName) => isSameName(name, otherName)) === index,
+  );
+}
+
+function readRecordedCommand(context, id) {
+  const recording = findCapturedRecording(context, id);
+  return recording ? readTerminalCommand(context, recording) : null;
 }
 
 function listSafetyProofs(context) {
   return listPlanItemsOfKind(context, 'safety').flatMap(
     (planItem) => planItem.details.provenBy,
-  );
-}
-
-// A proof that names several runs counts only once each one has passed, and has failed once any one has.
-function combineRunStatuses(statuses) {
-  const failedStatus = statuses.find(isFailedProof);
-  if (failedStatus) return failedStatus;
-  const areAllShown =
-    statuses.length > 0 && statuses.every((status) => status.shownBy);
-  if (!areAllShown) return describeShownStatus(null);
-  return describeShownStatus(
-    statuses.map((status) => status.shownBy).join(', and '),
   );
 }
 
@@ -1298,15 +1324,20 @@ function findHandRunStatus(runs, describedRun) {
 }
 
 function listCurrentComparedRuns(context, scenario) {
+  return listComparedRuns(context).filter(
+    ({ item, compared }) =>
+      compared.scenario === scenario && !isStale(context, item),
+  );
+}
+
+function listComparedRuns(context) {
   return context.evidence
-    .filter(
-      (item) =>
-        item.kind === SCENARIO_COMPARISON_KIND && !isStale(context, item),
-    )
+    .filter((item) => item.kind === SCENARIO_COMPARISON_KIND)
     .flatMap((item) =>
-      (findProvenItem(context, item)?.scenarios ?? [])
-        .filter((compared) => compared.scenario === scenario)
-        .map((compared) => ({ item, compared })),
+      (findProvenItem(context, item)?.scenarios ?? []).map((compared) => ({
+        item,
+        compared,
+      })),
     );
 }
 
@@ -1333,21 +1364,21 @@ function describeCapturedAt(context, item) {
     : capturedAt;
 }
 
-function findCapturedRecording(context, planItem) {
+function findCapturedRecording(context, id) {
   return context.evidence.find(
-    (item) => item.kind === 'terminal' && item.id === planItem.id,
+    (item) => item.kind === 'terminal' && item.id === id,
   );
 }
 
-function findRecordingStatus(context, planItem) {
-  const recording = findCapturedRecording(context, planItem);
+function findRecordingStatus(context, id) {
+  const recording = findCapturedRecording(context, id);
   const exitCode =
     context.evidenceData[recording?.files?.data]?.exitCode ?? null;
   if (!recording || exitCode === null || isStale(context, recording)) {
     return describeShownStatus(null);
   }
   const capturedAt = describeCapturedAt(context, recording);
-  const outcome = `exited ${exitCode} at ${capturedAt} in the terminal recording ${planItem.id}`;
+  const outcome = `exited ${exitCode} at ${capturedAt} in the terminal recording ${id}`;
   return exitCode === 0
     ? describeShownStatus(outcome)
     : describeFailedStatus(outcome);
@@ -1388,37 +1419,34 @@ function listUncountedRuns(context) {
 }
 
 function listRunsNamed(context) {
-  const parts = listSafetyProofs(context).flatMap((proof) =>
-    readProofParts(context, proof),
-  );
-  const listNames = (key) => [
-    ...new Set(parts.map((part) => part[key]).filter(Boolean)),
-  ];
+  const proofs = listSafetyProofs(context);
+  const isInProof = (name) => proofs.some((proof) => holdsName(proof, name));
   return [
-    ...listNames('host').flatMap((host) => listBenchRunsOn(context, host)),
-    ...listNames('scenario').flatMap((scenario) =>
-      listScenarioRunsByHand(context, scenario),
-    ),
+    ...listHostNames(context)
+      .filter(isInProof)
+      .flatMap((host) => listBenchRunsOn(context, host)),
+    ...listScenarioNames(context)
+      .filter(isInProof)
+      .flatMap((scenario) => listScenarioRunsByHand(context, scenario)),
   ];
 }
 
-// A proof with no run in it is plain prose or an ordinary check, which the slide already calls planned.
-function listUnreadProofs(context) {
+// With evidence for something it names, a proof still planned looks proven to its author, so the draft says why it is not.
+function listUnprovenProofs(context) {
   return listSafetyProofs(context).flatMap((proof) => {
-    const parts = readProofParts(context, proof);
-    const unread = parts.map((part) => part.unread).filter(Boolean);
-    const isPartlyRead = unread.length > 0 && unread.length < parts.length;
-    const isMisread =
-      isPartlyRead || unread.some((part) => isRunMisnamed(context, part));
-    return isMisread ? [{ proof, unread }] : [];
+    const { shownBy, failedBy, problems, hasEvidence } =
+      judgeProofOnPullRequest(context, proof);
+    const isPlanned = !shownBy && !failedBy;
+    const isSurprising =
+      isPlanned && (hasEvidence || holdsSpecRun(context, proof));
+    return isSurprising ? [{ proof, problems }] : [];
   });
 }
 
-function isRunMisnamed(context, part) {
-  const runCommand = context.project.scenarios?.runCommand;
-  const isBenchRunMisnamed =
-    BENCH_RUN.mention.test(part) && readHostNamed(part) === null;
-  return isBenchRunMisnamed || Boolean(runCommand && part.includes(runCommand));
+function holdsSpecRun(context, proof) {
+  return listSpecsRun(context).some((spec) =>
+    holdsName(proof, spec.split('/').at(-1)),
+  );
 }
 
 function listBenchRunsOn(context, host) {

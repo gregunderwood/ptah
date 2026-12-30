@@ -377,35 +377,6 @@ describe('a safety proof that names a scenario', () => {
     assert.equal(findSafetyScene(withOneFailed).content.isFailed, true);
   });
 
-  for (const extra of [
-    ` and ${OTHER_SCENARIO}`,
-    ' and apps/api/src/x.spec.ts',
-    ' and a bench run on host-four',
-    ', host-four',
-    '.slow',
-    ' on the old firmware',
-    `: nothing is sent, and ${OTHER_SCENARIO}`,
-    `: nothing is sent, and the ${OTHER_SCENARIO} scenario`,
-    ': nothing is sent, and apps/api/src/x.spec.ts',
-    ': nothing is sent, nor in the bench run',
-    `: nothing is sent, as ${TERMINAL_PLAN_ITEM.id} shows`,
-  ]) {
-    it(`stays planned while something else it names is not shown: "${extra}"`, () => {
-      const proof = `${SCENARIO_COMMAND} ${SCENARIO}${extra}`;
-      const plan = buildPlanProvenBy(proof);
-      plan.evidence.push(TERMINAL_PLAN_ITEM);
-      const capture = buildScenarioCapture();
-      const storyboard = buildWithScenario({ capture, plan });
-      assert.deepEqual(readOnlyProof(storyboard), {
-        proof,
-        shownBy: null,
-        failedBy: null,
-      });
-      if (extra === '.slow') return;
-      assert.equal(storyboard.unreadProofs[0].proof, proof);
-    });
-  }
-
   it('is proven with a green spec named beside it', () => {
     const [{ spec }] = RED_GREEN_PROOF.items[0].specs;
     const { item, comparison } = buildScenarioCapture();
@@ -532,23 +503,9 @@ describe('a safety proof that names a terminal item of the plan', () => {
     assert.notEqual(readOnlyProof(afterDocs).shownBy, null);
     const asPicture = buildAfterChange(
       'tools/agent-update.test.mjs',
-      'agent-update.spec.ts',
+      'apps/api/src/x.spec.ts',
     );
     assert.deepEqual(asPicture.stale, []);
-  });
-
-  it('stays planned while something else it names is not shown', () => {
-    for (const proof of [
-      `${TERMINAL_PLAN_ITEM.id}: the update, and apps/api/x.spec.ts`,
-      `${TERMINAL_PLAN_ITEM.id} and apps/api/x.spec.ts`,
-      `apps/api/x.spec.ts and the update check (${TERMINAL_PLAN_ITEM.id})`,
-      `apps/api/x.spec.ts (${TERMINAL_PLAN_ITEM.id})`,
-      `${TERMINAL_PLAN_ITEM.id}: the update, and host-five`,
-    ]) {
-      const storyboard = buildWithRecording({ proof });
-      assert.equal(readOnlyProof(storyboard).shownBy, null, proof);
-      assert.equal(readOnlyProof(storyboard).failedBy, null, proof);
-    }
   });
 
   it('is never read from prose, part of a command or a recording not in the plan', () => {
@@ -558,6 +515,182 @@ describe('a safety proof that names a terminal item of the plan', () => {
       { planItems: [] },
     ]) {
       assert.equal(readOnlyProof(buildWithRecording(recording)).shownBy, null);
+    }
+  });
+});
+
+describe('a proof that names more than the PR shows passing', () => {
+  const [{ spec: GREEN_SPEC }] = RED_GREEN_PROOF.items[0].specs;
+  const PLAYED = `${SCENARIO_COMMAND} ${SCENARIO}`;
+  const FAILING_SCENARIO = 'blackout';
+  const RECORDING = TERMINAL_PLAN_ITEM.id;
+  const BODY = `## Verified locally
+
+- **Bench run on mistral: passed.** Every line held.
+- **Bench run on breeze: failed.** The third line stayed on.
+- **Bench run on harbor:** pending.
+`;
+
+  function buildWithEverything(proof, body = BODY) {
+    const { item, comparison } = buildScenarioCapture();
+    comparison.items[0].scenarios.push({
+      scenario: FAILING_SCENARIO,
+      outcome: SCENARIO_OUTCOMES.failsAtHead,
+    });
+    const plan = buildPlanProvenBy(proof);
+    plan.evidence.push(TERMINAL_PLAN_ITEM);
+    const inputs = buildInputs({
+      plan,
+      project: { ...SCENARIO_PROJECT, hosts: ['summit'] },
+    });
+    return buildStoryboard({
+      ...inputs,
+      pullRequest: { ...inputs.pullRequest, body },
+      evidence: [
+        item,
+        { ...TERMINAL_ITEM, commit: HEAD },
+        { ...RED_GREEN_ITEM, commit: HEAD },
+      ],
+      evidenceData: {
+        [SCENARIOS_DATA_URL]: comparison,
+        [TERMINAL_ITEM.files.data]: { ...TERMINAL_SESSION, exitCode: 0 },
+        [RED_GREEN_ITEM.files.data]: RED_GREEN_PROOF,
+      },
+    });
+  }
+
+  for (const proof of [
+    PLAYED,
+    `${PLAYED}.`,
+    `${PLAYED}: nothing is sent on the branch`,
+    `${PLAYED} and ${RECORDING}`,
+    `${PLAYED} on mistral`.replace(' on', ', on'),
+    `${PLAYED} and ${GREEN_SPEC}`,
+    RECORDING,
+    `the ${RECORDING} recording`,
+    `the update check (${RECORDING})`,
+    `the update check (${RECORDING}): it says which version it runs`,
+    GREEN_SPEC,
+    'mistral',
+    'on mistral.',
+    'mistral bench run',
+    'Bench run on mistral',
+    'the bench-updates run on mistral',
+    'hardware bench on mistral',
+    "mistral outage run: the agent's uptime spans the outage",
+    'Bench run on mistral: the plan, the purge, the blank check, and a second run on the blank box',
+    'Bench run on mistral: the cut-off holds',
+  ]) {
+    it(`is proven when all of it passed: ${proof}`, () => {
+      const storyboard = buildWithEverything(proof);
+      assert.notEqual(readOnlyProof(storyboard).shownBy, null);
+      assert.deepEqual(storyboard.unprovenProofs, []);
+    });
+  }
+
+  for (const proof of [
+    'Bench run on mistral: the lines hold, there and on breeze',
+    'Bench run on mistral, as on Breeze',
+    'bench run on mistral and breeze',
+    'the runs on mistral before breeze',
+    `${PLAYED}: nothing is sent, and ${FAILING_SCENARIO}`,
+    `${PLAYED}: nothing is sent, in ${FAILING_SCENARIO} too`,
+    `the update check on breeze (${RECORDING})`,
+    `${RECORDING}: the update, with ${FAILING_SCENARIO} played`,
+    `the update check, on breeze (${RECORDING})`,
+  ]) {
+    it(`has failed when any of it failed: ${proof}`, () => {
+      const storyboard = buildWithEverything(proof);
+      assert.ok(readOnlyProof(storyboard).failedBy);
+      assert.deepEqual(storyboard.unprovenProofs, []);
+    });
+  }
+
+  for (const [proof, reason] of [
+    [`${PLAYED} and ${OTHER_SCENARIO}`, /"cold-start" is not a run/],
+    [`${PLAYED} and apps/api/src/x.spec.ts`, /"apps\/api\/src\/x\.spec\.ts"/],
+    [`${PLAYED} and a bench run on valley`, /"a bench run on valley"/],
+    [`${PLAYED}, valley`, /"valley" is not a run/],
+    [`${PLAYED}.slow`, /scenario pump-will-not-start\.slow has no current/],
+    [`${PLAYED} on the old firmware`, /is not a run/],
+    [`${PLAYED}: nothing is sent, and ${OTHER_SCENARIO}`, /"cold-start" after/],
+    [`${PLAYED}: nothing sent, nor in the cold-start scenario`, /"scenario"/],
+    [
+      `${PLAYED}: nothing is sent, and apps/api/x.spec.ts`,
+      /x\.spec\.ts" after/,
+    ],
+    [`${PLAYED}: nothing is sent, nor in the bench run`, /"bench" after/],
+    [`${PLAYED}: nothing is sent, nor on harbor`, /host harbor has no current/],
+    [`${PLAYED}: nothing is sent, nor on summit`, /host summit/],
+    [`${RECORDING}: the update, and apps/api/x.spec.ts`, /x\.spec\.ts" after/],
+    [`${RECORDING} and apps/api/x.spec.ts`, /"apps\/api\/x\.spec\.ts" is not/],
+    [`apps/api/x.spec.ts (${RECORDING})`, /is not a run/],
+    [`apps/api/x.spec.ts and the update check (${RECORDING})`, /is not a run/],
+    [`${RECORDING}: the update, and host-five`, /"host-five" after/],
+    [`the update check on harbor (${RECORDING})`, /host harbor/],
+    ['runs on mistral and valley', /"valley" is not a run/],
+    ['mistral, valley', /"valley" is not a run/],
+    ['the bench run on mistral and one on valley', /"one on valley"/],
+    ['bench run on mistral and summit', /host summit/],
+    [
+      'bench run on mistral: each line fell, and host-five',
+      /"host-five" after/,
+    ],
+    ['bench run on mistral and apps/api/src/x.spec.ts', /is not a run/],
+    ['Bench run on mistral: 5 of 5 tests', /"tests" after the colon/],
+    ['the cold-start scenario run on mistral', /is not a run/],
+    [`${GREEN_SPEC}: what it checks`, /nothing but its path/],
+    [`${GREEN_SPEC} and ${GREEN_SPEC}`, /nothing but its path/],
+    [`${GREEN_SPEC.split('/').at(-1)}`, /is not a run/],
+  ]) {
+    it(`stays planned, saying why, when part of it is not shown: ${proof}`, () => {
+      const storyboard = buildWithEverything(proof);
+      assert.deepEqual(readOnlyProof(storyboard), {
+        proof,
+        shownBy: null,
+        failedBy: null,
+      });
+      const [unproven] = storyboard.unprovenProofs;
+      assert.equal(unproven.proof, proof);
+      assert.match(unproven.problems.join('; '), reason);
+    });
+  }
+
+  it('says nothing about a proof the PR has no evidence for', () => {
+    const storyboard = buildWithEverything('apps/api/src/x.spec.ts');
+    assert.equal(readOnlyProof(storyboard).shownBy, null);
+    assert.deepEqual(storyboard.unprovenProofs, []);
+  });
+
+  for (const line of [
+    '```one line```\n\n- **Bench run on mistral: failed.** Stuck.',
+    '~~~\ncode\n~~~\n- **Bench run on mistral: failed.** Stuck.',
+    '> **Bench run on mistral: failed.** Stuck.',
+    '- __Bench run on mistral: failed.__ Stuck.',
+    '- **mistral bench: failed.** Stuck.',
+    '- **Hardware bench, mistral: failed.** Stuck.',
+    '- The rest:\n  - **Bench run on mistral: failed.** Stuck.',
+    '1. **Bench run on mistral: failed.** Stuck.',
+    '- <!-- a note --> **Bench run on mistral: failed.** Stuck.',
+  ]) {
+    it(`is not proven beside a failed run told so: ${JSON.stringify(line)}`, () => {
+      const storyboard = buildWithEverything(
+        'Bench run on mistral',
+        `## Verified locally\n\n- **Bench run on mistral: passed.** Held.\n\n${line}\n`,
+      );
+      assert.equal(readOnlyProof(storyboard).shownBy, null);
+      assert.equal(storyboard.uncountedRuns.length, 1);
+    });
+  }
+
+  it('still counts a pass whose details are nested or on the next line', () => {
+    for (const bullet of [
+      '- **Bench run on mistral: passed.**\n  - Each line fell.',
+      '- **Bench run on mistral: passed.**\n\n  Each line fell.',
+    ]) {
+      const body = `## Verified locally\n\n${bullet}\n`;
+      const storyboard = buildWithEverything('Bench run on mistral', body);
+      assert.notEqual(readOnlyProof(storyboard).shownBy, null, bullet);
     }
   });
 });
