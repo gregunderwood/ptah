@@ -1,3 +1,4 @@
+import { renderClosingPage } from './closing-page.mjs';
 import { NOTES } from './notes.mjs';
 import { renderSettingsPage } from './settings-page.mjs';
 
@@ -16,4 +17,5 @@ export const PAGES = {
   '/notes': () =>
     `<h1>Notes</h1><ul>${NOTES.map((note) => `<li>${escapeHtml(note.title)}</li>`).join('')}</ul>${ADD_NOTE_FORM}`,
   '/settings': renderSettingsPage,
+  '/closing': renderClosingPage,
 };

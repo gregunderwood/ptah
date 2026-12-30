@@ -373,6 +373,57 @@ describe('slides edited in the narration step', () => {
     assert.equal(countMatches(slide, /<img /g), 2);
   });
 
+  it('says on the cover’s notes which images were made elsewhere, apart from what changed since capture', () => {
+    const page = renderEdited((storyboard) => {
+      storyboard.stale = [{ id: 'loading-state', isReadyMade: true }];
+      storyboard.readyMade = [
+        { id: 'loading-state', commit: '0ddc0de', isStale: true },
+      ];
+    });
+    assert.match(
+      page,
+      /Made elsewhere, not captured by ptah: loading-state \(posted at 0ddc0de/,
+    );
+    assert.doesNotMatch(page, /Changed since capture/);
+  });
+
+  it('labels ready-made images as made elsewhere, whole or cropped, and never as captured at a commit', () => {
+    const markReadyMade = (storyboard) => {
+      const scene = storyboard.scenes.find(
+        ({ id }) => id === 'pr-screenshots-nodes-sample-node',
+      );
+      scene.content.isReadyMade = true;
+      Object.assign(scene.evidence[0], { isReadyMade: true, isStale: false });
+      return scene;
+    };
+    const findShots = (page) =>
+      findSlide(page, 'pr-screenshots-nodes-sample-node');
+
+    const whole = findShots(renderEdited(markReadyMade));
+    assert.match(whole, /Before · made elsewhere/);
+    assert.match(whole, /After · made elsewhere/);
+    assert.match(whole, /pr-screenshots, made elsewhere, posted at/);
+    assert.doesNotMatch(whole, /captured at/);
+
+    const cropped = findShots(
+      renderEdited((storyboard) => {
+        markReadyMade(storyboard).content.focus = {
+          url: 'crops/card.png',
+          alt: 'The card',
+          label: 'After: the card',
+        };
+      }),
+    );
+    assert.match(cropped, /After: the card · made elsewhere/);
+
+    const alone = findShots(
+      renderEdited((storyboard) => {
+        markReadyMade(storyboard).content.hasBefore = false;
+      }),
+    );
+    assert.match(alone, /<p class="side-label">Made elsewhere<\/p>/);
+  });
+
   it('ends a long finding at a sentence', () => {
     const page = renderEdited((storyboard) => {
       const [finding] = storyboard.scenes.find((scene) => scene.id === 'review')

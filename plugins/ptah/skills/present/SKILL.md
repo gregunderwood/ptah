@@ -12,8 +12,8 @@ anything made up. How the pieces fit is in [the showcase
 reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#presenting-a-pr). Follow these steps in order.
 
 A PR whose showcase plan says `"kindOfWork": "docs-only"` is never presented. `ptah present`
-refuses it, `--draft` and `stale` included, and says whether its review has ended, at round 2 at
-the latest. Tell the user it is ready to merge once it has, and stop.
+refuses it, as it does any plan with `"noShowcase": true`, `--draft` and `stale` included, and says
+whether its review has ended, at round 2 for docs-only at the latest. Tell the user it is ready to merge once it has, and stop.
 
 The deck is built on the plan's `models.builder.model`, since presenting writes rather than
 reviews. With no plan, say which model and why when starting it.
@@ -56,8 +56,8 @@ as **stale** the evidence a commit since its capture changed a file of, with why
 files the adapter's `evidenceDependencies` name for each kind, any evidence it left out, and a
 warning for any picture or video the media folder does not answer for, or any crop that is not in
 `deck/crops/`. It also prints each Verified locally bullet that says something was not run, which
-no slide shows as verified, each one that may say so, for you to judge, each bench run that proves
-nothing, with why, and each picture too small to read on its slide, for step 3.
+no slide shows as verified, each one that may say so, for you to judge, each bench or scenario
+run that proves nothing and each safety proof still planned beside its evidence, with why, and each picture too small to read on its slide, for step 3.
 
 To look at the deck before review ends, `ptah present <pr> --draft` skips the review and gate
 checks, and `ptah present publish --draft <pr>` uploads the page, unvoiced, to the PR's
@@ -102,8 +102,12 @@ check guards against ("A spec that proves nothing") reads like a defect on scree
 checked instead. Keep `onScreen` to 12 words; the render refuses more. Never add a claim the
 evidence does not show: a safety proof marked not shown stays planned. A bench proof counts only
 from a "Verified locally" bullet that opens `**Bench run on <host>: passed.**` for a proof naming
-that host, with no bench run on it that `failed` or has another form, and a spec proof only from
-the red-green spec at exactly its path; ask the author to write that form rather than reading a proof from prose.
+that host, with no bench run on it that `failed` or has another form, a scenario played by hand
+from `**Scenario run of <name>: passed.**` in the same way, and a spec proof only from the red-green
+spec at exactly its path; ask the author to write that form rather than reading a proof from prose.
+
+When a red-green spec could not load at the base because the code did not exist yet, say the behaviour
+is new, not that a bug was caught.
 
 Step 1 names each picture that is too small to read on its slide. Crop it: download the shot from
 its url, save the crop in `dist/showcase/<pr>/deck/crops/`, and set the scene's `content.focus` to

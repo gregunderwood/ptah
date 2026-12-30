@@ -66,6 +66,9 @@ propose adding it to ptah's `plugins/ptah/rules.md`.
   - `## Verified locally`
   - `## After merge`
 - Run the project's gate before opening the PR.
+- In a worktree, clear `NX_WORKSPACE_ROOT_PATH` in the same command as nx, as in
+  `unset NX_WORKSPACE_ROOT_PATH && npx nx run-many`, or nx builds and tests the checkout it names
+  instead of the branch. A shell opened for the next command has it again. `ptah doctor` refuses it.
 - Merging is the user's call. Never push to `main`.
 
 The plugin's hook refuses a command that adds AI attribution, pushes to `main`, merges a PR or runs
@@ -91,8 +94,8 @@ says how each step applies there: run `ptah config show` to read it.
    a round finds only nits; the author then posts `Nits addressed` and no further round follows.
    Round 3 is the last round, or round 2 for a docs-only change, and rounds after the first review
    only what changed since the round before.
-6. **Present** with the `ptah:present` skill: a deck built from the plan and the evidence. A
-   docs-only change has none, and is ready to merge once review ends.
+6. **Present** with the `ptah:present` skill: a deck built from the plan and the evidence. A change
+   with no showcase has no deck, and is ready to merge once review ends.
 7. **Hand off** with the `ptah:handoff` skill, then start a fresh session for the next piece of
    work.
 

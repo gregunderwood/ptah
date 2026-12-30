@@ -3,26 +3,81 @@
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 
 export const FORM_FACTORS = {
   desktop: { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false },
   phone: { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
 };
 
-const USAGE = `Usage: node tools/lib/full-page-screenshot.mjs <${Object.keys(FORM_FACTORS).join('|')}> <url> <png file> <chrome profile folder>`;
+const USAGE = `Usage: node tools/lib/full-page-screenshot.mjs <${Object.keys(FORM_FACTORS).join('|')}> [--clock <time>] [--color-scheme light|dark] <url> <png file> <chrome profile folder>`;
 const PAGE_SETTLE_MILLISECONDS = 8000;
 const RELAYOUT_SETTLE_MILLISECONDS = 1000;
 const GIVE_UP_AFTER_MILLISECONDS = 120_000;
 const CHROME_EXIT_GRACE_MILLISECONDS = 5000;
+const CLOCK_OFFSET = /[+-]\d{2}:\d{2}$/;
 const DEVTOOLS_LISTENING_PATTERN = /DevTools listening on (ws:\/\/\S+)/;
 
 export function parseArguments(commandLine) {
-  const [formFactorName, url, pngFile, profileFolder] = commandLine;
+  const { values, positionals } = parseArgs({
+    args: commandLine,
+    options: {
+      clock: { type: 'string' },
+      'color-scheme': { type: 'string' },
+    },
+    allowPositionals: true,
+  });
+  const [formFactorName, url, pngFile, profileFolder] = positionals;
   const formFactor = FORM_FACTORS[formFactorName];
   if (!formFactor || !url || !pngFile || !profileFolder) {
     throw new Error(USAGE);
   }
-  return { formFactor, url, pngFile, profileFolder };
+  return {
+    formFactor,
+    url,
+    pngFile,
+    profileFolder,
+    clock: values.clock ?? null,
+    colorScheme: values['color-scheme'] ?? null,
+  };
+}
+
+// The page's own clock keeps running, from the moment given, so its timers and waits still end.
+// The browser's own Date is kept, and only its idea of now moved, so dates the browser makes itself still match it.
+export function buildClockScript(clock) {
+  return `{
+    const RealDate = Date;
+    const readRealNow = RealDate.now;
+    const millisecondsAhead = ${Date.parse(clock)} - readRealNow();
+    const readNow = () => readRealNow() + millisecondsAhead;
+    RealDate.now = readNow;
+    globalThis.Date = new Proxy(RealDate, {
+      apply: () => new RealDate(readNow()).toString(),
+      construct: (target, parts, newTarget) =>
+        Reflect.construct(target, parts.length === 0 ? [readNow()] : parts, newTarget),
+    });
+    RealDate.prototype.constructor = globalThis.Date;
+
+    const formats = Intl.DateTimeFormat.prototype;
+    const { get: readFormat } = Object.getOwnPropertyDescriptor(formats, 'format');
+    Object.defineProperty(formats, 'format', {
+      configurable: true,
+      get() {
+        const format = readFormat.call(this);
+        return (date = readNow()) => format(date);
+      },
+    });
+    const { formatToParts } = formats;
+    formats.formatToParts = function (date = readNow()) {
+      return formatToParts.call(this, date);
+    };
+  }`;
+}
+
+// Chrome takes an offset as GMT-07:00, so the page's day does not depend on where the shot is taken.
+export function describeClockTimezone(clock) {
+  const offset = CLOCK_OFFSET.exec(clock)?.[0];
+  return offset ? `GMT${offset}` : 'UTC';
 }
 
 export function buildChromeArguments(formFactor, profileFolder) {
@@ -113,9 +168,8 @@ class DevToolsSession {
 }
 
 async function main() {
-  const { formFactor, url, pngFile, profileFolder } = parseArguments(
-    process.argv.slice(2),
-  );
+  const shot = parseArguments(process.argv.slice(2));
+  const { formFactor, url, pngFile, profileFolder } = shot;
   const chrome = spawn(
     'google-chrome',
     buildChromeArguments(formFactor, profileFolder),
@@ -123,7 +177,7 @@ async function main() {
   );
   try {
     const screenshot = await withTimeout(
-      captureFullPage(chrome, formFactor, url),
+      captureFullPage(chrome, shot),
       GIVE_UP_AFTER_MILLISECONDS,
       `no screenshot of ${url} within ${GIVE_UP_AFTER_MILLISECONDS / 1000} s`,
     );
@@ -133,7 +187,8 @@ async function main() {
   }
 }
 
-async function captureFullPage(chrome, formFactor, url) {
+async function captureFullPage(chrome, shot) {
+  const { formFactor, url } = shot;
   const devToolsUrl = await waitForDevToolsUrl(chrome);
   const session = await DevToolsSession.connect(
     await findPageSocketUrl(devToolsUrl),
@@ -141,6 +196,7 @@ async function captureFullPage(chrome, formFactor, url) {
   try {
     await session.send('Page.enable');
     await session.send('Emulation.setDeviceMetricsOverride', formFactor);
+    await setClockAndColorScheme(session, shot);
     await loadAndSettle(session, url);
     const fullPage = fitViewportToContent(
       formFactor,
@@ -155,6 +211,22 @@ async function captureFullPage(chrome, formFactor, url) {
     return Buffer.from(pngBase64, 'base64');
   } finally {
     session.close();
+  }
+}
+
+async function setClockAndColorScheme(session, { clock, colorScheme }) {
+  if (clock) {
+    await session.send('Emulation.setTimezoneOverride', {
+      timezoneId: describeClockTimezone(clock),
+    });
+    await session.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: buildClockScript(clock),
+    });
+  }
+  if (colorScheme) {
+    await session.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-color-scheme', value: colorScheme }],
+    });
   }
 }
 

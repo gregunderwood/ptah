@@ -184,7 +184,8 @@ export function renderReelComment({
     isOnOwnPullRequest ? '## Reel' : `## Reel of #${plan.pullRequest}`,
     '',
     `A ${formatClock(plan.totalSeconds)} reel of ${subject} that plays by itself, made by \`ptah reel\` from its storyboard at head \`${shortenCommit(plan.head)}\`. ${describePace(plan)}${describeNarration(plan)}`,
-    ...describeCapturedElsewhere(plan),
+    ...describeCapturedAtAnotherCommit(plan),
+    ...describeReadyMadeParts(plan),
     '',
     ...plan.segments.map(
       (segment, index) =>
@@ -230,15 +231,30 @@ export function describeNarration(plan) {
   return ` ${narratedCount} of its ${plan.segments.length} parts are narrated by ${findVoiceProvider(voice.provider).nameVoice(voice)}, each part held until its narration ends.`;
 }
 
-function describeCapturedElsewhere(plan) {
+function describeCapturedAtAnotherCommit(plan) {
   const capturedElsewhere = plan.segments.filter(
-    (segment) => segment.staleCommits?.length > 0,
+    (segment) => !segment.isReadyMade && segment.staleCommits?.length > 0,
   );
   if (capturedElsewhere.length === 0) return [];
   return [
     '',
     `Captured at another commit than head, and marked so on screen: ${capturedElsewhere.map((segment) => `\`${segment.id}\` at \`${segment.staleCommits.join('`, `')}\``).join(', ')}.`,
   ];
+}
+
+function describeReadyMadeParts(plan) {
+  const readyMade = plan.segments.filter((segment) => segment.isReadyMade);
+  if (readyMade.length === 0) return [];
+  return [
+    '',
+    `Made elsewhere, not captured by ptah, and marked so on screen: ${readyMade.map(describeReadyMadePart).join(', ')}.`,
+  ];
+}
+
+function describeReadyMadePart({ id, staleCommits }) {
+  return staleCommits.length === 0
+    ? `\`${id}\``
+    : `\`${id}\` posted at \`${staleCommits.join('`, `')}\``;
 }
 
 export function buildReelManifestItem({

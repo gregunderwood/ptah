@@ -5,10 +5,18 @@ import {
 } from './review-rounds.mjs';
 import { hasSizeRating, isRatedLarge } from './showcase-plan.mjs';
 
-const DESIGN_HEADING = /^\s*## Design[ \t]*(?:\n|$)/;
-const DESIGN_CHECK_HEADING = /^\s*## Design check[ \t]*(?:\n|$)/;
+const DESIGN_HEADING = /^\s*## Design[ \t]*(?:\r?\n|$)/;
+const DESIGN_CHECK_HEADING = /^\s*## Design check[ \t]*(?:\r?\n|$)/;
 const WINDOWS_LINE_ENDING = /\r\n/g;
 const COUNT_LINE = /^Count: \d+ blocking, \d+ important, \d+ nits?\.?\s*$/m;
+
+export function isDesign(commentBody) {
+  return DESIGN_HEADING.test(commentBody);
+}
+
+export function isDesignCheck(commentBody) {
+  return DESIGN_CHECK_HEADING.test(commentBody);
+}
 
 // The comments come oldest first, so a design posted after the last check has not been checked.
 export function describeBuildReadiness(plan, issueComments) {
@@ -16,15 +24,13 @@ export function describeBuildReadiness(plan, issueComments) {
   const bodies = issueComments.map((comment) =>
     (comment.body ?? '').replace(WINDOWS_LINE_ENDING, '\n'),
   );
-  const designIndex = bodies.findLastIndex((body) => DESIGN_HEADING.test(body));
+  const designIndex = bodies.findLastIndex(isDesign);
   if (designIndex === -1) {
     return describeNotReady(
       'it is rated large, and no "## Design" comment gives its design',
     );
   }
-  const designCheck = bodies
-    .slice(designIndex + 1)
-    .findLast((body) => DESIGN_CHECK_HEADING.test(body));
+  const designCheck = bodies.slice(designIndex + 1).findLast(isDesignCheck);
   if (designCheck === undefined) {
     return describeNotReady(
       'no "## Design check" comment answers its latest design',

@@ -27,7 +27,7 @@ both, and in each project's settings below.
 ### 1. The tools
 
 ```bash
-npm install -g github:gregunderwood/ptah#v0.9.0
+npm install -g github:gregunderwood/ptah#v0.10.0
 ptah --version
 ```
 
@@ -38,11 +38,12 @@ only run what this command installed, and a missing install fails with `ptah: co
 
 The tools need:
 
-- Node 22.5 or later, `git`, the `gh` CLI signed in, and util-linux's `script` and `flock`;
+- Node 22.5 or later, `git`, `curl`, the `gh` CLI signed in, and util-linux's `script`, `flock` and
+  `setsid`;
 - Chrome, for screenshots, terminal sessions, walkthroughs, the reel and demos;
-- `@playwright/test` in the project, for walkthroughs, which are Playwright tests written with
-  `ptah/walkthrough`. A per-machine install does not yet make that import resolve in a project:
-  [#25](https://github.com/gregunderwood/ptah/issues/25);
+- `@playwright/test` in the project and Node 22.15 or later, for walkthroughs, which are Playwright
+  tests written with `ptah/walkthrough`, as
+  [Scripts that import ptah](#scripts-that-import-ptah) describes;
 - ffmpeg and ffprobe, for video;
 - the AWS CLI signed in with `aws login`, for uploads and narration by Amazon Polly;
 - `uv`, for narration by Chatterbox on the machine, installed with `ptah voice setup`.
@@ -55,11 +56,11 @@ The tools need:
 From a shell, pinned to the same tag with `#<tag>`:
 
 ```bash
-claude plugin marketplace add gregunderwood/ptah#v0.9.0
+claude plugin marketplace add gregunderwood/ptah#v0.10.0
 claude plugin install ptah@ptah
 ```
 
-Or in Claude Code, with `/plugin marketplace add gregunderwood/ptah#v0.9.0`, then
+Or in Claude Code, with `/plugin marketplace add gregunderwood/ptah#v0.10.0`, then
 `/plugin install ptah@ptah`.
 
 Then `/ptah:plan-showcase`, `/ptah:open-pr`, `/ptah:review-round`, `/ptah:present` and
@@ -72,10 +73,11 @@ compaction. Claude Code adds what a `SessionStart` hook prints to the session's 
 rules travel with every project that enables the plugin rather than living in one machine's
 `~/.claude/CLAUDE.md`. A project's own AGENTS.md or CLAUDE.md adds to them.
 
-**How a session knows the tools match.** The same hook runs `ptah --version` and compares it with
-the plugin's version. When `ptah` is missing, or is another version, it tells the session the
-`npm install -g` command for the plugin's tag, so Claude asks for that instead of reaching for
-npx.
+**How a session knows the tools match.** The same hook compares `ptah --version` with the plugin's
+version and the tag the project pins. When they differ it tells the session to ask for
+`ptah upgrade` to the project's tag, or to the newer of the two outside a project that pins one.
+When `ptah` is missing it gives the `npm install -g` command, so Claude asks for that instead of
+reaching for npx.
 
 **How the hard rules are enforced.** A `PreToolUse` hook,
 [plugins/ptah/hooks/guard-commands.mjs](plugins/ptah/hooks/guard-commands.mjs), reads each shell
@@ -87,10 +89,53 @@ runs too, so a fault in the hook never stops a session.
 
 ### Moving to a new release
 
-Move the tag on purpose, in every place at once: run both install steps again with the new tag,
-and change `ref` in each project's `.claude/settings.json`. Until they match, the session start
-check names a plugin that differs from the tools, and `ptah doctor` a project pinned to another
-release.
+Move the tag on purpose, in every place at once. From a project that pins ptah:
+
+```bash
+ptah upgrade <tag>           # shows what would move, and changes nothing
+ptah upgrade <tag> --apply   # moves it
+```
+
+It installs the tools, sets your pin in `~/.claude/settings.json` and the project's in
+`.claude/settings.json`, fetches the plugin at that tag, and updates the tag on lines of the
+project's tracked Markdown that name ptah. Then restart Claude Code, since a running session keeps
+the plugin it started with, and open the project's change as a PR. Each other project moves its own
+pin the same way. It refuses a tag that was never released, and a run that stops part way says what
+is left; running it again does only that. It leaves a changelog's lines as they are, and says when the
+release is older than the tools, which every project on the machine shares.
+
+Until everything matches, the session start check and `ptah doctor` name each release they found and
+the command that brings them together.
+
+#### Moving by hand
+
+The first releases have no `ptah upgrade`: `ptah` on its own lists the commands a release has. To move
+from one of them, take step 1, then run `ptah upgrade <tag> --apply` for the rest. To move to one of
+them, take every step:
+
+1. Install the tools at the new tag, which replaces the old ones:
+
+   ```bash
+   npm install -g github:gregunderwood/ptah#<tag>
+   ```
+
+2. In `~/.claude/settings.json`, set `extraKnownMarketplaces.ptah.source.ref` to the same tag. Do
+   this before step 3, which refuses a tag the settings do not name.
+3. Fetch the plugin at that tag, then restart Claude Code:
+
+   ```bash
+   claude plugin marketplace add gregunderwood/ptah#<tag>
+   claude plugin update ptah@ptah --scope user
+   ```
+
+   In a project where the plugin was also installed with `--scope project`, run the second command
+   there again with `--scope project`.
+
+4. Change `ref` in each project's `.claude/settings.json`, in a PR of its own.
+
+`claude plugin install` does not move a plugin that is already installed, and `claude plugin
+marketplace update ptah` says `Marketplace 'ptah' not found` while the settings name one tag and the
+fetched copy is at another; step 3 brings them together.
 
 ## Adopt it in a project
 
@@ -106,7 +151,7 @@ Commit the marketplace, pinned to the release tag, and the plugin in the project
       "source": {
         "source": "github",
         "repo": "gregunderwood/ptah",
-        "ref": "v0.9.0"
+        "ref": "v0.10.0"
       }
     }
   },
@@ -155,12 +200,19 @@ It exits non-zero, naming each path and what to do, when the project:
   business;
 - **does not enable the plugin** in its checked-in `.claude/settings.json`: the `ptah` marketplace
   under `extraKnownMarketplaces` and `"ptah@ptah": true` under `enabledPlugins`, as in step 1;
-- **pins the marketplace to no release, or to another one** than the tools on the machine: its
-  `ref` must be the tag of the installed tools, `v` and `ptah --version`;
+- **pins the marketplace to no release**;
+- **meets more than one release of ptah on the machine**: the installed tools, the project's pin,
+  your pin in `~/.claude/settings.json` and the plugin Claude Code installed must all be at one tag.
+  It names each, and the `ptah upgrade` command that brings them together;
 - **lists ptah in its `package.json`**, in any dependency field, by name or by a specifier that
   names ptah;
-- **names ptah in CI**: on any line of a file under `.github/workflows/` or `.github/actions/`
-  other than a comment.
+- **uses ptah in CI**: a line of a file under `.github/workflows/` or `.github/actions/` that
+  installs it, fetches it or runs one of its commands. Its bare name, as in a list of projects, a
+  comment or a step's `name`, is not a use;
+- **would build another checkout with nx**: `NX_WORKSPACE_ROOT_PATH` is set to a folder outside the
+  checkout, or to another worktree kept inside it. nx then builds and tests that folder without
+  saying so. Take it out of whatever exports it, or clear it in the same command as nx, as in
+  `unset NX_WORKSPACE_ROOT_PATH && npx nx run-many`. A project with no `nx.json` passes.
 
 Both lists are read from the installed package each run, so a skill or tool ptah adds is covered
 without a change in the project. A clean project gets one line saying so. A copy kept on purpose,
@@ -225,14 +277,14 @@ in any section, and
 | `gate`                 | yes                                  | `commands`, the gate run before a PR opens; `checkName`, the GitHub check `present` waits for, `gate` by default.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `codeMap`              | no                                   | `[{ "area": "pages", "paths": ["src/pages/"] }]`: where the planner looks for what a change touches.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `safety`               | no                                   | `doc`, the safety doc to read first, and `triggers`, what a change must touch to need a safety item.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `app`                  | for `screenshots` and `api-examples` | `start`, the command that starts the app in a checkout; `stop`, one that clears what it left, run after each app it started stops; `ports.screenshots` and `ports.apiExamples`, each `{ "server": …, "web": … }`; `readyPath` (`/`) on the web port and `apiReadyPath` on the server port; `apiPrefix` (`/api`); `curlBaseUrl`, shown in the curl lines.                                                                                                                                                                                                                         |
+| `app`                  | for `screenshots` and `api-examples` | `start`, the command that starts the app in a checkout; `stop`, one that clears what it left, run after each app it started stops; `ports.screenshots` and `ports.apiExamples`, each `{ "server": …, "web": … }`; `readyPath` (`/`) on the web port and `apiReadyPath` on the server port, both waited for before API requests are sent when the app has `ports.screenshots`; `apiPrefix` (`/api`); `curlBaseUrl`, shown in the curl lines.                                                                                                                                      |
 | `routes`               | no                                   | What exists, for the plan's check: `pages` and `apiRoutes` (`{ "method", "path" }`) listed; `fromSources`, Angular-style `pageFiles: [{ "file", "prefix" }]` and Nest-style `controllerFolder`, `controllerSuffix` and `apiPrefix`, read from source; or `discover`, a command printing `{ "pages", "apiRoutes" }` as JSON.                                                                                                                                                                                                                                                      |
 | `walkthroughs`         | for `walkthrough`                    | `folder` and `suffix` of the scripts; `record`, the command that runs the scripts it is given, such as `npx playwright test --config walkthroughs/playwright.config.mjs`, a config that spreads `RECORDING_USE` from `ptah/walkthrough/settings` into `use` and sets `timeout` to `WALKTHROUGH_TIMEOUT_MILLISECONDS`; `recordingsFolder`, where it writes them.                                                                                                                                                                                                                  |
 | `apps`                 | no                                   | Instead of `app`, `routes` and `walkthroughs`, for a project that serves more than one app: each app by name, in kebab-case, with the keys `app` takes plus its own `routes`, `walkthroughs` and `evidenceDependencies`. The first is the default app. See [A project with more than one app](#a-project-with-more-than-one-app).                                                                                                                                                                                                                                                |
 | `demos`                | for `ptah walkthrough --box`         | A demo script records a demo; a demo file joins recordings into one. `folder` and `suffix` of the demo scripts; `record`, the command that runs the demo scripts it is given against the box in `PTAH_BOX_URL`; `recordingsFolder`, where it writes them; `devBoxes`, by name, the boxes a demo or a `--local` terminal recording may reach, none refused nor a number. `filesFolder`, where `ptah demo` finds each `<name>.demo.json`, `folder` or else `demos` by default; a section with only these two records nothing. The demo file's format is in the showcase reference. |
 | `video`                | for `ptah video`                     | `record`, the command that runs the end-to-end specs it is given and writes each test's webm into `$PTAH_VIDEOS_FOLDER`; `videosFolder`.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `redGreen`             | no                                   | `projectMarker`, the file marking a spec's project, `package.json` by default; `projectFolders` and `sharedPaths`, what a spec's staleness counts.                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `scenarios`            | for `scenario-comparison`            | `folder` and `suffix` of the scenario files; `capture`, the project's own comparison command; `safetySet`, the scenarios a change to `safetySetTriggers` must play.                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `scenarios`            | for `scenario-comparison`            | `folder` and `suffix` of the scenario files; `capture`, the project's own comparison command; `runCommand`, the command that plays one scenario by name, so a safety proof can name a scenario; `safetySet`, the scenarios a change to `safetySetTriggers` must play.                                                                                                                                                                                                                                                                                                            |
 | `terminal`             | no                                   | `refusedHosts`, real hosts a recorded command or typed session may never name or open on, and a demo may never record on, even under `--local`. A whole address, loopback aside, is refused without an entry.                                                                                                                                                                                                                                                                                                                                                                    |
 | `doctor`               | no                                   | `allowedCopies`, the paths of copies of ptah skills or tools the project keeps on purpose, such as `tools/lib/console.sh`; `ptah doctor` passes them and names them.                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `evidenceDependencies` | no                                   | Per kind, the files and folders (ending in `/`) whose change makes its evidence stale, as `git diff` names them from the repository's root. A kind left out counts the whole checkout. An app under `apps` may give its own for `screenshots`, `walkthrough` and `api-examples`, which replace these for its captures.                                                                                                                                                                                                                                                           |
@@ -303,6 +355,55 @@ under `apps` in place of `app`, `routes` and `walkthroughs`:
 - **`ptah config shell --app <name>`** prints that app's variables for a script of the project's
   own.
 
+### Scripts that import ptah
+
+A project's walkthroughs, demos and their Playwright configs import `ptah/walkthrough` and
+`ptah/walkthrough/settings`, though no project installs ptah. `ptah walkthrough` makes `ptah/...`
+resolve to the install on the machine for the run it starts, from JavaScript and TypeScript, as ES
+modules or CommonJS. ptah's own import of `@playwright/test` resolves to the project's copy, so there
+is only ever one. Nothing is written to the project.
+
+Any other command whose scripts import ptah, such as a Playwright run by hand or a scenario tool, runs
+through `ptah exec`:
+
+```bash
+ptah exec -- npx playwright test --config walkthroughs/playwright.config.mjs --list
+```
+
+It does this through `NODE_OPTIONS`, so a script in between that sets `NODE_OPTIONS` must add to it
+rather than replace it.
+
+**Keep these files out of the project's CI typecheck**, since a runner never has ptah. Leave them out
+in the `tsconfig.json` CI uses, along with anything that imports them:
+
+```json
+{ "exclude": ["walkthroughs", "demos"] }
+```
+
+A lint rule that resolves imports, such as `import/no-unresolved`, needs
+`{ "ignore": ["^ptah/"] }`; other rules can stay on. To typecheck the files on a machine that has
+ptah, write a second config into an ignored folder and run it in the local gate:
+
+```bash
+mkdir -p dist && cat >dist/tsconfig.ptah.json <<CONFIG
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "paths": {
+      "ptah/walkthrough": ["$(npm root -g)/ptah/tools/walkthrough/walkthrough.d.mts"],
+      "ptah/walkthrough/settings": ["$(npm root -g)/ptah/tools/walkthrough/recording-settings.d.mts"]
+    }
+  },
+  "include": ["../walkthroughs/**/*.ts", "../demos/**/*.ts"],
+  "exclude": []
+}
+CONFIG
+npx tsc -p dist/tsconfig.ptah.json
+```
+
+A project whose own config sets `paths` repeats them there, since these replace them.
+
 ### Moving a project that already has the cycle
 
 A project that had its own copy of these tools keeps its existing media URLs working by setting
@@ -331,12 +432,13 @@ bin/ptah walkthrough --local --fast-scenes fixture/dist/showcase/local/demos/add
   "Add “Sow the beans”" "Add “Net the peas”" "Add “Oil the shears”"   # the same recording, its repeats fast
 bin/ptah demo --local four-notes       # joins it, repeats and all
 bin/ptah walkthrough --local adding-notes   # the same scenes, marked fast in the script
-bin/ptah doctor
+CLAUDE_CONFIG_DIR="$(mktemp -d)" bin/ptah doctor   # leaving out this machine's own pin and plugin
 bin/ptah present offline fixture/showcase/stub-pull-request.json
 ```
 
 `ptah present offline` builds `fixture/dist/showcase/101/deck/index.html` from the stub manifest in
-[fixture/showcase](fixture/showcase). The step scripts in
+[fixture/showcase](fixture/showcase). `stacked-pull-request.json` there is a stub of a stacked PR
+whose issue has no plan, so its problem slide comes from its description. The step scripts in
 [fixture/typed-sessions](fixture/typed-sessions) type into a local shell, list the notes with `say`
 captions and a `timelapse` over a slow check, which `--replace-steps` places again on the recording
 without running it, answer a menu, sign in
@@ -376,6 +478,32 @@ AWS_PROFILE=<profile> bin/ptah demo --local getting-started   # muted without AW
 bin/ptah demo --local missing-clip
 ```
 
+A PR a stranger has commented on, with a plan, a round that found nothing, `Nits addressed` and a
+handoff, has its own stand-in for `gh`. The owner's plan and handoff are read, and the owner's open round
+still stops the deck:
+
+```bash
+PATH="$PWD/fixture/stand-ins/stranger-comments:$PATH" bin/ptah plan read 1
+PATH="$PWD/fixture/stand-ins/stranger-comments:$PATH" bin/ptah present 1
+PATH="$PWD/fixture/stand-ins/stranger-comments:$PATH" bin/ptah handoff 1
+```
+
+[fixture/slow-setup/](fixture/slow-setup/) is an app whose API answers four seconds before it has set
+itself up. `ptah api-examples` waits for its web, which starts last, so the box in its answer is
+admitted, not pending:
+
+```bash
+fixture/stand-ins/capture-api-during-setup.sh
+```
+
+The closing page changes on a date, and [closing-plan.json](fixture/showcase/closing-plan.json) shoots
+it on either side of that date, once in the dark, and posts ready-made images of a stubbed page:
+
+```bash
+fixture/stand-ins/shoot-closing-day.sh   # keeps the images and comments in fixture/dist/closing-day
+fixture/stand-ins/kill-a-capture.sh      # kills a run whose app started a container, and says whether it was removed
+```
+
 A tool that posts on a PR runs on the fixture too, from a clean checkout, with
 [fixture/stand-ins](fixture/stand-ins) ahead on the `PATH` in place of `gh` and the AWS CLI. They
 answer as if the checkout's HEAD were the PR's head, and keep each comment and upload in
@@ -407,8 +535,8 @@ PR as the `gate` check that `ptah present` waits for.
 `package-lock.json` and the plugin's
 [plugin.json](plugins/ptah/.claude-plugin/plugin.json), which the session start check compares
 with `ptah --version`, and the tag everywhere this README names it and in
-[fixture/.claude/settings.json](fixture/.claude/settings.json). The merge commit is tagged
-`v<version>`.
+[fixture/.claude/settings.json](fixture/.claude/settings.json). The gate fails while any of them is
+behind. The merge commit is tagged `v<version>`.
 
 ## License
 
