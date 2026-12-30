@@ -12,6 +12,7 @@ declare -A NODE_COMMANDS=(
   [config]="tools/config/config-command.mjs"
   [statusline]="tools/statusline/statusline-command.mjs"
   [doctor]="tools/doctor/doctor.mjs"
+  [upgrade]="tools/release/upgrade.mjs"
   [typed-session]="tools/showcase/typed-session.mjs"
   [voice]="tools/showcase/voices/voice-command.mjs"
 )
@@ -60,6 +61,7 @@ fail_with_usage() {
     echo "  config check|show|shell         this project's ptah.config"
     echo "  statusline install              the context-size status line, in ~/.claude"
     echo "  doctor                          fail on a copied skill or tool, no plugin, ptah in CI, or nx building another checkout"
+    echo "  upgrade <tag> [--apply]         what moving ptah to a release would change here, and moving it"
     echo "  screenshots <pr> [page...]      before and after screenshots of the plan's items, or of pages"
     echo "  walkthrough <pr> [name...]      paced walkthrough videos of the plan's items, or of named ones"
     echo "  walkthrough --local --fast-scenes <recording folder> [scene...]  a recording again, those scenes sped up"

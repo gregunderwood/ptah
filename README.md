@@ -73,10 +73,11 @@ compaction. Claude Code adds what a `SessionStart` hook prints to the session's 
 rules travel with every project that enables the plugin rather than living in one machine's
 `~/.claude/CLAUDE.md`. A project's own AGENTS.md or CLAUDE.md adds to them.
 
-**How a session knows the tools match.** The same hook runs `ptah --version` and compares it with
-the plugin's version. When `ptah` is missing, or is another version, it tells the session the
-`npm install -g` command for the plugin's tag, so Claude asks for that instead of reaching for
-npx.
+**How a session knows the tools match.** The same hook compares `ptah --version` with the plugin's
+version and the tag the project pins. When they differ it tells the session to ask for
+`ptah upgrade` to the project's tag, or to the newer of the two outside a project that pins one.
+When `ptah` is missing it gives the `npm install -g` command, so Claude asks for that instead of
+reaching for npx.
 
 **How the hard rules are enforced.** A `PreToolUse` hook,
 [plugins/ptah/hooks/guard-commands.mjs](plugins/ptah/hooks/guard-commands.mjs), reads each shell
@@ -88,7 +89,29 @@ runs too, so a fault in the hook never stops a session.
 
 ### Moving to a new release
 
-Move the tag on purpose, in every place at once.
+Move the tag on purpose, in every place at once. From a project that pins ptah:
+
+```bash
+ptah upgrade <tag>           # shows what would move, and changes nothing
+ptah upgrade <tag> --apply   # moves it
+```
+
+It installs the tools, sets your pin in `~/.claude/settings.json` and the project's in
+`.claude/settings.json`, fetches the plugin at that tag, and updates the tag on lines of the
+project's tracked Markdown that name ptah. Then restart Claude Code, since a running session keeps
+the plugin it started with, and open the project's change as a PR. Each other project moves its own
+pin the same way. It refuses a tag that was never released, and a run that stops part way says what
+is left; running it again does only that. It leaves a changelog's lines as they are, and says when the
+release is older than the tools, which every project on the machine shares.
+
+Until everything matches, the session start check and `ptah doctor` name each release they found and
+the command that brings them together.
+
+#### Moving by hand
+
+The first releases have no `ptah upgrade`: `ptah` on its own lists the commands a release has. To move
+from one of them, take step 1, then run `ptah upgrade <tag> --apply` for the rest. To move to one of
+them, take every step:
 
 1. Install the tools at the new tag, which replaces the old ones:
 
@@ -98,8 +121,7 @@ Move the tag on purpose, in every place at once.
 
 2. In `~/.claude/settings.json`, set `extraKnownMarketplaces.ptah.source.ref` to the same tag. Do
    this before step 3, which refuses a tag the settings do not name.
-3. Fetch the plugin at that tag, then restart Claude Code, since a running session keeps the plugin
-   it started with:
+3. Fetch the plugin at that tag, then restart Claude Code:
 
    ```bash
    claude plugin marketplace add gregunderwood/ptah#<tag>
@@ -114,9 +136,6 @@ Move the tag on purpose, in every place at once.
 `claude plugin install` does not move a plugin that is already installed, and `claude plugin
 marketplace update ptah` says `Marketplace 'ptah' not found` while the settings name one tag and the
 fetched copy is at another; step 3 brings them together.
-
-Until all of them match, the session start check names a plugin that differs from the tools, and
-`ptah doctor` a project pinned to another release.
 
 ## Adopt it in a project
 
@@ -181,8 +200,10 @@ It exits non-zero, naming each path and what to do, when the project:
   business;
 - **does not enable the plugin** in its checked-in `.claude/settings.json`: the `ptah` marketplace
   under `extraKnownMarketplaces` and `"ptah@ptah": true` under `enabledPlugins`, as in step 1;
-- **pins the marketplace to no release, or to another one** than the tools on the machine: its
-  `ref` must be the tag of the installed tools, `v` and `ptah --version`;
+- **pins the marketplace to no release**;
+- **meets more than one release of ptah on the machine**: the installed tools, the project's pin,
+  your pin in `~/.claude/settings.json` and the plugin Claude Code installed must all be at one tag.
+  It names each, and the `ptah upgrade` command that brings them together;
 - **lists ptah in its `package.json`**, in any dependency field, by name or by a specifier that
   names ptah;
 - **uses ptah in CI**: a line of a file under `.github/workflows/` or `.github/actions/` that
@@ -411,7 +432,7 @@ bin/ptah walkthrough --local --fast-scenes fixture/dist/showcase/local/demos/add
   "Add “Sow the beans”" "Add “Net the peas”" "Add “Oil the shears”"   # the same recording, its repeats fast
 bin/ptah demo --local four-notes       # joins it, repeats and all
 bin/ptah walkthrough --local adding-notes   # the same scenes, marked fast in the script
-bin/ptah doctor
+CLAUDE_CONFIG_DIR="$(mktemp -d)" bin/ptah doctor   # leaving out this machine's own pin and plugin
 bin/ptah present offline fixture/showcase/stub-pull-request.json
 ```
 
@@ -504,8 +525,8 @@ PR as the `gate` check that `ptah present` waits for.
 `package-lock.json` and the plugin's
 [plugin.json](plugins/ptah/.claude-plugin/plugin.json), which the session start check compares
 with `ptah --version`, and the tag everywhere this README names it and in
-[fixture/.claude/settings.json](fixture/.claude/settings.json). The merge commit is tagged
-`v<version>`.
+[fixture/.claude/settings.json](fixture/.claude/settings.json). The gate fails while any of them is
+behind. The merge commit is tagged `v<version>`.
 
 ## License
 
