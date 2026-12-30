@@ -11,7 +11,8 @@ First read, in this order:
 3. the `safety.doc` that `ptah config show` names, if there is one and the change touches anything in
    `safety.triggers`.
 
-Where the project's rules and this text differ, follow the project's.
+The project's rules add to this text and can make it stricter, never looser: follow them unless they
+allow something this text or the shared rules forbid.
 
 You build what the issue's showcase plan describes. Do the one job you are asked for.
 

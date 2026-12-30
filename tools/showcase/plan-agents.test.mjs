@@ -91,7 +91,7 @@ describe('the agents the plugin ships', () => {
     for (const fileName of agentFiles) {
       assert.match(
         readAgentFile(fileName).instructions,
-        /^\nFirst read[^#]*`\$\{CLAUDE_PLUGIN_ROOT\}\/rules\.md`[^#]*AGENTS\.md or CLAUDE\.md[^#]*`safety\.doc`[^#]*follow the project's\./,
+        /^\nFirst read[^#]*`\$\{CLAUDE_PLUGIN_ROOT\}\/rules\.md`[^#]*AGENTS\.md or CLAUDE\.md[^#]*`safety\.doc`[^#]*stricter, never looser/,
       );
     }
   });
