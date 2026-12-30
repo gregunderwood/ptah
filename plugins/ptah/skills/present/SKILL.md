@@ -107,6 +107,9 @@ that host, with no bench run on it that `failed` or has another form, a scenario
 from `**Scenario run of <name>: passed.**` in the same way, and a spec proof only from the red-green
 spec at exactly its path; ask the author to write that form rather than reading a proof from prose.
 
+When a red-green spec could not load at the base because the code did not exist yet, say the behaviour
+is new, not that a bug was caught.
+
 The lesson's words are not here: they are in its script, and changing one means recording it again.
 
 Step 1 names each picture that is shrunk to fit. Where the part that matters is hard to read, crop it: download the shot from

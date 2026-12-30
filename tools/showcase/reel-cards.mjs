@@ -278,6 +278,14 @@ export function describeStaleNote(storyboard, staleCommits) {
   return `Captured at ${staleCommits.join(', ')}, not at head ${shortenCommit(storyboard.head)}`;
 }
 
+export function describeReadyMadeNote(storyboard, staleCommits) {
+  const posted =
+    staleCommits.length === 0
+      ? ''
+      : `, posted at ${staleCommits.join(', ')}, not at head ${shortenCommit(storyboard.head)}`;
+  return `Made elsewhere${posted}`;
+}
+
 export function countCardWords(card, isDetailed) {
   const shownDetails =
     isDetailed || !card.areDetailsOptional ? card.details : [];

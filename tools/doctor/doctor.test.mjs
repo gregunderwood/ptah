@@ -15,6 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeClaudeFolder } from '../release/machine-stand-ins.mjs';
 import { describeExamination, examineProject } from './doctor.mjs';
 import { readPtahCommands } from './ptah-uses.mjs';
 
@@ -39,13 +40,19 @@ afterEach(() => {
   scratchFolders = [];
 });
 
+// Reads an empty Claude folder unless given one, so this machine's own pins never decide a result.
 function runDoctorIn(projectRoot, environment = {}, timeout = undefined) {
   const inherited = { ...process.env };
   delete inherited[NX_ROOT_VARIABLE];
   return spawnSync(PTAH, ['doctor'], {
     encoding: 'utf8',
     timeout,
-    env: { ...inherited, PTAH_PROJECT_ROOT: projectRoot, ...environment },
+    env: {
+      ...inherited,
+      PTAH_PROJECT_ROOT: projectRoot,
+      CLAUDE_CONFIG_DIR: makeScratchFolder(),
+      ...environment,
+    },
   });
 }
 
@@ -182,25 +189,6 @@ describe('ptah doctor', () => {
       new RegExp(
         `^does not pin the ptah marketplace to a release.* Add "ref": "${INSTALLED_TAG}" to its source`,
       ),
-    );
-  });
-
-  it('fails a marketplace pinned to another release, naming both and the install command', () => {
-    const projectRoot = makeScratchFolder();
-    writeFiles(projectRoot, {
-      '.claude/settings.json': JSON.stringify(
-        settingsPinnedTo({
-          source: 'github',
-          repo: 'gregunderwood/ptah',
-          ref: 'v0.1.9',
-        }),
-      ),
-    });
-    const { problems } = examineProject({ projectRoot });
-    assert.equal(problems.length, 1);
-    assert.equal(
-      problems[0].remedy,
-      `pins the ptah marketplace to v0.1.9, but the ptah tools on this machine are ${INSTALLED_TAG}, so the skills and the tools may disagree. Install the tools at the pin, with npm install -g github:gregunderwood/ptah#v0.1.9, or move the pin to ${INSTALLED_TAG}.`,
     );
   });
 
@@ -663,5 +651,111 @@ describe('what doctor counts as a copy', () => {
     const outcome = runDoctorIn(projectRoot);
     assert.equal(outcome.status, 0, outcome.stderr);
     assert.match(outcome.stdout, /beyond the 1 its ptah\.config allows/);
+  });
+});
+
+describe('one release of ptah, in every place that names one', () => {
+  const NEWER_TAG = 'v99.0.0';
+
+  function writePinnedProject(ref) {
+    const projectRoot = makeScratchFolder();
+    writeFiles(projectRoot, {
+      [PROJECT_SETTINGS_FILE]: JSON.stringify(
+        settingsPinnedTo({ source: 'github', repo: 'gregunderwood/ptah', ref }),
+      ),
+    });
+    return projectRoot;
+  }
+
+  function writeClaudeFolderAt(tag, plugins) {
+    const claudeFolder = makeScratchFolder();
+    writeClaudeFolder(claudeFolder, tag, plugins);
+    return claudeFolder;
+  }
+
+  function pluginAt(tag, details = { scope: 'user' }) {
+    return { ...details, version: tag.slice(1) };
+  }
+
+  it('passes when the tools, both pins and the plugin agree', () => {
+    const outcome = runDoctorIn(
+      copyPinnedFixtureToScratch(join(FIXTURES, 'clean')),
+      {
+        CLAUDE_CONFIG_DIR: writeClaudeFolderAt(INSTALLED_TAG, [
+          pluginAt(INSTALLED_TAG),
+        ]),
+      },
+    );
+    assert.equal(outcome.status, 0, outcome.stderr);
+  });
+
+  it('fails when any one of them is behind, naming each and the command that moves them', () => {
+    const projectRoot = writePinnedProject(INSTALLED_TAG);
+    for (const [userTag, pluginTag] of [
+      ['v0.1.9', INSTALLED_TAG],
+      [INSTALLED_TAG, 'v0.1.9'],
+    ]) {
+      const claudeFolder = writeClaudeFolderAt(userTag, [pluginAt(pluginTag)]);
+      const { problems } = examineProject({ projectRoot, claudeFolder });
+      assert.deepEqual(problems, [
+        {
+          path: 'ptah',
+          remedy: `is at more than one release here, so the skills and the tools may disagree: the tools: ${INSTALLED_TAG}; this project's pin: ${INSTALLED_TAG}; your pin in ${join(claudeFolder, 'settings.json')}: ${userTag}; the plugin installed at user scope: ${pluginTag}. Run ptah upgrade ${INSTALLED_TAG} --apply, then restart Claude Code; without --apply it only shows what would move.`,
+        },
+      ]);
+    }
+  });
+
+  it('says to move a pin that takes ptah from elsewhere by hand, since ptah upgrade refuses it', () => {
+    const projectRoot = writePinnedProject(INSTALLED_TAG);
+    const claudeFolder = makeScratchFolder();
+    writeFiles(claudeFolder, {
+      'settings.json': JSON.stringify({
+        extraKnownMarketplaces: {
+          ptah: { source: { source: 'directory', path: '/srv/ptah' } },
+        },
+      }),
+    });
+    const [{ remedy }] = examineProject({ projectRoot, claudeFolder }).problems;
+    assert.match(
+      remedy,
+      /ptah upgrade leaves your pin in .* alone, since it takes ptah from a directory source\. Point it at gregunderwood\/ptah and a release by hand/,
+    );
+    assert.doesNotMatch(remedy, /[Rr]un ptah upgrade/);
+  });
+
+  it('moves the machine up to a project pinned to a newer release', () => {
+    const { problems } = examineProject({
+      projectRoot: writePinnedProject(NEWER_TAG),
+    });
+    assert.equal(problems.length, 1);
+    assert.match(problems[0].remedy, /Run ptah upgrade v99\.0\.0 --apply/);
+  });
+
+  it('offers both ways when the project is behind the tools', () => {
+    const { problems } = examineProject({
+      projectRoot: writePinnedProject('v0.1.9'),
+    });
+    assert.equal(problems.length, 1);
+    assert.ok(
+      problems[0].remedy.includes(`Run ptah upgrade ${INSTALLED_TAG} --apply`),
+    );
+    assert.match(
+      problems[0].remedy,
+      /for every project on it, with ptah upgrade v0\.1\.9 --apply\.$/,
+    );
+  });
+
+  it('counts a plugin installed for this project, and none installed for another', () => {
+    const projectRoot = writePinnedProject(INSTALLED_TAG);
+    const findProblemsWithPluginFor = (projectPath) =>
+      examineProject({
+        projectRoot,
+        claudeFolder: writeClaudeFolderAt(INSTALLED_TAG, [
+          pluginAt('v0.1.9', { scope: 'project', projectPath }),
+        ]),
+      }).problems;
+    assert.deepEqual(findProblemsWithPluginFor(makeScratchFolder()), []);
+    assert.equal(findProblemsWithPluginFor(projectRoot).length, 1);
   });
 });

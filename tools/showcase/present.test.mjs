@@ -232,6 +232,31 @@ describe('the Presentation section', () => {
     );
   });
 
+  it('says ready-made images were made elsewhere, never that they were captured at a commit', () => {
+    const readyMadeStoryboard = {
+      ...storyboard,
+      stale: [
+        ...storyboard.stale,
+        { id: 'loading-state', commit: '0ddc0de', isReadyMade: true },
+      ],
+      readyMade: [
+        { id: 'loading-state', commit: '0ddc0de', isStale: true },
+        { id: 'empty-state', commit: 'abc1234', isStale: false },
+      ],
+    };
+    const lines = renderPresentationSection(readyMadeStoryboard, deckUrl).split(
+      '\n',
+    );
+    const captured = lines.find((line) => line.startsWith('Changed since'));
+    assert.match(captured, /`configuration-api`/);
+    assert.doesNotMatch(captured, /loading-state/);
+    assert.ok(
+      lines.includes(
+        'Made elsewhere, not captured by ptah: `loading-state` (posted at 0ddc0de, and what it shows may have changed since), `empty-state` (posted at abc1234).',
+      ),
+    );
+  });
+
   it('names stale and left-out evidence', () => {
     assert.match(section, /`configuration-api` at `0ld0000`/);
     assert.match(
@@ -677,7 +702,7 @@ describe('saying whether the evidence is current', () => {
       buildInputs({ evidence: [{ ...API_ITEM, commit: HEAD }] }),
     );
     assert.deepEqual(describeEvidenceFreshness(storyboard), [
-      'Every evidence item is current: nothing it shows has changed since its capture.',
+      'Every evidence item is current: nothing it shows has changed since it was captured or posted.',
     ]);
   });
 });

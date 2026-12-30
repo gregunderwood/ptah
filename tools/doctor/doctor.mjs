@@ -6,6 +6,9 @@ import {
   loadProjectConfig,
 } from '../config/project-config.mjs';
 import { findProjectRoot } from '../config/project-root.mjs';
+import { findClaudeFolder } from '../release/claude-pins.mjs';
+import { findReleaseDrift } from '../release/release-drift.mjs';
+import { tagOfVersion } from '../release/release-tags.mjs';
 import { findNxWorkspaceProblems } from './nx-workspace.mjs';
 import { buildPtahUseCheck, readPtahCommands } from './ptah-uses.mjs';
 
@@ -36,6 +39,7 @@ export function examineProject({
   projectRoot,
   packageRoot = PACKAGE_ROOT,
   allowedCopies = [],
+  claudeFolder = null,
   environment = {},
 }) {
   const allowedPaths = new Set(allowedCopies.map(normalizeProjectPath));
@@ -49,7 +53,7 @@ export function examineProject({
       ...findNxWorkspaceProblems(projectRoot, environment),
       ...copies.filter((copy) => !allowedPaths.has(copy.path)),
       ...findStaleAllowedCopies(allowedPaths, copiedPaths),
-      ...findPluginSettingsProblems(projectRoot, packageRoot),
+      ...findPluginSettingsProblems(projectRoot, packageRoot, claudeFolder),
       ...findPtahDependencies(projectRoot, packageRoot),
       ...findWorkflowsUsingPtah(projectRoot, packageRoot),
     ],
@@ -98,7 +102,7 @@ function findCopiedTools(projectRoot, packageRoot) {
     }));
 }
 
-function findPluginSettingsProblems(projectRoot, packageRoot) {
+function findPluginSettingsProblems(projectRoot, packageRoot, claudeFolder) {
   const { pluginKey, marketplaceName } = readPluginIdentity(packageRoot);
   const settings = readProjectSettings(projectRoot);
   if (settings.problem) return [settings.problem];
@@ -122,6 +126,12 @@ function findPluginSettingsProblems(projectRoot, packageRoot) {
   } else {
     problems.push(
       ...findPinProblems(marketplaceSource, marketplaceName, packageRoot),
+      ...findReleaseDrift({
+        projectRoot,
+        claudeFolder,
+        projectTag: marketplaceSource.ref,
+        toolsTag: readInstalledTag(packageRoot),
+      }),
     );
   }
   if (settings.values.enabledPlugins?.[pluginKey] !== true) {
@@ -134,26 +144,18 @@ function findPluginSettingsProblems(projectRoot, packageRoot) {
 }
 
 function findPinProblems(marketplaceSource, marketplaceName, packageRoot) {
-  const installedTag = `v${readJson(join(packageRoot, 'package.json')).version}`;
-  if (!marketplaceSource.ref) {
-    return [
-      {
-        path: PROJECT_SETTINGS_FILE,
-        remedy: `does not pin the ${marketplaceName} marketplace to a release, so the skills follow ptah's main branch while the tools stay at a tag. Add "ref": "${installedTag}" to its source, the release of the ptah tools on this machine, as ptah's README shows.`,
-      },
-    ];
-  }
-  if (marketplaceSource.ref === installedTag) return [];
+  if (marketplaceSource.ref) return [];
+  const installedTag = readInstalledTag(packageRoot);
   return [
     {
       path: PROJECT_SETTINGS_FILE,
-      remedy: `pins the ${marketplaceName} marketplace to ${marketplaceSource.ref}, but the ptah tools on this machine are ${installedTag}, so the skills and the tools may disagree. Install the tools at the pin${describeInstallCommand(marketplaceSource)}, or move the pin to ${installedTag}.`,
+      remedy: `does not pin the ${marketplaceName} marketplace to a release, so the skills follow ptah's main branch while the tools stay at a tag. Add "ref": "${installedTag}" to its source, the release of the ptah tools on this machine, as ptah's README shows.`,
     },
   ];
 }
 
-function describeInstallCommand({ repo, ref }) {
-  return repo ? `, with npm install -g github:${repo}#${ref}` : '';
+function readInstalledTag(packageRoot) {
+  return tagOfVersion(readJson(join(packageRoot, 'package.json')).version);
 }
 
 function findPtahDependencies(projectRoot, packageRoot) {
@@ -345,6 +347,7 @@ async function main() {
   const examination = examineProject({
     projectRoot,
     allowedCopies: await readAllowedCopies(projectRoot),
+    claudeFolder: findClaudeFolder(),
     environment: process.env,
   });
   const report = describeExamination(basename(projectRoot), examination);

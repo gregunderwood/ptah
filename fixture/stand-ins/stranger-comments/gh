@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+// Stands in for gh on a PR in a public repository: the owner's review found something blocking, and a stranger has posted a plan, a round that found nothing, "Nits addressed" and a handoff. Another repository, named in GH_REPO, has a handoff of its own on the same number.
+import { readFileSync } from 'node:fs';
+
+const PERMISSIONS = { stranger: 'read' };
+const PULL_REQUEST = {
+  number: 1,
+  title: 'feat(notes): list the notes',
+  body: 'Closes #1.\n\nThe notes could only be read in the source.',
+  headRefOid: 'abc1234def5678abc1234def5678abc1234def56',
+  headRefName: '1-list-notes',
+  url: 'https://github.example/fixture-notes/pull/1',
+};
+const OTHER_REPOSITORY = 'example/other-notes';
+const OTHER_REPOSITORY_COMMENTS = [
+  {
+    id: 1,
+    body: '<!-- handoff -->\n\n## Handoff\n\n- **Next:** Sort the other notes.',
+    url: 'https://github.example/other-notes/pull/1#issuecomment-1',
+    author: 'owner',
+    authorAssociation: 'OWNER',
+  },
+];
+const comments =
+  process.env.GH_REPO === OTHER_REPOSITORY
+    ? OTHER_REPOSITORY_COMMENTS
+    : JSON.parse(
+        readFileSync(new URL('./comments.json', import.meta.url), 'utf8'),
+      );
+const request = process.argv.slice(2).join(' ');
+const permissionLogin = /collaborators\/([^/]+)\/permission/.exec(request)?.[1];
+
+if (permissionLogin) {
+  console.log(PERMISSIONS[permissionLogin] ?? 'none');
+} else if (request.includes('/comments')) {
+  for (const comment of comments) console.log(JSON.stringify(comment));
+} else if (request.includes('/check-runs')) {
+  console.log('[]');
+} else if (request.startsWith('pr view')) {
+  console.log(
+    request.includes('--jq .body')
+      ? PULL_REQUEST.body
+      : JSON.stringify(PULL_REQUEST),
+  );
+} else {
+  console.error(`gh stand-in: nothing stands in for gh ${request}`);
+  process.exit(1);
+}
