@@ -15,6 +15,7 @@ export const KEYS = {
   'Ctrl-D': '\u0004',
 };
 
+const COMMAND_LINE_KINDS = ['say', 'wait', 'timelapse', 'pause'];
 const COMMENT = /^\s*#/;
 const STEP_LINE = /^(\S+)(?:\s+(.*))?$/;
 const POSITIVE_NUMBER = /^\d+(?:\.\d+)?$/;
@@ -63,6 +64,22 @@ export function parseTypedSteps(text) {
     host = step.name;
   });
   return { host, steps };
+}
+
+// Lines for a command that ran by itself: what to say and which output each line waits for, with nothing to type or press.
+export function parseCommandLines(text) {
+  const { host, steps } = parseTypedSteps(text);
+  if (host !== null) throw new Error('a plain command takes no host line');
+  const typingStep = steps.find(
+    (step) => !COMMAND_LINE_KINDS.includes(step.kind),
+  );
+  if (typingStep) {
+    failOnLine(
+      typingStep.line,
+      `${typingStep.kind} is for a typed session; a plain command takes ${COMMAND_LINE_KINDS.join(', ')}`,
+    );
+  }
+  return steps;
 }
 
 export function listTypedTexts(script) {

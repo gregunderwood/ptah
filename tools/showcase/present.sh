@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ptah present <pr> [--fresh] [--plan <file>]   with --fresh on either side of <pr>: check review has ended, the gate is green at head and head is pushed, then write the storyboard and render the deck page
 # ptah present <pr> --draft [--plan <file>]     the same before review, without the review and gate checks; publish refuses what it builds
-# ptah present publish <pr>            voice the narration, render the deck page from the storyboard and narration.json, upload it to the PR's deck folder and post the Presentation comment
+# ptah present publish <pr>            voice the narration, render the deck page from the storyboard and narration.json, upload it to the PR's deck folder and put it in the PR's description
 # ptah present publish --local <pr>    voice and render it only, into dist/showcase/<pr>/deck/, uploading and posting nothing
 # ptah present publish --draft <pr>    render a draft's deck page unvoiced and upload it to the PR's deck-draft folder, posting nothing
 # ptah present stale <pr> [--plan <file>]   list the evidence that changed since its capture, with the commands that capture it again, at any point in review
@@ -73,7 +73,7 @@ publish_deck() {
   node "$PRESENT" render "$PULL_REQUEST"
   publish_replaceable_folder "$(deck_folder)" "${DECK_UPLOAD_FILTERS[@]}"
   say "The deck: $(deck_url)"
-  node "$PRESENT" comment "$PULL_REQUEST" "$(deck_url)"
+  node "$PRESENT" describe "$PULL_REQUEST" "$(deck_url)"
 }
 
 # Unvoiced and never announced on the PR, since review has not ended and its words are still the drafted ones.
