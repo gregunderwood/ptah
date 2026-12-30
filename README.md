@@ -26,6 +26,9 @@ both, and in each project's settings below.
 
 ### 1. The tools
 
+Install them with npm, as here, or [with Docker](#with-docker), which needs none of the programs
+below.
+
 ```bash
 npm install -g github:gregunderwood/ptah#v0.9.0
 ptah --version
@@ -49,6 +52,94 @@ The tools need:
 
 `ptah` with no command lists every command. Each capture command is described in the plugin's
 [showcase reference](plugins/ptah/reference/showcase.md), and `doctor` below.
+
+### With Docker
+
+On a machine with Docker, git and bash, install the launcher in place of the npm package. It is one
+bash script, and the image carries the one for its own release:
+
+```bash
+mkdir -p ~/.local/bin && docker run --rm ghcr.io/gregunderwood/ptah:v0.9.0 cat /ptah/launcher > ~/.local/bin/ptah && chmod +x ~/.local/bin/ptah
+ptah --version
+```
+
+`~/.local/bin` must be on the `PATH`. The first command downloads the image, about 700 MB, for amd64
+or arm64. The launcher is installed as `ptah`, so everything here that says `ptah <command>` works as
+written: each command runs in a new container of the image at the launcher's release. The image holds
+Node, git, `gh`, ffmpeg, the AWS CLI, `uv`, an ssh client, Chromium and a fixed set of fonts, so a deck
+or a recording looks the same whichever machine made it. Docker, git, bash, Claude Code and
+[the plugin](#2-the-plugin) stay on the host.
+
+**Sign in once.** `ptah run <program>` runs any program in the same container, and its sign-ins are
+kept for later ones:
+
+```bash
+ptah run gh auth login
+ptah run aws login --remote --profile <the adapter's media.profile>
+```
+
+`aws login` needs `--remote`, since a browser on the host cannot reach a page the container serves. A
+`GH_TOKEN` in the environment works in place of the `gh` sign-in, and so do `AWS_*` credentials, once
+the profile they stand in for exists: `ptah run aws configure set region <region> --profile <profile>`
+makes it. git reaches GitHub over https with the `gh` sign-in, even when `origin` is an ssh address.
+
+**What each container gets from the host:**
+
+- **the project's parent folder**, read and write, at the same path. The base worktree that
+  before-and-after captures make goes beside the checkout, and hard-links its `node_modules`, which
+  works only within one mount. So the folders beside the project are in reach too: keep it in a folder
+  of its own to share less. For a git worktree, its main checkout's `.git` folder is mounted as well.
+  Outside a checkout, only the current folder is;
+- **your user and group ids**, so every file it writes is yours;
+- **the volume `ptah-home-<user id>`** as its home folder, which holds the `gh` and AWS sign-ins, ssh's
+  known hosts, the local voice and the voice sample. `PTAH_HOME_VOLUME` names another. The host's own
+  `~/.aws`, `~/.config/gh` and `~/.ssh` are not mounted;
+- **`GH_TOKEN` and every `AWS_*` and `PTAH_*` variable**, and the file `PTAH_VOICE_SAMPLE` names;
+- **the ssh agent**, when one is running, for a terminal session on a dev box. ssh asks about a new
+  host key, which a recording cannot answer, so connect once first with `ptah run ssh <box>`.
+
+A command it runs, such as the one `ptah terminal` records, runs in the container as well, with the
+image's programs and not the host's.
+
+**The local voice** is not in the image, since Chatterbox and its model take several gigabytes.
+`ptah voice setup` installs it into the volume once, and every later container finds it. A sample given
+with `--sample` must be in or beside the project.
+
+**The browser runs without its own sandbox.** That sandbox needs user namespaces, which Docker's
+default seccomp profile refuses, and which some hosts, such as Ubuntu 24.04, restrict even under a
+looser profile. The container is the boundary instead: it runs as your user, cannot gain privileges,
+and its browser opens only the pages ptah renders and the project's own app.
+
+**A project whose app needs more than Node**, such as a database, builds an image of its own from
+ptah's, and names it in `PTAH_IMAGE`:
+
+```dockerfile
+FROM ghcr.io/gregunderwood/ptah:v0.9.0
+RUN apt-get update && apt-get install --yes postgresql
+```
+
+```bash
+docker build --tag notes-ptah .
+export PTAH_IMAGE=notes-ptah
+```
+
+The adapter's `start` command then starts the database along with the app. Move the `FROM` line with
+the launcher, so the two stay at one release.
+
+**On macOS**, `node_modules` installed on the host holds macOS programs, which the container cannot
+run. Before a command that starts the project's app or its recorders (`screenshots`, `api-examples`,
+`walkthrough`, `video`, `red-green`), install the dependencies from inside: `ptah run npm ci`. The
+host then needs its own `npm ci` again to run the app itself.
+
+**What does not work yet:**
+
+- Windows outside WSL 2, and rootless Docker, where your user id is not the host's;
+- a GPU for Chatterbox, which runs on the CPU;
+- naming an image in `ptah.config`, instead of in `PTAH_IMAGE`;
+- a dev box or an app on the host's own `localhost`, which a container does not share: give it the
+  host's address on the network;
+- `ptah statusline install`, which writes into the host's `~/.claude`: the launcher refuses it, and it
+  needs the npm install.
 
 ### 2. The plugin
 
@@ -74,8 +165,8 @@ rules travel with every project that enables the plugin rather than living in on
 
 **How a session knows the tools match.** The same hook runs `ptah --version` and compares it with
 the plugin's version. When `ptah` is missing, or is another version, it tells the session the
-`npm install -g` command for the plugin's tag, so Claude asks for that instead of reaching for
-npx.
+install command for the plugin's tag, npm's or the launcher's, so Claude asks for that instead of
+reaching for npx.
 
 **How the hard rules are enforced.** A `PreToolUse` hook,
 [plugins/ptah/hooks/guard-commands.mjs](plugins/ptah/hooks/guard-commands.mjs), reads each shell
@@ -84,6 +175,11 @@ to a commit or PR, pushes to `main`, merges a PR, or runs ptah through npx, tell
 It holds for subagents and after compaction, when the rules as text may be forgotten. Ordinary
 commits, pushes to an issue branch and `ptah` commands run as before, and a command it cannot read
 runs too, so a fault in the hook never stops a session.
+
+The guard runs with the host's `node`. On a machine with none it runs through the
+[Docker launcher](#with-docker), in a container that reads your home folder, `/tmp` and the project,
+writes nothing and has no network. That adds about half a second to each shell command. When neither
+can run it, the session is told that the command went unchecked.
 
 ### Moving to a new release
 
@@ -395,6 +491,17 @@ npm run check:plugin   # claude plugin validate, on the marketplace and the plug
 names, ports, buckets and domain words of the project the cycle was extracted from. Anything
 specific to a project belongs in that project's adapter.
 
+The image is built from the [Dockerfile](Dockerfile), and a pull request that changes what goes into
+it builds and smoke-tests it on both architectures. To try a change, run the launcher on an image of
+your own:
+
+```bash
+docker build --tag ptah-local .
+docker/smoke-test.sh ptah-local
+PTAH_IMAGE=ptah-local docker/launcher.sh --version
+PTAH_IMAGE=ptah-local fixture/stand-ins/install-with-docker.sh   # as on a machine with none of ptah's tools
+```
+
 ptah runs its own cycle: [ptah.config.json](ptah.config.json) at the root is its adapter, capturing
 terminal evidence, and the [Gate workflow](.github/workflows/gate.yml) runs `npm run gate` on every
 PR as the `gate` check that `ptah present` waits for.
@@ -402,9 +509,11 @@ PR as the `gate` check that `ptah present` waits for.
 **A release** is its own PR, `chore(release): <version>`. It moves the version in `package.json`,
 `package-lock.json` and the plugin's
 [plugin.json](plugins/ptah/.claude-plugin/plugin.json), which the session start check compares
-with `ptah --version`, and the tag everywhere this README names it and in
-[fixture/.claude/settings.json](fixture/.claude/settings.json). The merge commit is tagged
-`v<version>`.
+with `ptah --version`, and the tag everywhere this README names it, in
+[fixture/.claude/settings.json](fixture/.claude/settings.json) and in the
+[launcher](docker/launcher.sh). The merge commit is tagged `v<version>`, and pushing that tag runs the
+[Image workflow](.github/workflows/image.yml), which builds the image for amd64 and arm64, smoke-tests
+each and publishes them as `ghcr.io/gregunderwood/ptah:v<version>`.
 
 ## License
 

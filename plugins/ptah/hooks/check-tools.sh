@@ -4,6 +4,8 @@
 set -uo pipefail
 
 readonly TOOLS_REPOSITORY="github:gregunderwood/ptah"
+readonly TOOLS_IMAGE="ghcr.io/gregunderwood/ptah"
+readonly LAUNCHER_IN_IMAGE="/ptah/launcher"
 readonly VERSION_WAIT_SECONDS=5
 readonly UNVERSIONED_TOOLS='from a release without `ptah --version`'
 
@@ -44,7 +46,20 @@ say_tools_differ() {
 
 describe_install() {
   local plugin_version="$1"
-  echo "npm install -g $TOOLS_REPOSITORY#v$plugin_version"
+  if uses_launcher; then
+    echo "mkdir -p ~/.local/bin && docker run --rm $TOOLS_IMAGE:v$plugin_version cat $LAUNCHER_IN_IMAGE > ~/.local/bin/ptah && chmod +x ~/.local/bin/ptah"
+  else
+    echo "npm install -g $TOOLS_REPOSITORY#v$plugin_version"
+  fi
+}
+
+uses_launcher() {
+  is_launcher_installed || ! command -v npm >/dev/null
+}
+
+is_launcher_installed() {
+  local installed_ptah
+  installed_ptah="$(command -v ptah)" && grep -q "$TOOLS_IMAGE" "$installed_ptah"
 }
 
 main

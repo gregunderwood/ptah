@@ -6,7 +6,7 @@
 set -euo pipefail
 
 readonly PTAH_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-readonly SEARCHED_PATHS=(bin tools plugins scripts fixture README.md package.json .claude-plugin)
+readonly SEARCHED_PATHS=(bin tools plugins scripts fixture docker Dockerfile README.md package.json .claude-plugin)
 readonly CHECK_FILES="check-project-strings.*"
 # This list, and the test that proves the check finds them, are the only places in ptah these may be written.
 readonly PROJECT_STRINGS=(

@@ -149,7 +149,9 @@ function findPinProblems(marketplaceSource, marketplaceName, packageRoot) {
 }
 
 function describeInstallCommand({ repo, ref }) {
-  return repo ? `, with npm install -g github:${repo}#${ref}` : '';
+  return repo
+    ? `, with npm install -g github:${repo}#${ref} or that release's Docker launcher`
+    : '';
 }
 
 function findPtahDependencies(projectRoot, packageRoot) {

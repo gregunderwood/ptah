@@ -190,7 +190,7 @@ describe('ptah doctor', () => {
     assert.equal(problems.length, 1);
     assert.equal(
       problems[0].remedy,
-      `pins the ptah marketplace to v0.1.9, but the ptah tools on this machine are ${INSTALLED_TAG}, so the skills and the tools may disagree. Install the tools at the pin, with npm install -g github:gregunderwood/ptah#v0.1.9, or move the pin to ${INSTALLED_TAG}.`,
+      `pins the ptah marketplace to v0.1.9, but the ptah tools on this machine are ${INSTALLED_TAG}, so the skills and the tools may disagree. Install the tools at the pin, with npm install -g github:gregunderwood/ptah#v0.1.9 or that release's Docker launcher, or move the pin to ${INSTALLED_TAG}.`,
     );
   });
 
