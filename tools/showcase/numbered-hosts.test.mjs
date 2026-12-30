@@ -61,6 +61,24 @@ const HOSTS_FOUND = [
   ['sshfs 192.0.517:/x /m', '192.0.517'],
   ['openssl s_client -connect 192.0.517:443', '192.0.517'],
   ["psql -c 'select 10.0.0.50'", '10.0.0.50'],
+  ['mysql -u root -p -h 192.2 notes', '192.2'],
+  ['mysql -uroot -ph192.2 notes', '192.2'],
+  ['pg_dump -v -h 192.2 notes', '192.2'],
+  ['pg_dump -c -h 192.2 notes', '192.2'],
+  ['scp -B 192.2:notes.txt .', '192.2'],
+  ['wget --mirror 192.2/notes', '192.2'],
+  ['wget --continue 192.2', '192.2'],
+  ['curl --fail-with-body 192.2', '192.2'],
+  ['curl -m 2.5 --made-up-flag 192.2', '192.2'],
+  ['curl -d 12.50 192.2', '192.2'],
+  ['nmap --open 192.2', '192.2'],
+  ['nmap -oN out.txt 192.2', '192.2'],
+  ['ssh -i notes.pem -v 192.2 true', '192.2'],
+  ['rsync 192.2:notes.txt .', '192.2'],
+  ['rsync -a ops@192.2:notes.txt .', '192.2'],
+  ['dig @192.2 notes.example', '192.2'],
+  ['socat - TCP:192.2:80', '192.2'],
+  ['curl http://[dead::beef]/', 'dead::beef'],
 ];
 
 // The reference says these are not seen, since the rule guards against an accident.
@@ -69,6 +87,8 @@ const HOSTS_NOT_SEEN = [
   'git clone 3221225989:notes',
   'scp notes.txt 192.2:notes.txt',
   'ssh -L 8080:192.2:80 bench-box',
+  'dig notes.example @192.2',
+  'ssh dead::beef',
 ];
 
 const LOOPBACK_ADDRESSES = [
@@ -112,6 +132,11 @@ const TEXTS_NAMING_NO_HOST = [
   'redis-cli set price 9.99',
   'ping -i 1.5 bench-box',
   'ssh bench-box sleep 1.5',
+  'ssh -t bench-box sleep 1.5',
+  'ssh -o ConnectTimeout=5 -p 2222 bench-box sleep 1.5',
+  'curl -s -m 2.5 -d 12.50 localhost:8610',
+  'curl -s localhost:8610 -d 12.50',
+  'mysql -h localhost -e "select 1.5"',
   'ls -h logs 20261228',
   'npx vite --host 0.0.0.0',
   'npx vite --host ::',

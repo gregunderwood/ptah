@@ -16,6 +16,10 @@ const HOST_PLACES_IN_TEXT = [
     'gi',
   ),
   new RegExp(
+    String.raw`\b(?:tcp|udp|openssl|ssl)[46]?(?:-connect)?:(${ONE_TO_THREE_NUMBERS})(?=:)`,
+    'gi',
+  ),
+  new RegExp(
     String.raw`(?:HostName|ProxyJump)[\s=]+(${ONE_TO_THREE_NUMBERS})(?![\w.])`,
     'gi',
   ),
@@ -25,69 +29,72 @@ const HOST_AT_START = new RegExp(
   'i',
 );
 
-const SSH = { hostLetters: 'J', valueLetters: 'BbcDEeFIiLlmOoPpQRSWw' };
-const COPY_OVER_SSH = { hostLetters: 'J', valueLetters: 'BbcDFiloPRSX' };
-const PING = { valueLetters: 'cFIilMmNpQSsTtWw' };
-const NETCAT = { hostLetters: 'x', valueLetters: 'IiMmOPpqsTVwX' };
-const MOSQUITTO = { hostLetters: 'h', valueLetters: 'AfikLMmPpqtuVW' };
-const MYSQL = { hostLetters: 'h', valueLetters: 'DePpSu' };
-const POSTGRES = { hostLetters: 'h', valueLetters: 'cdFfoPpTUv' };
-
-const CLIENTS_TAKING_A_HOST_FIRST = {
-  autossh: { ...SSH, valueLetters: `${SSH.valueLetters}M` },
-  curl: { hostLetters: 'x', valueLetters: 'AbCcDdEeFHhKmoPQrTtUuwXYyz' },
-  ftp: {},
-  mosh: { valueLetters: 'p' },
-  mtr: { valueLetters: 'BcfGIiLmPQs' },
-  nc: NETCAT,
-  ncat: NETCAT,
-  netcat: NETCAT,
-  nmap: { valueLetters: 'Degip' },
-  ping: PING,
-  ping6: PING,
-  scp: COPY_OVER_SSH,
-  sftp: COPY_OVER_SSH,
-  ssh: SSH,
-  'ssh-copy-id': { valueLetters: 'Fiop' },
-  'ssh-keyscan': { valueLetters: 'fOpTt' },
-  sshfs: { valueLetters: 'Fop' },
-  telnet: { valueLetters: 'beklnX' },
-  tracepath: { valueLetters: 'lmp' },
-  traceroute: { valueLetters: 'fgimNpqstwz' },
-  wget: { valueLetters: 'aBDeIiloOPQRTtUw' },
+const CLIENTS_TAKING_A_HOST_FIRST = [
+  'autossh',
+  'curl',
+  'dig',
+  'ftp',
+  'mosh',
+  'mtr',
+  'nc',
+  'ncat',
+  'netcat',
+  'nmap',
+  'ping',
+  'ping6',
+  'rsync',
+  'scp',
+  'sftp',
+  'ssh',
+  'ssh-copy-id',
+  'ssh-keyscan',
+  'sshfs',
+  'telnet',
+  'tracepath',
+  'traceroute',
+  'wget',
+];
+const HOST_OPTION_LETTERS = {
+  autossh: 'J',
+  curl: 'x',
+  mosquitto_pub: 'h',
+  mosquitto_sub: 'h',
+  mysql: 'h',
+  mysqldump: 'h',
+  nc: 'x',
+  netcat: 'x',
+  pg_dump: 'h',
+  pg_isready: 'h',
+  psql: 'h',
+  'redis-cli': 'h',
+  scp: 'J',
+  sftp: 'J',
+  ssh: 'J',
 };
-const CLIENTS_TAKING_A_HOST_OPTION = {
-  mosquitto_pub: MOSQUITTO,
-  mosquitto_sub: MOSQUITTO,
-  mysql: MYSQL,
-  mysqldump: MYSQL,
-  pg_dump: POSTGRES,
-  pg_isready: POSTGRES,
-  psql: POSTGRES,
-  'redis-cli': { hostLetters: 'h', valueLetters: 'adinpru' },
+// Any other option before a number may take no value, so the number is read as a host.
+const OPTIONS_TAKING_A_DECIMAL = {
+  curl: [
+    '-d',
+    '-m',
+    '--connect-timeout',
+    '--data',
+    '--data-binary',
+    '--data-raw',
+    '--data-urlencode',
+    '--max-time',
+    '--retry-delay',
+    '--retry-max-time',
+    '--tls-max',
+  ],
+  mtr: ['-i', '--interval'],
+  nc: ['-i', '-w'],
+  ncat: ['-i', '-w'],
+  netcat: ['-i', '-w'],
+  ping: ['-i', '-W', '-w'],
+  ping6: ['-i', '-W', '-w'],
+  traceroute: ['-w', '-z'],
+  wget: ['-T', '-w', '--timeout', '--wait'],
 };
-const LONG_OPTIONS_WITHOUT_A_VALUE = new Set([
-  '--',
-  '--compressed',
-  '--fail',
-  '--globoff',
-  '--head',
-  '--http1.1',
-  '--http2',
-  '--include',
-  '--insecure',
-  '--ipv4',
-  '--ipv6',
-  '--location',
-  '--no-buffer',
-  '--no-check-certificate',
-  '--no-progress-meter',
-  '--quiet',
-  '--show-error',
-  '--silent',
-  '--spider',
-  '--verbose',
-]);
 const REDIRECTION = /^(?:&|\d*)[<>]/;
 const REDIRECTION_AWAITING_ITS_FILE = /^(?:&|\d*)[<>]+[&|]?$/;
 const SHELL_BLANK = /[ \t\n]/;
@@ -128,61 +135,53 @@ function findHostsInText(text) {
 
 function findHostsGivenToClients(words) {
   return words.flatMap((word, index) => {
-    const name = basename(word);
-    const client = readClient(name);
-    if (!client) return [];
-    const { optionHosts, operands } = readArguments(
-      words.slice(index + 1),
-      client,
-    );
-    const firstOperand = client.takesHostFirst ? operands.slice(0, 1) : [];
-    return [...optionHosts, ...firstOperand].flatMap(readShortAddresses);
+    const client = basename(word);
+    const clientArguments = words.slice(index + 1);
+    return [
+      ...listHostOptionValues(client, clientArguments),
+      ...listPossibleFirstOperands(client, clientArguments),
+    ].flatMap(readShortAddresses);
   });
 }
 
-function readClient(name) {
-  if (Object.hasOwn(CLIENTS_TAKING_A_HOST_FIRST, name)) {
-    return { ...CLIENTS_TAKING_A_HOST_FIRST[name], takesHostFirst: true };
-  }
-  return Object.hasOwn(CLIENTS_TAKING_A_HOST_OPTION, name)
-    ? CLIENTS_TAKING_A_HOST_OPTION[name]
-    : null;
+// Read wherever the letter stands, glued to its value or not, so no other option can hide it.
+function listHostOptionValues(client, clientArguments) {
+  const hostLetter = readOwn(HOST_OPTION_LETTERS, client);
+  if (!hostLetter) return [];
+  return clientArguments.flatMap((word, index) => {
+    if (!isShortOption(word) || !word.includes(hostLetter)) return [];
+    const gluedValue = word.slice(word.indexOf(hostLetter) + 1);
+    return [gluedValue || (clientArguments[index + 1] ?? '')];
+  });
 }
 
-function readArguments(words, client) {
-  const optionHosts = [];
-  const operands = [];
-  for (let index = 0; index < words.length; index += 1) {
-    const word = words[index];
-    if (!word.startsWith('-')) {
-      operands.push(word);
-      continue;
+// A word after an option may be its value or the first operand, so both are read; one after neither ends the search.
+function listPossibleFirstOperands(client, clientArguments) {
+  if (!CLIENTS_TAKING_A_HOST_FIRST.includes(client)) return [];
+  const decimalOptions = readOwn(OPTIONS_TAKING_A_DECIMAL, client) ?? [];
+  const possibleOperands = [];
+  let previousWord = '';
+  for (const word of clientArguments) {
+    const isValueOrOperand = !isOption(word);
+    if (isValueOrOperand && !decimalOptions.includes(previousWord)) {
+      possibleOperands.push(word);
+      if (!isOption(previousWord)) break;
     }
-    const option = readOption(word, client);
-    const value = option.takesNextWord ? words[++index] : option.gluedValue;
-    if (option.namesHost && value) optionHosts.push(value);
+    previousWord = word;
   }
-  return { optionHosts, operands };
+  return possibleOperands;
 }
 
-function readOption(word, { hostLetters = '', valueLetters = '' }) {
-  if (word.startsWith('--')) {
-    return {
-      takesNextWord:
-        !word.includes('=') && !LONG_OPTIONS_WITHOUT_A_VALUE.has(word),
-    };
-  }
-  const letters = [...word.slice(1)];
-  const valueStart = letters.findIndex((letter) =>
-    `${hostLetters}${valueLetters}`.includes(letter),
-  );
-  if (valueStart === -1) return { takesNextWord: false };
-  const gluedValue = letters.slice(valueStart + 1).join('');
-  return {
-    namesHost: hostLetters.includes(letters[valueStart]),
-    takesNextWord: gluedValue === '',
-    gluedValue,
-  };
+function readOwn(table, name) {
+  return Object.hasOwn(table, name) ? table[name] : undefined;
+}
+
+function isOption(word) {
+  return word.startsWith('-');
+}
+
+function isShortOption(word) {
+  return isOption(word) && !word.startsWith('--');
 }
 
 function readShortAddresses(value) {

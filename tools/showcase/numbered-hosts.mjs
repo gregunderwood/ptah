@@ -22,6 +22,7 @@ const IPV6_CANDIDATE =
   /(?:(?<!\w)|(?<=(?<!\S)-[a-z]))(?=[\da-f.]*:[\da-f.]*:)[\da-f:.]+(?:%[\w.-]+)?(?![\w-])/gi;
 // Code names a path so, as in db::add.
 const NAMED_PATH = /^[a-f]+(?:::[a-f]+)+$/i;
+const URL_BEFORE_BRACKETED_HOST = /:\/\/(?:[^\s/]*@)?\[$/;
 
 // A small number, such as a port, reads as 0.0.x.y.
 const UNROUTABLE_ADDRESS = /^0\./;
@@ -63,9 +64,16 @@ function readHostname(host) {
 
 function findIpv6Addresses(text) {
   return [...text.matchAll(IPV6_CANDIDATE)]
-    .filter(([candidate]) => !NAMED_PATH.test(candidate))
+    .filter(
+      ({ 0: candidate, index }) =>
+        !NAMED_PATH.test(candidate) || opensUrlHost(text.slice(0, index)),
+    )
     .map(([candidate]) => listWithoutNeighbours(candidate).find(isIPv6))
     .filter(Boolean);
+}
+
+function opensUrlHost(textBefore) {
+  return URL_BEFORE_BRACKETED_HOST.test(textBefore);
 }
 
 // The full stop ending a sentence, and the port before an address in curl --resolve, are written against it.
