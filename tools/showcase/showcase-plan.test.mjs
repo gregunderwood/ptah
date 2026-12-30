@@ -653,17 +653,6 @@ describe('renderPlanComment', () => {
     assert.ok(comment.indexOf('### Cycle') < comment.indexOf('```json'));
   });
 
-  it('promises no presentation for a code change with no showcase, and keeps its 3 rounds', () => {
-    const comment = renderPlanComment({
-      ...buildNoShowcasePlan(),
-      kindOfWork: 'code',
-    });
-    assert.match(
-      comment,
-      /\*\*Code\.\*\* No presentation, at most 3 review rounds,/,
-    );
-  });
-
   it('puts Opus on both roles of a code plan that touches a safety path, with the reasons', () => {
     const comment = renderPlanComment(buildPlan());
     assert.match(

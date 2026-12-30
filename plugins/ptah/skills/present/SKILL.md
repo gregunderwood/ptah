@@ -13,9 +13,7 @@ reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#presenting-a-pr). Follow 
 
 A PR whose showcase plan says `"kindOfWork": "docs-only"` is never presented. `ptah present`
 refuses it, `--draft` and `stale` included, and says whether its review has ended, at round 2 at
-the latest. Any other PR whose plan says `"noShowcase": true` is not presented either, though
-`ptah present` does not refuse it. Tell the user it is ready to merge once its review has ended, and
-stop.
+the latest. Tell the user it is ready to merge once it has, and stop.
 
 The deck is built on the plan's `models.builder.model`, since presenting writes rather than
 reviews. With no plan, say which model and why when starting it.
@@ -106,7 +104,8 @@ evidence does not show: a safety proof marked not shown stays planned. A bench p
 from a "Verified locally" bullet that opens `**Bench run on <host>: passed.**` for a proof naming
 that host, with no bench run on it that `failed` or has another form, and a spec proof only from
 the red-green spec at exactly its path; ask the author to write that form rather than reading a proof from prose.
-When a red-green spec failed at the base only because the code did not exist yet, say the behaviour
+
+When a red-green spec could not load at the base because the code did not exist yet, say the behaviour
 is new, not that a bug was caught.
 
 Step 1 names each picture that is too small to read on its slide. Crop it: download the shot from

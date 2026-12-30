@@ -130,11 +130,12 @@ Capture walkthroughs again all together, since they share one comment and a run 
   `terminal.refusedHosts`. Give a planned demo credential a made-up value, and pass it through the
   environment or as `env NAME=value sh -c '... $NAME ...'`, never typed inside a script, which is
   refused.
-- **An ordinary spec or a CI job does not prove a safety item to `present`**: it counts only the two
-  proofs in the table, and calls the item planned until it has one. When the plan names an ordinary
-  spec or a CI job, run it at the head, then again with the invariant broken on purpose. Write under
-  Verified locally what you broke, and that it passed and then failed. For a CI job, run its command
-  here.
+- **An ordinary spec or a CI job proves a safety item only as a recording.** Plan its command as a
+  `terminal` item, name that item's id as the safety item's proof, and record it. A green CI run alone
+  counts for nothing on the deck. In a project that records no terminal sessions, run the command by
+  hand and write the result under Verified locally: the deck keeps calling the item planned. Either
+  way, run it again with the invariant broken on purpose, and write there what you broke and that it
+  failed.
 - **A red-green spec that cannot load at the base**, because the code did not exist yet, shows that the
   behaviour is new, not that the spec catches a fault. For new behaviour, also break it on purpose at
   the head, see the spec fail, and write that under Verified locally. For a bug fix, write a spec that

@@ -61,16 +61,15 @@ for that host that says `failed`, or has any other form, outweighs every pass on
 that result, so check that what the bullet says was seen agrees with it: a `passed` that the rest
 of the bullet contradicts is **blocking**.
 
-When a safety item names an ordinary spec or a CI job, or a red-green spec could not load at the base,
-the author records under Verified locally that the check failed with the behaviour broken on purpose,
-as `ptah:open-pr`'s step 4 says. Check that record, and run it yourself if you doubt it.
-
 - **Planned evidence that is missing**, with no sound reason under Not captured, is **important**.
 - **Evidence that shows wrong behaviour** is **blocking**, as the behaviour itself would be.
 - **Stale evidence** is a **nit** if capturing it again would show the same thing, and **important**
   if it would not.
-- **A missing record of such a check failing** is **important**. So is a red-green spec for a bug fix
-  that could not load at the base, whatever the record says.
+- **An ordinary spec or a CI job that proves a safety item, or a red-green spec that could not load at
+  the base**, needs the author's record under Verified locally that it failed with the behaviour
+  broken on purpose, as the `ptah:open-pr` skill's step 4 says. Run it yourself if you doubt it. A
+  missing record is **important**. So is a bug fix's red-green spec that could not load at the base,
+  whatever the record says.
 
 If the change needs evidence the plan lacks, add it to the plan, then rate its absence important.
 Change the plan through its file, never by editing the comment, since both halves of the comment
