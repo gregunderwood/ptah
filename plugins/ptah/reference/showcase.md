@@ -768,8 +768,8 @@ who could not do it, met a word they did not understand, or lost the thread.
 - **An icon with no words is named by calling it an icon**, or by a telling word of its label, so “the
   menu icon” is right for a button labelled “Open menu”. That it is the right icon is not checked, so
   the comment gives its label for you to compare.
-- **A field with no words to see, or an icon with no label, is not checked**, and a step with nothing
-  else is marked as unchecked there. A lesson with nothing to check never passes.
+- **A field with no words to see, or an icon with no label, is not checked**, and the comment
+  marks it so. A lesson with nothing to check never passes.
 - **An answer in another form than the packet shows is refused**, and nothing is saved or posted.
 - **What would only have helped them fails nothing.** It is printed, and shown on the PR, for you to
   judge.

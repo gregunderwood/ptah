@@ -21,6 +21,7 @@ const PAGE = `
 .drawn { font-family: Pictures; }
 .unheard { ${VISUALLY_HIDDEN} }
 .material-icons { font-family: 'Material Icons'; }
+.joined-name { font-family: MaterialIcons-Regular; }
 </style>
 <button id="button">Send\n message</button>
 <a id="card" href="#"><strong>Read more</strong><p>A long description.</p></a>
@@ -36,6 +37,8 @@ const PAGE = `
 <button id="ligature" style="display:flex"><span class="drawn">arrow_back</span>Back</button>
 <button id="ligature-only" aria-label="Go back"><span class="drawn" aria-hidden="true">arrow_back</span></button>
 <button id="named-font" style="display:flex"><i class="material-icons">close</i>Cancel</button>
+<button id="joined-font" style="display:flex"><i class="joined-name">close</i>Cancel</button>
+<button id="code-font" style="font-family:Iconsolata,monospace">Save note</button>
 <button id="marked" style="display:flex"><span aria-hidden="true">menu</span>Sections</button>
 <button id="marked-only" aria-label="Open the list"><span aria-hidden="true">List</span></button>
 <button id="off-page"><span style="position:absolute;left:-9999px">Search</span><svg width="9" height="9"></svg></button>
@@ -75,6 +78,8 @@ describe(
       ['ligature', 'Back'],
       ['ligature-only', '', 'Go back'],
       ['named-font', 'Cancel'],
+      ['joined-font', 'Cancel'],
+      ['code-font', 'Save note'],
       ['marked', 'Sections'],
       ['marked-only', 'List'],
       ['off-page', '', 'Search'],
