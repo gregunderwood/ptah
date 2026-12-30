@@ -38,6 +38,10 @@
       "types": "./tools/walkthrough/recording-settings.d.mts",
       "default": "./tools/walkthrough/recording-settings.mjs"
     },
+    "./showcase/dev-box-rule.mjs": {
+      "types": "./tools/showcase/dev-box-rule.d.mts",
+      "default": "./tools/showcase/dev-box-rule.mjs"
+    },
     "./showcase/*": "./tools/showcase/*",
     "./lib/*": "./tools/lib/*",
     "./pr-video/*": "./tools/pr-video/*"
@@ -56,7 +60,8 @@
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "jsdom": "~22.1.0",
-    "prettier": "^3.3.0"
+    "prettier": "^3.3.0",
+    "typescript": "~5.9.3"
   },
   "peerDependencies": {
     "@playwright/test": "^1.65.2"

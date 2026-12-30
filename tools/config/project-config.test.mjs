@@ -13,6 +13,7 @@ import {
   listAppNames,
   listRemoteDevBoxes,
   loadProjectConfig,
+  loadProjectConfigSync,
   resolveMediaPrefix,
   validateProjectConfig,
 } from './project-config.mjs';
@@ -469,6 +470,42 @@ describe('loading the config from the project', () => {
     );
     const config = await loadProjectConfig(root);
     assert.equal(resolveMediaPrefix(config), 'pr/notes');
+  });
+
+  it('reads either file without waiting', () => {
+    const jsonRoot = writeProject(
+      'ptah.config.json',
+      JSON.stringify(MINIMAL_CONFIG),
+    );
+    assert.equal(loadProjectConfigSync(jsonRoot).media.retentionDays, 180);
+    rmSync(jsonRoot, { recursive: true });
+    const moduleRoot = writeProject(
+      'ptah.config.mjs',
+      `export default ${JSON.stringify(MINIMAL_CONFIG)};`,
+    );
+    assert.equal(loadProjectConfigSync(moduleRoot).name, 'notes-app');
+  });
+
+  it('says when a module config cannot be loaded without waiting', () => {
+    const root = writeProject(
+      'ptah.config.mjs',
+      `export default await Promise.resolve(${JSON.stringify(MINIMAL_CONFIG)});`,
+    );
+    assert.throws(
+      () => loadProjectConfigSync(root),
+      /^Error: cannot load .*ptah\.config\.mjs without waiting for it: /,
+    );
+  });
+
+  it('names every problem in an invalid config without waiting', () => {
+    const root = writeProject(
+      'ptah.config.json',
+      JSON.stringify({ name: 'Notes' }),
+    );
+    assert.throws(
+      () => loadProjectConfigSync(root),
+      /ptah\.config\.json is not a valid ptah config:\n- name must be the project name in kebab-case/,
+    );
   });
 
   it('names the file and every problem in an invalid config', async () => {
