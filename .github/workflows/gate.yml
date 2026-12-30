@@ -58,5 +58,5 @@ jobs:
 
       - run: npm ci
 
-      - name: Scripts that import ptah from a per-machine install
+      - name: Imports from a per-machine install
         run: node --test tools/lib/project-imports.test.mjs tools/lib/ptah-import-resolver.test.mjs
