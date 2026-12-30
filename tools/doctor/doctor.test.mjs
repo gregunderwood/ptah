@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -22,6 +23,8 @@ const PTAH = join(PACKAGE_ROOT, 'bin/ptah');
 const FIXTURES = join(PACKAGE_ROOT, 'tools/doctor/fixtures');
 const PROJECT_SETTINGS_FILE = '.claude/settings.json';
 
+const NO_ACCESS_MODE = 0o000;
+const OWNER_ACCESS_MODE = 0o700;
 const NX_ROOT_VARIABLE = 'NX_WORKSPACE_ROOT_PATH';
 const INSTALLED_TAG = `v${JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')).version}`;
 
@@ -296,6 +299,19 @@ describe('nx in the checkout doctor runs in', () => {
     );
   });
 
+  it('passes over a folder it may not read, in a project without nx', () => {
+    const projectRoot = copyPinnedFixtureToScratch(join(FIXTURES, 'clean'));
+    const lockedFolder = join(projectRoot, 'database');
+    mkdirSync(lockedFolder);
+    chmodSync(lockedFolder, NO_ACCESS_MODE);
+    try {
+      const problems = findProblemsWithNxAt(projectRoot, makeScratchFolder());
+      assert.deepEqual(problems, []);
+    } finally {
+      chmodSync(lockedFolder, OWNER_ACCESS_MODE);
+    }
+  });
+
   it('passes when it is unset, or names this checkout or a workspace inside it', () => {
     const projectRoot = makeNxProject();
     writeFiles(projectRoot, { '.git': 'gitdir: main', 'web/nx.json': '{}' });
@@ -411,6 +427,13 @@ describe('what doctor counts as ptah in CI', () => {
         'run: npx cypress run --spec ptah/notes.cy.ts',
         'run: npx -w ptah prettier --check .',
         'run: npm install --prefix ptah',
+        'run: npm install --registry https://registry.example.com/ptah',
+        'run: npm install @notes/ptah gregunderwood/ptah-notes',
+        'run: npm install https://github.com/gregunderwood/ptah-notes.git',
+        'run: npm install ptah.config.json notes@ptah',
+        'run: npx gh-lists --repo gregunderwood/ptah',
+        'run: npx prettier --check docs/ptah',
+        'run: npm ci && gh issue list --repo https://github.com/gregunderwood/ptah',
         'run: gh issue list --repo gregunderwood/ptah --limit 5',
         'run: gh issue list --repo gregunderwood/ptah',
       ].filter(isRefusedInWorkflow),
@@ -434,6 +457,20 @@ describe('what doctor counts as ptah in CI', () => {
         'run: npm install -g ptah',
         'run: npm install --global prettier "ptah"',
         'run: yarn global add ptah',
+        'run: npm install -g gregunderwood/ptah',
+        'run: npm install -g "gregunderwood/ptah#v0.9.0"',
+        'run: npm install -g https://github.com/gregunderwood/ptah.git',
+        'run: npm install -g https://github.com/gregunderwood/ptah.git#v0.9.0',
+        'run: npm install -g https://github.com/gregunderwood/ptah',
+        'run: npm install -g git@github.com:gregunderwood/ptah.git',
+        'run: npm install -g ssh://git@github.com/gregunderwood/ptah.git',
+        'run: npm install -g tools@gregunderwood/ptah',
+        'run: npm install -g tools@npm:ptah@1.2.3',
+        'run: npx gregunderwood/ptah',
+        'run: npx --yes gregunderwood/ptah#v0.9.0 doctor',
+        'run: npx -p gregunderwood/ptah notes',
+        'run: npx --package=https://github.com/gregunderwood/ptah.git notes',
+        'run: pnpm dlx gregunderwood/ptah',
         'run: npm --silent i ptah@1.2.3',
         'run: pnpm dlx ptah',
         'PTAH_SOURCE: github:gregunderwood/ptah#v0.9.0',

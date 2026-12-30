@@ -7,10 +7,13 @@ const NAME_START = String.raw`(?<![\w.@-])`;
 const NAME_END = String.raw`(?![\w-])`;
 const REPOSITORY = String.raw`[\w.-]+/ptah${NAME_END}`;
 
-const VALUE_OPTIONS = String.raw`(?:-p|--package|--registry|--prefix|--cache|--dir|--cwd|--filter|--workspace|-[Cw])`;
-const FOLDER_OR_PROJECT_OPTIONS = String.raw`(?:--prefix|--cache|--dir|--cwd|--filter|--workspace|\s-[Cw])`;
+const PLACE_OPTIONS = String.raw`(?:--registry|--prefix|--cache|--dir|--cwd|--filter|--workspace|\s-[Cw])`;
+const VALUE_OPTIONS = String.raw`(?:-p|--package|${PLACE_OPTIONS}|-[Cw])`;
 const OPTIONS = String.raw`(?:(?:${VALUE_OPTIONS}\s+[^-\s]\S*|-\S*)\s+)*`;
-const PTAH_PACKAGE = String.raw`(?<!${FOLDER_OR_PROJECT_OPTIONS}\s+)["']?ptah(?:@[^\s"';&|)]+)?(?=["'\s;&|)]|$)`;
+const PACKAGE_ALIAS = String.raw`(?:@?\w[\w./-]*@)`;
+const REPOSITORY_OWNER = String.raw`(?:(?:git|ssh|https?|git\+\w+)://[^\s"']*/|git@[^\s"']*[:/]|\w[\w.-]*/)`;
+const PTAH_SOURCE = String.raw`(?:(?:${PACKAGE_ALIAS}npm:)?ptah|${PACKAGE_ALIAS}?${REPOSITORY_OWNER}ptah(?:\.git)?)`;
+const PTAH_PACKAGE = String.raw`(?<!${PLACE_OPTIONS}\s+)["']?${PTAH_SOURCE}(?:[@#][^\s"';&|)]+)?(?=["'\s;&|)]|$)`;
 const PACKAGE_RUNNER = String.raw`(?:npx|pnpx|bunx|npm\s+${OPTIONS}(?:exec|x)|(?:pnpm|yarn)\s+${OPTIONS}(?:dlx|exec)|bun\s+x)`;
 const PACKAGE_INSTALLER = String.raw`(?:npm|pnpm|yarn|bun)\s+${OPTIONS}(?:global\s+)?(?:install|i|add)`;
 

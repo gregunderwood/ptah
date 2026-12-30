@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 export const NX_ROOT_VARIABLE = 'NX_WORKSPACE_ROOT_PATH';
 const NX_WORKSPACE_FILE = 'nx.json';
 const INSTALLED_PACKAGES_FOLDER = 'node_modules';
+const NOT_PERMITTED_CODES = new Set(['EACCES', 'EPERM']);
 
 export function findNxWorkspaceProblems(projectRoot, environment) {
   const namedRoot = environment[NX_ROOT_VARIABLE];
@@ -19,10 +20,19 @@ export function findNxWorkspaceProblems(projectRoot, environment) {
 
 function holdsNxWorkspace(folder) {
   if (existsSync(join(folder, NX_WORKSPACE_FILE))) return true;
-  return readdirSync(folder, { withFileTypes: true })
+  return listEntries(folder)
     .filter((entry) => entry.isDirectory() && isProjectFolder(entry.name))
     .map((entry) => join(folder, entry.name))
     .some((subfolder) => !isCheckout(subfolder) && holdsNxWorkspace(subfolder));
+}
+
+function listEntries(folder) {
+  try {
+    return readdirSync(folder, { withFileTypes: true });
+  } catch (error) {
+    if (NOT_PERMITTED_CODES.has(error.code)) return [];
+    throw error;
+  }
 }
 
 function isProjectFolder(folderName) {
