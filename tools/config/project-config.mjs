@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isGivenByNumber, normalizeHostname } from './given-by-number.mjs';
 import { findProjectRoot, findRepositoryName } from './project-root.mjs';
 import { KINDS_TAKING_AN_APP } from '../showcase/showcase-plan.mjs';
 import {
@@ -132,8 +133,6 @@ const KEYS_BY_SECTION = {
 };
 const LIST_MARK = '[]';
 const DEMO_COMMAND_KEYS = ['folder', 'suffix', 'record', 'recordingsFolder'];
-const IPV4_ADDRESS = /^\d{1,3}(\.\d{1,3}){3}$/;
-const IPV6_MARK = ':';
 export const LOCAL_DOMAIN_SUFFIX = '.local';
 const LOOPBACK_NAMES = [
   'localhost',
@@ -736,7 +735,6 @@ function findUnexpectedKeys(object, allowedKeys, label) {
     .map((key) => `${label} has a key it does not take: ${key}`);
 }
 
-// A browser reads 1234 or 127.1 as an address by number, so the adapter's list is read the same way.
 // A loopback name is this machine, which a PR recording against the local stack reaches by design, so it is never a dev box a terminal recording must keep local.
 export function listRemoteDevBoxes(config) {
   return (config.demos?.devBoxes ?? []).filter((box) => !isLoopbackName(box));
@@ -744,20 +742,6 @@ export function listRemoteDevBoxes(config) {
 
 export function isLoopbackName(hostname) {
   return LOOPBACK_NAMES.includes(hostname.toLowerCase());
-}
-
-function normalizeHostname(box) {
-  try {
-    return new URL(`http://${box}`).hostname;
-  } catch {
-    return box;
-  }
-}
-
-// An address by number could be any box, so a box is only ever named.
-export function isGivenByNumber(hostname) {
-  const bareHostname = hostname.replace(/^\[|\]$/g, '');
-  return IPV4_ADDRESS.test(bareHostname) || bareHostname.includes(IPV6_MARK);
 }
 
 function isPort(value) {
