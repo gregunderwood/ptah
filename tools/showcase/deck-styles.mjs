@@ -17,6 +17,11 @@ img{border:1px solid #c3cfe6;background:#fff}
 .shots.pair{grid-template-columns:1fr 1fr}
 .shots.phone{max-width:720px}
 .shots.phone:not(.pair){max-width:350px}
+.shots.pair.wide{grid-template-columns:1fr}
+.crop{display:block;position:relative;overflow:hidden;border:1px solid #c3cfe6;border-radius:12px;background:#e6ebf5}
+.shots .crop img{position:absolute;max-width:none;max-height:none;border:0;border-radius:0}
+details{margin:10px 0}
+summary{cursor:pointer;font-size:16px;color:#0b3d91}
 figure{margin:0}
 figcaption{font-size:16px;color:#4b5a78;margin:0 0 6px}
 .notice{background:#fff7e8;border:1px solid #f0c36d;border-radius:12px;padding:14px 18px;margin:26px 0 0}
@@ -37,6 +42,7 @@ li{margin:6px 0;max-width:75ch}
 main{padding:20px 16px 60px}
 .shots.desktop.pair{grid-template-columns:1fr}
 .shots.phone.pair{gap:12px}
+.shots.pair.cropped{grid-template-columns:1fr}
 h1{font-size:29px}
 }
 `;

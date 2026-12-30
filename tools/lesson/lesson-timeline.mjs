@@ -1,5 +1,6 @@
 // Fits each line's picture to its sound: when every press, outline, zoom and list item happens, in seconds from the line's start.
 
+import { fitView, keepWithin } from '../showcase/camera-view.mjs';
 import { splitSentences } from '../showcase/markdown-text.mjs';
 import { FRAMES_PER_SECOND, FRAME_SIZE } from '../showcase/video-encoding.mjs';
 import { findPhrasePosition } from './lesson-script.mjs';
@@ -17,7 +18,6 @@ export const TYPING_SECONDS_AT_MOST = 3;
 export const CAMERA_MOVE_SECONDS = 0.9;
 export const PRESS_RING_SECONDS = 0.35;
 
-const PAGE_ASPECT = PAGE_SIZE.width / PAGE_SIZE.height;
 const VIEW_NARROWEST_PIXELS = 620;
 const VIEW_MARGIN_PIXELS = 40;
 const VIEW_STILL_CLOSE_ENOUGH = 1.35;
@@ -340,25 +340,11 @@ function movePointer(composed, point, arrivesAtSeconds) {
 }
 
 export function findViewOf(boxes) {
-  const left = Math.min(...boxes.map((box) => box.x));
-  const top = Math.min(...boxes.map((box) => box.y));
-  const right = Math.max(...boxes.map((box) => box.x + box.width));
-  const bottom = Math.max(...boxes.map((box) => box.y + box.height));
-  const width = Math.min(
-    Math.max(
-      VIEW_NARROWEST_PIXELS,
-      right - left + 2 * VIEW_MARGIN_PIXELS,
-      (bottom - top + 2 * VIEW_MARGIN_PIXELS) * PAGE_ASPECT,
-    ),
-    PAGE_SIZE.width,
-  );
-  const height = width / PAGE_ASPECT;
-  return {
-    x: keepWithin((left + right - width) / 2, 0, PAGE_SIZE.width - width),
-    y: keepWithin((top + bottom - height) / 2, 0, PAGE_SIZE.height - height),
-    width,
-    height,
-  };
+  return fitView(boxes, {
+    frame: PAGE_SIZE,
+    narrowestWidth: VIEW_NARROWEST_PIXELS,
+    marginPixels: VIEW_MARGIN_PIXELS,
+  });
 }
 
 function isShownWell(view, boxes) {
@@ -376,10 +362,6 @@ function isShownWell(view, boxes) {
 
 function findCentre(box) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-function keepWithin(value, lowest, highest) {
-  return Math.min(Math.max(value, lowest), highest);
 }
 
 function findSentenceStarts(say, wordTimes) {

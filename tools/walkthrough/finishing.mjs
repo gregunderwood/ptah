@@ -1,6 +1,6 @@
 import { findCaptionsCoveringSubjects } from '../showcase/caption-placement.mjs';
 import { execFileSync } from 'node:child_process';
-import { renameSync, writeFileSync } from 'node:fs';
+import { renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   listPlayedTimelapses,
@@ -19,11 +19,13 @@ import {
   H264_OPTIONS,
   readFfmpegPath,
 } from '../showcase/video-encoding.mjs';
+import { drawCloseUps, hasCloseUps } from './close-ups.mjs';
 import { renderTimelapseBadgePage } from './overlays.mjs';
 import { RECORDING_FILES, findFinalVideo } from './recording-folder.mjs';
 
 const MILLISECONDS_PER_SECOND = 1000;
 const BADGE_DEVICE_SCALE = 1.5;
+const CLOSE_UPS_FILE = 'close-ups.mp4';
 
 function writeJson(path, value) {
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
@@ -91,6 +93,20 @@ async function makeFinalVideo(
   squeezeTimelapses(realtimeVideo, badgeFiles, playback, videoFile);
 }
 
+// The real-time video is kept untouched beside a recording with close-ups, to be rendered again from.
+async function frameRecording(browser, recording, folder) {
+  if (!hasCloseUps(recording.timeline)) {
+    return { framedVideo: recording.realtimeVideo, closeUpPlacements: [] };
+  }
+  const framedVideo = join(folder, CLOSE_UPS_FILE);
+  const closeUpPlacements = await drawCloseUps(browser, {
+    ...recording,
+    folder,
+    output: framedVideo,
+  });
+  return { framedVideo, closeUpPlacements };
+}
+
 function capturePosters(videoFile, posterSeconds, folder) {
   return posterSeconds.map((seconds, index) => {
     const posterFile = join(folder, `poster-${index + 1}.png`);
@@ -129,13 +145,19 @@ export async function finishWalkthrough(
 ) {
   const videoFile = findFinalVideo(folder, name);
   const timelapses = listPlayedTimelapses(timeline, tempo);
+  const { framedVideo, closeUpPlacements } = await frameRecording(
+    browser,
+    { realtimeVideo, timeline, captionFontPixels: tempo.captionFontPixels },
+    folder,
+  );
   await makeFinalVideo(
     browser,
     { timelapses, endMilliseconds: timeline.endMilliseconds },
     folder,
-    realtimeVideo,
+    framedVideo,
     videoFile,
   );
+  if (framedVideo !== realtimeVideo) rmSync(framedVideo, { force: true });
 
   const chapters = buildChapters(timeline.chapters, timelapses);
   const durationSeconds =
@@ -149,7 +171,10 @@ export async function finishWalkthrough(
   );
   const warnings = [
     ...findBudgetOverruns(measureScenes(timeline.scenes, timelapses)),
-    ...findCaptionsCoveringSubjects(timeline.captionPlacements),
+    ...findCaptionsCoveringSubjects([
+      ...timeline.captionPlacements,
+      ...closeUpPlacements,
+    ]),
   ];
 
   writeJson(join(folder, RECORDING_FILES.chapters), chapters);

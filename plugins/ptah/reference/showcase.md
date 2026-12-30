@@ -333,11 +333,23 @@ ptah video 164 [spec...]                  # the end-to-end specs at test speed
   makes it a test that records a paced screencast with chapter cards, captions placed clear of
   their subject, a drawn cursor, spotlights and time-lapses. Every pause comes from the pacing
   module, so a script never writes a wait.
+- **A step can move the picture in on what it is about**: `type(field, 'Mend the trellis', { zoom: true })`,
+  and the same on `caption`, `click`, `choose`, `waitFor` and `emphasis`. The part is shown up to twice as
+  large from the moment the step starts, and the picture goes back to the whole page as it ends, or
+  straight to the next part when the next step zooms too. A caption zooms on what the step after it
+  acts on, or shows the whole page, with a warning, when that is not on the page yet. A `waitFor` zooms
+  once its target is on the page, and keeps in view both where that starts and where it ends up. One that
+  is over at once holds its close-up, after its timeout, until it can be seen. Give `zoom` a locator, `{ zoom: (page) => page.getByRole('dialog') }`, to show more or
+  something else. In a scene that zooms, the captions are drawn on the finished picture, so none is
+  enlarged or cut off, and one sits at the top where the part shown would be under it. Zoom wherever
+  the app's own text has to be read: at the whole page's size it cannot be, on a phone or in a
+  window. A walkthrough with no zoom comes out as it always has.
 - **A `waitFor` has one timeout for its target and its text**, 30 s unless the step gives
   `timeoutMilliseconds`, so a target that appears only later, such as a list shown after signing
   in, needs no longer `actionTimeout` for the whole script. The two waits share that timeout, so a
   step that gives a short one must leave room for the target to appear and its text to arrive.
-  Scrolling to the target and waiting for the page to settle use it up too. `0` waits without
+  Scrolling to the target and waiting for the page to settle use it up too. `zoom: true` uses up none
+  of it, and a zoom on a part of its own finds and scrolls to that part within it. `0` waits without
   limit. `timelapse: true` squeezes the wait for the target too.
 - **A scene that repeats an earlier one can play fast**: `scene(title, description, steps,
 { fast: true })`. Its title card keeps its full length; the steps after it play sped up, under a
@@ -355,7 +367,7 @@ ptah video 164 [spec...]                  # the end-to-end specs at test speed
   refused with the titles it does, and a title several scenes share speeds up all of them, so a
   first scene to keep at normal speed needs a title of its own. It does not touch the player page
   `ptah walkthrough` wrote.
-- **A recording with anything sped up keeps its real-time video**, `<name>.realtime.mp4`, beside
+- **A recording with anything sped up or zoomed keeps its real-time video**, `<name>.realtime.mp4`, beside
   the final one, since rendering it again needs it. `ptah demo` passes over it.
 - **`choose(label, option)` finds the select by its accessible name**, in the open dialog when
   there is one and on the page otherwise. A native `<select>` gets its option chosen directly,
@@ -527,7 +539,8 @@ ptah terminal --local --replace-steps <id> <steps file>    # the captions placed
   an asciicast, `terminal.cast`, opening with the command at a `$` prompt. A pause longer than
   2 s is cut to 2 s. The command runs in the checkout, through `env`, so leading `NAME=value` words
   set variables.
-- **It is drawn by ptah's own renderer** in Chrome and encoded to an mp4, a GIF and a still.
+- **It is drawn by ptah's own renderer** in Chrome and encoded to an mp4, a GIF and a still, the first
+  picture with something printed under the command.
 - **A credential never reaches the recording.** Any variable whose name has a secret word has its
   value replaced with `[redacted]` wherever it is printed, and so does any bearer token, JWT and
   password in a URL. A credential under 4 characters is refused instead. One set inside an
@@ -599,13 +612,26 @@ over the plan's:
 }
 ```
 
-They are a typed session's `say`, `wait`, `timelapse` and `pause` steps, as the table below
-describes. The first `say` shows from the start, and each later one from where the text before it was
+They are a typed session's `say`, `wait`, `timelapse`, `start`, `stop` and `pause` steps, as the table
+below describes. The first `say` shows from the start, and each later one from where the text before it was
 printed. `timelapse` speeds up a long stretch while the line before it is on screen and spoken, so
 every long wait needs a `say` ahead of it. A step that types is refused before anything runs. When a
 text is not in the output the recording is kept without its lines, saying which was missing, so try
 them first on a `--local` recording with `--replace-steps`, which runs nothing. A typed session
 takes none of these: its lines are in its own steps file.
+
+**Show only the part that matters.** `start` and `stop`, each on its own line after the `wait` for what it
+follows, cut the video to what happened between them:
+
+```json
+"steps": ["wait Bundle written", "start", "say The package is checked.", "wait Package ready", "stop"]
+```
+
+The video opens with what was on the screen by the first mark, under the line in force there, and rests
+on the second. Either may be left out. The whole recording is kept beside it, silent, and the comment and
+the presentation say how much is shown and link to it. A `say` cut away is never seen or heard, and the
+console names it. When both land on one moment, as when a command prints everything at once, nothing is
+cut and the console names the line. A video over a minute long with neither is warned about.
 
 Marks printed close together, as a script prints in bursts, are pulled apart in the video, for a
 typed session too: each caption is up for at least a second, and spoken, before the output after its
@@ -636,6 +662,7 @@ A step script, `<name>.steps`, has one step a line; `#` starts a comment:
 | `wait <text>`        | Waits until the text is printed after the last key pressed, colour codes aside.                                                         |
 | `timelapse <text>`   | Waits like `wait`, and squeezes the stretch from the last key pressed until the text appears.                                           |
 | `say <text>`         | Shows the text as a caption under the terminal from this moment. Types nothing.                                                         |
+| `start`, `stop`      | Where the video starts and stops: what was printed before the one or after the other is cut from it. One of each at most.               |
 | `key <key> [count]`  | Presses a key, such as `key Down 2`: `Enter`, `Tab`, `Space`, `Escape`, `Backspace`, `Up`, `Down`, `Left`, `Right`, `Ctrl-C`, `Ctrl-D`. |
 | `pause <seconds>`    | Waits that long, such as `pause 1.5`.                                                                                                   |
 | `timeout <seconds>`  | How long each later `wait` waits, 30 s until set.                                                                                       |
@@ -685,7 +712,7 @@ A step script, `<name>.steps`, has one step a line; `#` starts a comment:
   `dist/showcase/local/terminal/<id>/`, and renders its mp4, GIF and `captions.vtt` again, running
   nothing, so a recording on a dev box can gain captions without the box being set up again. It
   refuses a steps file whose `type`, `wait` or `timelapse` is not found in order, naming its line,
-  and leaves the recording as it was. A steps file with no `say` or `timelapse` steps renders it
+  and leaves the recording as it was. A steps file that marks nothing renders it
   plain. It works only with `--local`.
 
 The fixture's
@@ -906,7 +933,20 @@ ptah present offline <stub.json>     # builds the storyboard and page from a stu
   a pass never counts.
 - **A planned proof the PR has no evidence for is printed too**, so the presenter can capture it or
   leave it. The page calls it planned, and its rule not proven yet.
-- **Every full-page screenshot and terminal recording is listed as shrunk to fit** until
+- **Before and after are shown at the part that changed**, cropped to the same area of both, with each
+  whole page one click away. The two pictures are compared, from the top down and from the foot up, so
+  what an added part only pushed down is not called changed. No change is cut: a tall one is shown whole,
+  up to three changes far apart are each shown and counted, and with more the whole page is shown, saying
+  in how many places it changed. Between pages of different heights all that lies between the first
+  change and the last is one part. Set `content.crop` in `narration.json` to choose the area, in the
+  picture's own pixels, or to `null` for the whole page, on both sizes or on one:
+  `{ "desktop": { "x": 0, "y": 640, "width": 900, "height": 400 }, "phone": null }`. It also crops a page
+  with nothing before it. An area outside the picture stops `ptah present`.
+- **A video fills the page's width and opens on its first meaningful picture**, never on how it ends, with
+  its chapters out of sight until asked for. A recording cut to its marks says how much of it is shown.
+- **A part with only a title that speaks for over ten seconds is warned about**, since a reel says it
+  aloud over nothing but words.
+- **Every other full-page screenshot and terminal recording is listed as shrunk to fit** until
   `narration.json` points the page at a crop in its `crops/` folder: `content.focus` for a
   screenshot, `content.picture` for a recording.
 - **`offline`** takes a JSON file naming `pullRequest` (number, title, body, headSha, headBranch,

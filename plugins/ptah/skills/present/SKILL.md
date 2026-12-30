@@ -112,7 +112,11 @@ is new, not that a bug was caught.
 
 The lesson's words are not here: they are in its script, and changing one means recording it again.
 
-Step 1 names each picture that is shrunk to fit. Where the part that matters is hard to read, crop it: download the shot from
+A before and after pair is cropped by itself to the part that changed, the same on both sides. Where it
+picked the wrong part, set the scene's `content.crop` in `narration.json`, as the showcase reference
+describes, or to `null` for the whole page.
+
+Step 1 names each other picture that is shrunk to fit. Where the part that matters is hard to read, crop it: download the shot from
 its url, save the crop in `dist/showcase/<pr>/deck/crops/`, and set the scene's `content.focus` to
 `{ "url": "crops/<file>", "alt": "…", "label": "…" }` in `narration.json`. The page then shows the
 crop above the phone shot, and `publish` uploads the crop with the page. For a terminal recording,

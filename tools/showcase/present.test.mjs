@@ -18,6 +18,7 @@ import {
   describeEvidenceFreshness,
   describeGateProblem,
   describeLeftOut,
+  describeLongStatements,
   describeNotRun,
   describePicturesToCrop,
   describePresentPaths,
@@ -738,6 +739,19 @@ describe('what the draft tells the presenter', () => {
       lines[2],
       /^ {2}agent-update: the terminal recording, shown at 58% of its size\. Set content\.picture, from https:/,
     );
+  });
+
+  it('warns of a part that shows only a title and speaks for over ten seconds', () => {
+    const say = (count) => 'word '.repeat(count).trim();
+    const scenes = [
+      { id: 'problem', layout: 'statement', narration: say(40) },
+      { id: 'change', layout: 'statement', narration: say(20) },
+      { id: 'agent-update', layout: 'terminal', narration: say(90) },
+    ];
+
+    assert.deepEqual(describeLongStatements({ scenes }), [
+      'warning: problem shows only a title, and speaks for about 16 s. Keep it to 10 s in narration.json',
+    ]);
   });
 
   it('stops naming a picture once the page points at a crop', () => {

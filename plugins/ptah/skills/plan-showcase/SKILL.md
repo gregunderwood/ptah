@@ -162,6 +162,8 @@ These rules are not optional:
 
 One sentence for each thing the implementation must add so the evidence can be captured: a stub,
 a seed, a refusal the app must answer, a walkthrough script, the lesson's script.
+Zoom each walkthrough step whose text has to be read, and put a `start` and a `stop` round the part of
+a long recording that matters.
 
 ## 9. Check, read, and post
 

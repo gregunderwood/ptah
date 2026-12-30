@@ -259,6 +259,66 @@ describe('a short typed answer', () => {
   });
 });
 
+describe('start and stop', () => {
+  const CUT_STEPS =
+    'say It lists.\nwait a.txt\nstart\nsay It works.\nwait done\nstop\nsay Never seen.\n';
+
+  it('mark the stretch that plays, each at the step before it', () => {
+    assert.deepEqual(place(CUT_STEPS).cut, {
+      startMilliseconds: 1200,
+      startLine: 3,
+      stopMilliseconds: 2800,
+      stopLine: 6,
+    });
+  });
+
+  for (const [moment, stepsText, message] of [
+    [
+      'the start',
+      'start\nwait a.txt\nstop\n',
+      /line 3: warning: .* the moment line 1 starts it, so nothing is cut/,
+    ],
+    [
+      'the recording’s own start',
+      'stop\n',
+      /line 1: warning: .* the moment the recording starts, so nothing is cut/,
+    ],
+  ]) {
+    it(`cut nothing when the stop lands on the moment of ${moment}, naming the line`, () => {
+      const { steps } = parseTypedSteps(stepsText);
+      const session = { events: [printed(0.5, 'a.txt\r\ndone\r\n')] };
+
+      const marks = placeSteps(session, steps);
+
+      assert.equal(marks.cut, undefined);
+      assert.match(describeMarks(marks, steps).join('\n'), message);
+    });
+  }
+
+  it('name the lines they cut away', () => {
+    const described = describeMarks(
+      place(CUT_STEPS),
+      parseTypedSteps(CUT_STEPS).steps,
+    ).join('\n');
+
+    assert.match(described, /line 1: .*“It lists\.”, cut away/);
+    assert.match(described, /line 3: the video starts at 1\.2 s/);
+    assert.match(described, /line 6: the video stops at 2\.8 s/);
+    assert.match(described, /line 7: .*“Never seen\.”, cut away/);
+    assert.doesNotMatch(described, /“It works\.”, cut away/);
+  });
+
+  for (const [problem, stepsText, message] of [
+    ['a second start', 'start\nstart\n', /line 2: a recording has one start/],
+    ['a stop first', 'stop\nstart\n', /line 1: stop comes after start/],
+    ['words after one', 'start here\n', /line 1: start takes nothing after it/],
+  ]) {
+    it(`refuse ${problem}`, () => {
+      assert.throws(() => parseTypedSteps(stepsText), message);
+    });
+  }
+});
+
 describe('refusing steps the recording does not match', () => {
   it('names the line of a type whose echo is not there', () => {
     assert.throws(

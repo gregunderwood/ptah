@@ -55,6 +55,7 @@ const SCENARIOS_DATA_LINK = /\[scenarios\.json\]\((https:[^)\s]+)\)/;
 const PNG_EXTENSION = /\.png$/;
 const TERMINAL_MARKER = /^<!-- showcase-terminal:([a-z0-9-]+) -->/;
 const TERMINAL_DATA_LINK = /\[terminal\.json\]\((https:[^)\s]+)\)/;
+const WHOLE_RECORDING_LINK = /\[Watch the whole recording\]\((https:[^)\s]+)\)/;
 const CONSOLE_COMMAND = /^`{3,}console\n\$ (.+)$/m;
 const SECONDS_PER_MINUTE = 60;
 
@@ -143,7 +144,9 @@ function readTerminalComment(body) {
       commentMarker: describeTerminalMarker(id),
       command,
       ...describeSpoken(body),
-      files: describeMediaFiles(dataUrl.slice(0, dataUrl.lastIndexOf('/'))),
+      files: describeMediaFiles(dataUrl.slice(0, dataUrl.lastIndexOf('/')), {
+        isCut: WHOLE_RECORDING_LINK.test(body),
+      }),
       summary: command ? `$ ${command}` : '',
     },
   ];

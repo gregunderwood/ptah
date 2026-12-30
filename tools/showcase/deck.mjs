@@ -15,6 +15,7 @@ import {
   shortenCommit,
 } from './storyboard.mjs';
 import { FRAME_SIZE } from './video-encoding.mjs';
+import { formatSeconds } from './terminal-session.mjs';
 import { formatClock } from './walkthrough-media.mjs';
 import { FORM_FACTORS } from '../lib/full-page-screenshot.mjs';
 
@@ -22,6 +23,7 @@ export const DECK_PAGE_FILE = 'index.html';
 export const DECK_STYLESHEET_FILE = 'deck.css';
 // The folder beside the page that holds the presenter's crops, uploaded with it.
 export const CROPS_FOLDER = 'crops';
+const CHANGED_PARTS_SHOWN_AT_MOST = 3;
 
 const LESSON_ID = 'lesson';
 const LESSON_PROBLEM_ID = 'lesson-problem';
@@ -263,15 +265,53 @@ function renderScreenshots({ content }) {
       ]
     : [['after', content.isReadyMade ? 'Made elsewhere' : 'As it is now']];
   return Object.keys(FORM_FACTORS).flatMap((formFactor) =>
-    renderFigures(
-      formFactor,
-      sides.map(([side, label]) => ({
-        url: content[formFactor][side],
-        caption: formFactor === 'phone' ? `${label}, on a phone` : label,
-        alt: `${content.page} at ${formFactor} width, ${side}`,
-      })),
+    listShownParts(content, formFactor).flatMap((part) =>
+      renderFigures(
+        formFactor,
+        sides.map(([side, label]) => ({
+          url: content[formFactor][side],
+          caption: [
+            label,
+            ...(formFactor === 'phone' ? ['on a phone'] : []),
+            ...(part.description ? [part.description] : []),
+          ].join(', '),
+          alt: `${content.page} at ${formFactor} width, ${side}`,
+          crop: describeCrop(part.area, content[formFactor].sizes?.[side]),
+        })),
+      ),
     ),
   );
+}
+
+// The presenter's area wins over the ones found by comparing the two pictures, and null there shows the whole page.
+export function listShownParts(content, formFactor) {
+  const wholePage = { area: null, description: null };
+  const canPlaceAnArea = Boolean(content[formFactor].sizes);
+  if (content.crop === null || !canPlaceAnArea) return [wholePage];
+  const chosenArea = content.crop?.[formFactor];
+  if (chosenArea)
+    return [{ area: chosenArea, description: 'part of the page' }];
+  const { changedAreas = [] } = content[formFactor];
+  if (chosenArea === null || changedAreas.length === 0) return [wholePage];
+  if (changedAreas.length > CHANGED_PARTS_SHOWN_AT_MOST) {
+    return [
+      {
+        area: null,
+        description: `the whole page, which changed in ${changedAreas.length} places`,
+      },
+    ];
+  }
+  if (changedAreas.length === 1) {
+    return [{ area: changedAreas[0], description: 'the part that changed' }];
+  }
+  return changedAreas.map((area, index) => ({
+    area,
+    description: `part ${index + 1} of the ${changedAreas.length} that changed`,
+  }));
+}
+
+function describeCrop(area, size) {
+  return area && size ? { area, size } : null;
 }
 
 function labelShot(label, { isReadyMade }) {
@@ -302,14 +342,35 @@ function renderFigures(formFactor, figures) {
   const shownFigures = figures.filter(({ url }) => url);
   if (shownFigures.length === 0) return [];
   const isPair = shownFigures.length > 1;
+  const isCropped = shownFigures.some(({ crop }) => crop);
+  const isWide = shownFigures.some(
+    ({ crop }) => crop?.area.width > WIDTHS_ON_PAGE.pair,
+  );
   return [
-    `<div class="shots ${formFactor}${isPair ? ' pair' : ''}">`,
+    `<div class="shots ${formFactor}${isPair ? ' pair' : ''}${isWide ? ' wide' : ''}${isCropped ? ' cropped' : ''}">`,
     ...shownFigures.map(renderFigure),
     '</div>',
   ];
 }
 
-function renderFigure({ url, caption, alt }) {
+// The whole picture, moved under a window the size of the area, so both sides show exactly the same part.
+function renderCroppedFigure({ url, caption, alt, crop: { area, size } }) {
+  const frameStyle = `aspect-ratio:${area.width}/${area.height};max-width:${area.width}px`;
+  const pictureStyle = [
+    `width:${describeShare(size.width, area.width)}`,
+    `left:${describeShare(-area.x, area.width)}`,
+    `top:${describeShare(-area.y, area.height)}`,
+  ].join(';');
+  return `<figure><figcaption>${escapeHtml(caption)}</figcaption><a class="crop" style="${frameStyle}" href="${escapeAttribute(url)}"><img style="${pictureStyle}" src="${escapeAttribute(url)}" alt="${escapeAttribute(alt)}" loading="lazy"></a></figure>`;
+}
+
+function describeShare(length, whole) {
+  return `${((length / whole) * 100).toFixed(3)}%`;
+}
+
+function renderFigure(figure) {
+  if (figure.crop) return renderCroppedFigure(figure);
+  const { url, caption, alt } = figure;
   return `<figure><figcaption>${escapeHtml(caption)}</figcaption><a href="${escapeAttribute(url)}"><img src="${escapeAttribute(url)}" alt="${escapeAttribute(alt)}" loading="lazy"></a></figure>`;
 }
 
@@ -331,7 +392,7 @@ function renderRecording(scene) {
   const { content } = scene;
   const media = content.video
     ? [
-        `<video controls muted playsinline preload="metadata"${content.picture ? ` poster="${escapeAttribute(content.picture)}"` : ''} src="${escapeAttribute(content.video)}" aria-label="${escapeAttribute(scene.onScreen)}"></video>`,
+        `<video controls muted playsinline preload="metadata"${isStillShown(content) ? ` poster="${escapeAttribute(content.picture)}"` : ''} src="${escapeAttribute(content.video)}" aria-label="${escapeAttribute(scene.onScreen)}"></video>`,
       ]
     : renderFigures('desktop', [
         { url: content.picture, caption: 'A still', alt: scene.onScreen },
@@ -342,13 +403,42 @@ function renderRecording(scene) {
       ? [`<pre>${escapeHtml(content.transcript)}</pre>`]
       : []),
     ...renderRecordingFacts(content),
+    ...renderChapters(content),
   ];
+}
+
+// An older recording's picture is how it ends, which a video must not open on.
+function isStillShown({ picture, isPictureTheEnd }) {
+  return Boolean(picture) && (!isPictureTheEnd || isPresentersCrop(picture));
+}
+
+function isPresentersCrop(picture) {
+  return picture.startsWith(`${CROPS_FOLDER}/`);
+}
+
+function renderChapters({ video, chapters = [] }) {
+  if (!video || chapters.length === 0) return [];
+  return [
+    '<details><summary>Chapters</summary>',
+    '<ol>',
+    ...chapters.map(
+      ({ title, seconds }) =>
+        `<li>${formatClock(seconds)} ${escapeHtml(title)}</li>`,
+    ),
+    '</ol></details>',
+  ];
+}
+
+function describeCutRecording({ whole, shownSeconds, seconds }) {
+  if (!whole) return '';
+  return `Shows ${formatSeconds(shownSeconds)} of a ${formatSeconds(seconds)} recording. <a href="${escapeAttribute(whole)}">Watch all of it</a>`;
 }
 
 function renderRecordingFacts(content) {
   const masked = content.maskedCredentials ?? [];
   const facts = [
     content.video ? 'Plays without sound' : '',
+    describeCutRecording(content),
     content.command ? `<code>$ ${escapeHtml(content.command)}</code>` : '',
     Number.isInteger(content.exitCode) ? `Exited ${content.exitCode}` : '',
     masked.length > 0 ? `${escapeHtml(masked.join(', '))} masked` : '',
@@ -594,7 +684,7 @@ export function listPicturesToCrop(storyboard) {
 }
 
 function findScreenshotToCrop(content) {
-  if (content.focus) return null;
+  if (content.focus || isShownCropped(content, 'desktop')) return null;
   const shownWidth = content.hasBefore
     ? WIDTHS_ON_PAGE.pair
     : WIDTHS_ON_PAGE.alone;
@@ -606,8 +696,12 @@ function findScreenshotToCrop(content) {
   };
 }
 
+function isShownCropped(content, formFactor) {
+  return listShownParts(content, formFactor).every(({ area }) => area);
+}
+
 function findRecordingToCrop(content) {
-  if (!content.picture || content.picture.startsWith(`${CROPS_FOLDER}/`)) {
+  if (!content.picture || isPresentersCrop(content.picture)) {
     return null;
   }
   return {

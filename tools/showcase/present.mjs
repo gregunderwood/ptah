@@ -39,10 +39,12 @@ import {
   readNarration,
   warnOfOrphanedEdits,
 } from './narration.mjs';
-import { capitalize } from './markdown-text.mjs';
+import { addChangedAreas } from './changed-area.mjs';
+import { capitalize, countWords } from './markdown-text.mjs';
 import { manifestPath } from './showcase-manifest.mjs';
 import { readChangedFilesSinceCapture } from './capture-changes.mjs';
 import {
+  WORDS_SPOKEN_PER_SECOND,
   buildStoryboard,
   describeReadyMadePosting,
   listStaleCaptures,
@@ -62,6 +64,8 @@ const EVIDENCE_DATA_FILES = ['data', 'chapters'];
 const FRESH_OPTION = '--fresh';
 const DRAFT_OPTION = '--draft';
 const PLAN_OPTION = '--plan';
+const STATEMENT_LAYOUT = 'statement';
+const STATEMENT_SECONDS_AT_MOST = 10;
 const SUCCESS = 'success';
 const COMPLETED = 'completed';
 
@@ -357,15 +361,16 @@ async function gatherAndRender(
     : requireReviewEndedAndGateGreen(comments, pullRequest, plan, config);
   requireHeadPushedAndClean(pullRequest);
   requireNoBuiltStoryboard(paths, pullRequest, isFresh);
+  const builtStoryboard = await buildStoryboardFromEvidence({
+    pullRequest,
+    comments,
+    gate,
+    plan,
+    planFile,
+    config,
+  });
   const draftStoryboard = {
-    ...(await buildStoryboardFromEvidence({
-      pullRequest,
-      comments,
-      gate,
-      plan,
-      planFile,
-      config,
-    })),
+    ...(await addChangedAreas(builtStoryboard, paths.deckDir)),
     ...(isDraft ? { isDraft: true } : {}),
   };
   writeJson(paths.storyboard, draftStoryboard);
@@ -642,7 +647,7 @@ async function buildOfflineDeck(stubFile, config) {
   const comments = stub.comments ?? [];
   refuseNoShowcase(plan, comments);
   const evidence = readJson(resolve(stubDir, stub.manifest)).items ?? [];
-  const storyboard = buildStoryboard({
+  const builtStoryboard = buildStoryboard({
     pullRequest: stub.pullRequest,
     plan,
     evidence,
@@ -653,6 +658,7 @@ async function buildOfflineDeck(stubFile, config) {
     project: describeProjectSettings(config),
     builtAt: new Date().toISOString(),
   });
+  const storyboard = await addChangedAreas(builtStoryboard, paths.deckDir);
   writeJson(paths.storyboard, storyboard);
   const narratedStoryboard = warnOfOrphanedEdits(
     applyNarration(storyboard, readNarration(paths.narration)),
@@ -699,6 +705,7 @@ function reportGathered(storyboard, paths) {
     ...describeUnprovenProofs(storyboard),
     ...describeUnmatchedProofs(storyboard),
     ...describePicturesToCrop(storyboard),
+    ...describeLongStatements(storyboard),
   ]);
   console.log(
     `\nWrite any words you would put better in ${paths.narration}, by scene id, then ptah present publish --local ${storyboard.pullRequest} to look at it, and ptah present publish ${storyboard.pullRequest} to upload it.`,
@@ -785,6 +792,23 @@ export function describePicturesToCrop(storyboard) {
         `  ${picture.sceneId}: ${picture.name}, shown at ${picture.drawnPercent}% of its size. Set content.${picture.cropField}, from ${picture.url}`,
     ),
   ];
+}
+
+// Only a reel says these aloud, over a card with nothing on it but words.
+export function describeLongStatements(storyboard) {
+  return storyboard.scenes
+    .filter(({ layout }) => layout === STATEMENT_LAYOUT)
+    .map(({ id, narration }) => ({
+      id,
+      spokenSeconds: Math.round(
+        countWords(narration) / WORDS_SPOKEN_PER_SECOND,
+      ),
+    }))
+    .filter(({ spokenSeconds }) => spokenSeconds > STATEMENT_SECONDS_AT_MOST)
+    .map(
+      ({ id, spokenSeconds }) =>
+        `warning: ${id} shows only a title, and speaks for about ${spokenSeconds} s. Keep it to ${STATEMENT_SECONDS_AT_MOST} s in ${NARRATION_FILE}`,
+    );
 }
 
 function printLines(lines) {

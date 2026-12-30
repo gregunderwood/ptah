@@ -195,7 +195,7 @@ export function buildManifestItems(
       mp4: `${mediaUrlBase}/${video.file}`,
       gif: `${mediaUrlBase}/${video.gif}`,
       player: `${mediaUrlBase}/${PLAYER_PAGE}`,
-      poster: `${mediaUrlBase}/${video.posters[video.posters.length - 1]}`,
+      poster: `${mediaUrlBase}/${video.posters[0]}`,
       chapters: `${mediaUrlBase}/${video.chapters}`,
       captions: `${mediaUrlBase}/${video.captions}`,
       stills: video.posters.map((poster) => `${mediaUrlBase}/${poster}`),

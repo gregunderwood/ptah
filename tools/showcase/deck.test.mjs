@@ -8,6 +8,7 @@ import {
 } from './deck.mjs';
 import { escapeHtml } from './html-text.mjs';
 import { buildStoryboard } from './storyboard.mjs';
+import { renderTerminalComment } from './terminal-session.mjs';
 import {
   combineEvidence,
   readEvidenceFromComments,
@@ -52,6 +53,25 @@ function renderEdited(editStoryboard) {
   const storyboard = structuredClone(buildStoryboardForPage());
   editStoryboard(storyboard);
   return renderPage(storyboard);
+}
+
+function buildTerminalPage(sessionChanges) {
+  const session = { ...TERMINAL_SESSION, ...sessionChanges };
+  const comment = renderTerminalComment({
+    session,
+    planItem: { proves: 'The package is made.' },
+    commit: HEAD.slice(0, 7),
+    mediaUrl: MEDIA,
+  });
+  const [item] = readEvidenceFromComments([{ body: comment }]);
+  const inputs = buildInputs();
+  return renderPage(
+    buildStoryboard({
+      ...inputs,
+      evidence: [item],
+      evidenceData: { ...inputs.evidenceData, [item.files.data]: session },
+    }),
+  );
 }
 
 function findPart(page, heading) {
@@ -325,6 +345,142 @@ describe('the proof below it', () => {
     );
     assert.match(shots, /After: the Configuration card/);
     assert.equal([...shots.matchAll(/<img /g)].length, 2);
+  });
+
+  it('shows the part that changed, the same on both sides, with each whole page behind it', () => {
+    const changedArea = { x: 300, y: 600, width: 400, height: 200 };
+    const cropped = renderEdited((edited) => {
+      Object.assign(
+        findScene(edited, 'pr-screenshots-nodes-sample-node').content.desktop,
+        {
+          changedAreas: [changedArea],
+          sizes: {
+            before: { width: 1200, height: 1500 },
+            after: { width: 1200, height: 1800 },
+          },
+        },
+      );
+    });
+
+    const windows = [
+      ...cropped.matchAll(
+        /<a class="crop" style="([^"]+)" href="([^"]+)"><img style="([^"]+)"/g,
+      ),
+    ];
+    assert.equal(windows.length, 2);
+    const [before, after] = windows;
+    assert.equal(before[1], after[1]);
+    assert.equal(before[3], after[3]);
+    assert.equal(before[1], 'aspect-ratio:400/200;max-width:400px');
+    assert.equal(before[3], 'width:300.000%;left:-75.000%;top:-300.000%');
+    assert.ok(before[2].endsWith('-desktop-before.png'));
+    assert.match(cropped, /Before, the part that changed/);
+  });
+
+  it('takes the presenter’s own area, or the whole page, over the one it found', () => {
+    const renderWithCrop = (crop) =>
+      renderEdited((edited) => {
+        const { content } = findScene(
+          edited,
+          'pr-screenshots-nodes-sample-node',
+        );
+        const size = { width: 1200, height: 1500 };
+        content.desktop.changedAreas = [
+          { x: 0, y: 0, width: 400, height: 200 },
+        ];
+        content.desktop.sizes = { before: size, after: size };
+        content.crop = crop;
+      });
+
+    assert.match(
+      renderWithCrop({ desktop: { x: 0, y: 0, width: 500, height: 100 } }),
+      /aspect-ratio:500\/100/,
+    );
+    for (const wholePage of [
+      null,
+      { desktop: null },
+      { desktop: null, phone: null },
+    ]) {
+      assert.doesNotMatch(renderWithCrop(wholePage), /class="crop"/);
+    }
+  });
+
+  function buildWithChangedAreas(count) {
+    const edited = structuredClone(storyboard);
+    const size = { width: 1200, height: 5000 };
+    Object.assign(
+      findScene(edited, 'pr-screenshots-nodes-sample-node').content.desktop,
+      {
+        changedAreas: Array.from({ length: count }, (unused, index) => ({
+          x: 0,
+          y: 1000 * index,
+          width: 400,
+          height: 200,
+        })),
+        sizes: { before: size, after: size },
+      },
+    );
+    return edited;
+  }
+
+  it('shows each part when a page changed in two places', () => {
+    const shown = renderPage(buildWithChangedAreas(2));
+
+    assert.equal([...shown.matchAll(/class="crop"/g)].length, 4);
+    for (const caption of [
+      'Before, part 1 of the 2 that changed',
+      'After, part 1 of the 2 that changed',
+      'Before, part 2 of the 2 that changed',
+      'After, part 2 of the 2 that changed',
+    ]) {
+      assert.ok(shown.includes(caption), caption);
+    }
+  });
+
+  it('shows the whole page, saying so, when it changed in too many places', () => {
+    const scattered = buildWithChangedAreas(5);
+    const shown = renderPage(scattered);
+
+    assert.doesNotMatch(shown, /class="crop"/);
+    assert.match(shown, /Before, the whole page, which changed in 5 places/);
+    assert.ok(
+      listPicturesToCrop(scattered).some(
+        ({ sceneId }) => sceneId === 'pr-screenshots-nodes-sample-node',
+      ),
+    );
+  });
+
+  it('lists a recording’s chapters out of sight until asked for', () => {
+    assert.match(
+      findPart(page, findScene(storyboard, 'node-configuration').onScreen),
+      /<details><summary>Chapters<\/summary>\n<ol>\n<li>0:00 /,
+    );
+  });
+
+  it('opens a recording on its first picture', () => {
+    assert.ok(page.includes(`poster="${WALKTHROUGH_ITEM.files.stills[0]}"`));
+  });
+
+  it('says how much of a cut recording it shows, with all of it one click away', () => {
+    const cut = buildTerminalPage({
+      seconds: 147,
+      marks: {
+        captions: [],
+        timelapses: [],
+        cut: { startMilliseconds: 130_000, stopMilliseconds: 138_200 },
+      },
+      isStillFromStart: true,
+    });
+
+    assert.match(
+      cut,
+      /Shows 8\.2 s of a 147\.0 s recording\. <a href="[^"]+\/terminal\.whole\.mp4">Watch all of it<\/a>/,
+    );
+    assert.match(cut, /poster="[^"]+terminal\.png"/);
+  });
+
+  it('never opens an older recording on how it ends', () => {
+    assert.doesNotMatch(buildTerminalPage({}), /poster="[^"]+terminal\.png"/);
   });
 
   it('says which images were made elsewhere, apart from what was captured', () => {
