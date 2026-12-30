@@ -152,8 +152,9 @@ ptah plan ready <issue>              # fails while a large issue's design is not
 - **`post` refuses a new plan with no `size`**, and an update that drops it. `check` only warns, since
   a plan posted before ratings has none.
 - **`ready` reads the issue's comments** for the last `## Design` and a `## Design check` after it with
-  nothing blocking, in the shape the `ptah:plan-showcase` skill's step 11 gives. A design edited
-  after its check needs a new check, and an issue that is not `large` is always ready.
+  nothing blocking, in the shape the `ptah:plan-showcase` skill's step 11 gives. It does not
+  notice a design edited after its check, so post a changed design as a new comment and have it checked
+  again. An issue that is not `large` is always ready.
 - **It warns** about a screenshot page or request no route in its own app's `routes` matches,
   naming that app when the project has several, and a scenario with no file in
   `scenarios.folder`. That is right only when the issue adds it. An app whose adapter names no
