@@ -127,7 +127,7 @@ describe('a safety proof that names a scenario', () => {
       const page = renderDeck(storyboard)['index.html'];
       assert.match(page, /<strong class="unproven">Proof failed\.<\/strong>/);
       assert.ok(page.includes(`failed: ${reason}<`));
-      assert.doesNotMatch(page, /Not proven yet|no capture shows it/);
+      assert.doesNotMatch(page, /Not proven yet|not proven at head/);
       assert.deepEqual(describeUnmatchedProofs(storyboard), []);
       assert.deepEqual(describeSceneCard(storyboard, safety).details.slice(1), [
         `Failed: ${SCENARIO_PROOF}.`,

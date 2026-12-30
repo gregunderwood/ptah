@@ -225,7 +225,7 @@ describe('the proof below it', () => {
     );
   });
 
-  it('says beside a safety rule that it is not proven, and which proof no capture shows', () => {
+  it('says beside a safety rule that it is not proven, and which proof is only planned', () => {
     const safety = findPart(page, 'What keeps it safe');
     assert.match(
       safety,
@@ -237,7 +237,7 @@ describe('the proof below it', () => {
     );
     assert.match(
       safety,
-      /node-configurations\.service\.spec\.ts, <strong class="unproven">planned, and no capture shows it</,
+      /node-configurations\.service\.spec\.ts, <strong class="unproven">planned, and not proven at head</,
     );
     assert.doesNotMatch(safety, /Where it is proven/);
     assert.match(safety, /host-four bench run, the bench run on host-four/);
@@ -248,7 +248,7 @@ describe('the proof below it', () => {
     });
     assert.doesNotMatch(
       findPart(proven, 'What keeps it safe'),
-      /unproven|no capture shows/,
+      /unproven|not proven/,
     );
   });
 
@@ -256,6 +256,17 @@ describe('the proof below it', () => {
     assert.deepEqual(describeUnmatchedProofs(storyboard), [
       'Safety item nothing-sent-unseen names node-configurations.service.spec.ts, which no capture on the PR shows, so the page says it is planned and not proven.',
     ]);
+  });
+
+  it('leaves out a proof the draft already explains, so it is printed once', () => {
+    const explained = structuredClone(storyboard);
+    explained.unprovenProofs = [
+      {
+        proof: 'node-configurations.service.spec.ts',
+        problems: ['it is not at the path named'],
+      },
+    ];
+    assert.deepEqual(describeUnmatchedProofs(explained), []);
   });
 
   it('names what was captured before head, and whether it has changed since', () => {
@@ -478,6 +489,7 @@ describe('the proof below it', () => {
       Object.assign(scene.evidence[0], {
         isReadyMade: true,
         isStale: true,
+        isCapturedAtHead: false,
         commit: '0ddc0de',
       });
     });
@@ -488,6 +500,28 @@ describe('the proof below it', () => {
     assert.doesNotMatch(
       madeElsewhere,
       /Captured earlier[^.]*pr-screenshots|Everything here was captured/,
+    );
+  });
+
+  it('never says ready-made images were captured at head when there is nothing else', () => {
+    const onlyMadeElsewhere = renderEdited((edited) => {
+      const scene = findScene(edited, 'pr-screenshots-nodes-sample-node');
+      Object.assign(scene.evidence[0], {
+        isReadyMade: true,
+        isStale: false,
+        isCapturedAtHead: true,
+        commit: HEAD,
+      });
+      edited.scenes = [edited.scenes[0], scene];
+      edited.lesson = { whyNone: null };
+    });
+    assert.match(
+      onlyMadeElsewhere,
+      /Made elsewhere, not captured by ptah: pr-screenshots \(posted at/,
+    );
+    assert.doesNotMatch(
+      onlyMadeElsewhere,
+      /captured at <code>|Captured earlier/,
     );
   });
 
