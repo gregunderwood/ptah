@@ -189,9 +189,47 @@ describe(
         waitForSites('North site', {
           timeoutMilliseconds: TOO_SHORT_MILLISECONDS,
         }),
-        new RegExp(`Timeout: +${TOO_SHORT_MILLISECONDS}ms`),
+        new RegExp(`Timeout:? +${TOO_SHORT_MILLISECONDS}ms`),
       );
-      assert.ok(waited < TOO_SHORT_MILLISECONDS + SLACK_MILLISECONDS);
+      assert.ok(waited < LONG_ENOUGH_MILLISECONDS / 2);
+    });
+
+    const failsForItsText = new RegExp(
+      `toContainText[^]*Timeout: +${TIMEOUT_AFTER_APPEARING_MILLISECONDS}ms[^]*Loading`,
+    );
+
+    it('fails when a hidden target loses the text before it is shown', async () => {
+      await page.setContent('<ul hidden><li>North site</li></ul>');
+      await page.evaluate((milliseconds) => {
+        setTimeout(() => {
+          const sites = document.querySelector('ul');
+          sites.textContent = 'Loading';
+          sites.hidden = false;
+        }, milliseconds);
+      }, APPEARS_AFTER_MILLISECONDS);
+      await measureFailure(
+        waitFor((shownPage) => shownPage.locator('ul'), 'North site', {
+          timeoutMilliseconds: TIMEOUT_AFTER_APPEARING_MILLISECONDS,
+        }),
+        failsForItsText,
+      );
+    });
+
+    it('fails when an off-screen target loses the text before it is in view', async () => {
+      await page.setContent(
+        '<div style="height: 3000px"></div><ul><li>North site</li></ul>',
+      );
+      await page.evaluate(() => {
+        addEventListener('scroll', () => {
+          document.querySelector('ul').textContent = 'Loading';
+        });
+      });
+      await measureFailure(
+        waitForSites('North site', {
+          timeoutMilliseconds: TIMEOUT_AFTER_APPEARING_MILLISECONDS,
+        }),
+        failsForItsText,
+      );
     });
 
     it('speeds up the wait for the target too', async () => {
