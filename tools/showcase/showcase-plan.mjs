@@ -51,6 +51,7 @@ const CLOCK =
   /^(?<day>\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/;
 const VITEST_SPEC = /\.(?:spec|test)\.[cm]?[jt]sx?$/;
 const API_PATH_PREFIX = '/';
+const SHOWS_A_RATING = /^\s*"size"\s*:|^\*\*Rated /m;
 const PLAN_FENCE = new RegExp(
   '```' + PLAN_FENCE_TAG + '\\s*\\r?\\n([\\s\\S]*?)\\r?\\n```',
 );
@@ -215,12 +216,12 @@ function parsePlanJson(planJson) {
   }
 }
 
-// A comment that no longer reads was written before ratings, so repairing it asks for none.
+// A comment broken by hand still shows its rating, so repairing it cannot drop one.
 export function isRatedPlanComment(commentBody) {
   try {
     return hasSizeRating(readPlanJson(commentBody));
   } catch {
-    return false;
+    return SHOWS_A_RATING.test(commentBody);
   }
 }
 
@@ -323,7 +324,8 @@ function checkModelsFitSize(plan) {
 }
 
 function findModelsTooSmall(plan) {
-  if (!needsLargerModels(plan)) return [];
+  const isKnownKind = Object.values(KINDS_OF_WORK).includes(plan.kindOfWork);
+  if (!isKnownKind || !needsLargerModels(plan)) return [];
   return AGENT_ROLES.filter(
     (role) => plan.models[role]?.model !== LEAST_MODEL_ABOVE_SMALL,
   ).map(

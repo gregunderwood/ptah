@@ -143,16 +143,16 @@ ptah plan ready <issue>              # fails while a large issue's design is not
   plan by changing the file and posting again, never by editing the comment.
 - **The check refuses** an unknown kind, a missing field, a plan without `kindOfWork` or `models`
   or with a model its role or its `size` does not allow, a large issue without a `firstReviewer` or
-  any other with one, a docs-only plan with a showcase, an id that is not kebab-case or is repeated, a key the plan does not take, a screenshot page written as a route
-  pattern, a kind the adapter's `evidenceKinds` leaves out, an `app` the adapter does not name or on
-  a kind that takes none, an app with no start command for screenshots or API examples, and a
-  walkthrough script outside its app's `walkthroughs.folder` or a request outside its app's
-  `apiPrefix`.
+  any other with one, a docs-only plan with a showcase, an id that is not kebab-case or is
+  repeated, a key the plan does not take, a screenshot page written as a route pattern, a kind the
+  adapter's `evidenceKinds` leaves out, an `app` the adapter does not name or on a kind that takes
+  none, an app with no start command for screenshots or API examples, and a walkthrough script outside
+  its app's `walkthroughs.folder` or a request outside its app's `apiPrefix`.
 - **`post` refuses a new plan with no `size`**, and an update that drops it. `check` only warns, since
   a plan posted before ratings has none.
 - **`ready` reads the issue's comments** for the last `## Design` and a `## Design check` after it with
-  nothing blocking, in the shape the `ptah:plan-showcase` skill's step 11 gives. An issue that is not
-  `large` is always ready.
+  nothing blocking, in the shape the `ptah:plan-showcase` skill's step 11 gives. A design edited
+  after its check needs a new check, and an issue that is not `large` is always ready.
 - **It warns** about a screenshot page or request no route in its own app's `routes` matches,
   naming that app when the project has several, and a scenario with no file in
   `scenarios.folder`. That is right only when the issue adds it. An app whose adapter names no

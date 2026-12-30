@@ -66,8 +66,35 @@ describe('describeBuildReadiness', () => {
     const miscounted = CLEAN_CHECK.replace('0 blocking', '1 blocking');
     assert.match(
       judge(DESIGN, miscounted).reason,
-      /cannot read its design check: its count says 2/,
+      /cannot read its design check: its count says 1 blocking, but 0 could be read/,
     );
+  });
+
+  it('is never ready when its count says something is blocking, whatever the findings say', () => {
+    const sameTotal = CLEAN_CHECK.replace(
+      '0 blocking, 1 important',
+      '1 blocking, 0 important',
+    );
+    const readiness = judge(DESIGN, sameTotal);
+    assert.equal(readiness.isReady, false);
+    assert.match(readiness.reason, /its count says 1 blocking/);
+  });
+
+  it('holds it back when the design was edited after its check, and not when edited before', () => {
+    const design = {
+      body: DESIGN,
+      createdAt: '2026-12-01T10:00:00Z',
+      updatedAt: '2026-12-01T10:05:00Z',
+    };
+    const judgeCheckedAt = (createdAt) =>
+      describeBuildReadiness(LARGE_PLAN, [
+        design,
+        { body: CLEAN_CHECK, createdAt },
+      ]);
+    assert.equal(judgeCheckedAt('2026-12-01T11:00:00Z').isReady, true);
+    const editedLater = judgeCheckedAt('2026-12-01T10:01:00Z');
+    assert.equal(editedLater.isReady, false);
+    assert.match(editedLater.reason, /edited after its check/);
   });
 
   it('reads a check saved from the browser with Windows line endings', () => {
