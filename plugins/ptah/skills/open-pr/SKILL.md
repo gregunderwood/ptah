@@ -24,7 +24,7 @@ running first or how to run them in a second worktree. If anything fails, fix it
 ## 2. Commit and push
 
 - Use a conventional-commit subject (`feat(web):`, `fix(server):`, `docs:`) with a body that says why.
-- Add `Signed-off-by` (`git commit -s`).
+- Sign off every commit, merges included, from the address the shared rules ask for.
 - **Never add a `Co-Authored-By` trailer or any other AI attribution.**
 
 ## 3. Open the PR
