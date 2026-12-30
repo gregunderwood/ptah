@@ -34,7 +34,7 @@ const USAGE = `Usage:
   ptah plan render <plan.json>            print the comment the plan becomes
   ptah plan post <issue> <plan.json>      post the plan on the issue, or update its plan comment
   ptah plan read <issue>                  print the issue's plan as JSON
-  ptah plan agents <issue>                print the ptah agent to start for the build and for each review round
+  ptah plan agents <issue>                print the ptah agent to start for the build, the design check and each review round
   ptah plan ready <issue>                 fail unless the build can start: a large issue's design must be checked first`;
 
 const COMMANDS = {

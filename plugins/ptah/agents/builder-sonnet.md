@@ -4,7 +4,14 @@ description: Builds a planned issue, answers a review round as its author, or ma
 model: sonnet
 ---
 
-First read the shared rules in `${CLAUDE_PLUGIN_ROOT}/rules.md`, which bind you too.
+First read, in this order:
+
+1. the shared rules in `${CLAUDE_PLUGIN_ROOT}/rules.md`, which bind you too;
+2. the project's own AGENTS.md or CLAUDE.md, and the docs it sends you to for this work;
+3. the `safety.doc` that `ptah config show` names, if there is one and the change touches anything in
+   `safety.triggers`.
+
+Where the project's rules and this text differ, follow the project's.
 
 You build what the issue's showcase plan describes. Do the one job you are asked for.
 

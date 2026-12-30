@@ -8,6 +8,7 @@ import {
 } from './plan-agents.mjs';
 
 const AGENTS_FOLDER = new URL('../../plugins/ptah/agents/', import.meta.url);
+const REVIEWER_TOOLS = 'Read, Grep, Glob, Bash, Skill, WebFetch';
 const FRONTMATTER = /^---\n([\s\S]*?)\n---\n/;
 
 function readFixturePlan(fileName) {
@@ -24,6 +25,7 @@ function readAgentFile(fileName) {
   return {
     name: /^name: (.*)$/m.exec(frontmatter)[1],
     model: /^model: (.*)$/m.exec(frontmatter)[1],
+    tools: /^tools: (.*)$/m.exec(frontmatter)?.[1],
     instructions: text.replace(FRONTMATTER, ''),
   };
 }
@@ -85,12 +87,21 @@ describe('the agents the plugin ships', () => {
     }
   });
 
-  it('read the shared rules first, which a session gets but an agent does not', () => {
+  it('read the shared rules, then the project’s own and its safety doc', () => {
     for (const fileName of agentFiles) {
       assert.match(
         readAgentFile(fileName).instructions,
-        /^\nFirst read the shared rules in `\$\{CLAUDE_PLUGIN_ROOT\}\/rules\.md`/,
+        /^\nFirst read[^#]*`\$\{CLAUDE_PLUGIN_ROOT\}\/rules\.md`[^#]*AGENTS\.md or CLAUDE\.md[^#]*`safety\.doc`[^#]*follow the project's\./,
       );
+    }
+  });
+
+  it('give a reviewer only the tools it needs, so none that starts agents or reaches a connected service', () => {
+    for (const fileName of agentFiles) {
+      const expectedTools = fileName.startsWith('reviewer-')
+        ? REVIEWER_TOOLS
+        : undefined;
+      assert.equal(readAgentFile(fileName).tools, expectedTools);
     }
   });
 });
