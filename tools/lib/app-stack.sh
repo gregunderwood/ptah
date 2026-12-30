@@ -5,6 +5,8 @@
 readonly STARTUP_SECONDS_AT_MOST="${SHOWCASE_START_WAIT:-240}"
 readonly STARTUP_POLL_SECONDS=1
 readonly ONE_ANSWER_SECONDS_AT_MOST=30
+# curl takes 0 seconds to mean no limit at all.
+readonly ONE_ANSWER_SECONDS_AT_LEAST=1
 readonly CURL_CANNOT_CONNECT=7
 readonly CURL_TIMED_OUT=28
 readonly PORTS_FREE_ATTEMPTS=240
@@ -60,9 +62,10 @@ start_app() {
   APP_CHECKOUT="$checkout"
   APP_SIDE="$side"
   remember_stack_process_group "$APP_PROCESS"
+  local deadline=$((SECONDS + STARTUP_SECONDS_AT_MOST))
   local ready_url
   for ready_url in "${ready_urls[@]}"; do
-    wait_until_answering "$ready_url" "$APP_PROCESS" "$log_name"
+    wait_until_answering "$ready_url" "$deadline" "$APP_PROCESS" "$log_name"
   done
 }
 
@@ -94,21 +97,23 @@ read_screenshots_web_port() {
 }
 
 wait_until_answering() {
-  local url=$1 process=$2 log_name=$3
-  local deadline=$((SECONDS + STARTUP_SECONDS_AT_MOST))
-  local last_answer="nothing was tried"
-  while ((SECONDS < deadline)); do
+  local url=$1 deadline=$2 process=$3 log_name=$4
+  local last_answer
+  while true; do
     kill -0 "$process" 2>/dev/null || fail_with_log "the app exited while starting" "$log_name"
     last_answer="$(ask_for_page "$url" $((deadline - SECONDS)))" && return 0
+    ((SECONDS < deadline)) || break
     sleep "$STARTUP_POLL_SECONDS"
   done
-  fail_with_log "$url was not ready after $STARTUP_SECONDS_AT_MOST s: $last_answer. $(name_ready_setting "$url")" "$log_name"
+  fail_with_log "$url was not ready $STARTUP_SECONDS_AT_MOST s after the app was started: $last_answer. $(name_ready_setting "$url")" "$log_name"
 }
 
 # Says what came back, and fails unless it was a page. The time limit is for an app that accepts a connection and never replies.
 ask_for_page() {
   local url=$1 seconds_left=$2
-  local seconds_at_most=$((seconds_left < ONE_ANSWER_SECONDS_AT_MOST ? seconds_left : ONE_ANSWER_SECONDS_AT_MOST))
+  local seconds_at_most=$seconds_left
+  ((seconds_at_most <= ONE_ANSWER_SECONDS_AT_MOST)) || seconds_at_most=$ONE_ANSWER_SECONDS_AT_MOST
+  ((seconds_at_most >= ONE_ANSWER_SECONDS_AT_LEAST)) || seconds_at_most=$ONE_ANSWER_SECONDS_AT_LEAST
   local http_status curl_status=0
   http_status="$(curl -s -o /dev/null -w '%{http_code}' --max-time "$seconds_at_most" "$url")" || curl_status=$?
   case "$curl_status" in

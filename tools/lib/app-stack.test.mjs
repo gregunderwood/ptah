@@ -179,7 +179,7 @@ describe('the addresses that must answer before API requests are sent', () => {
 });
 
 describe('an app whose web is never ready', () => {
-  const START_ONE_APP = `
+  const SOURCE_THE_TOOLS = `
     set -euo pipefail
     source "$TOOLS_LIB_DIR/console.sh"
     source "$TOOLS_LIB_DIR/failure.sh"
@@ -187,9 +187,23 @@ describe('an app whose web is never ready', () => {
     source "$TOOLS_LIB_DIR/app-name.sh"
     source "$TOOLS_LIB_DIR/app-stack.sh"
     TOOL_NAME=one-app
+  `;
+  const START_ONE_APP = `${SOURCE_THE_TOOLS}
     trap tear_down_app EXIT
     start_app "$PWD" after "$(web_ready_url)"
   `;
+  const START_AN_APP_WITH_A_SERVER = `${SOURCE_THE_TOOLS}
+    trap tear_down_app EXIT
+    start_app "$PWD" after "http://127.0.0.1:$SERVER_PORT/" "$(web_ready_url)"
+  `;
+  const ASK_WITH_NO_TIME_LEFT = `${SOURCE_THE_TOOLS}
+    trap tear_down_app EXIT
+    start_app "$PWD" after
+    until is_port_listening "$WEB_PORT"; do sleep 0.1; done
+    ask_for_page "$(web_ready_url)" 0
+  `;
+  const SILENT_WEB =
+    'require("node:net").createServer(() => {}).listen(Number(process.env.PTAH_WEB_PORT));';
   const GIVE_UP_AFTER_MILLISECONDS = 30_000;
   let workDir;
 
@@ -199,8 +213,11 @@ describe('an app whose web is never ready', () => {
 
   afterEach(() => rmSync(workDir, { recursive: true, force: true }));
 
-  async function startWebThat(serverScript) {
-    return spawnSync('bash', ['-c', START_ONE_APP], {
+  async function startWebThat(
+    serverScript,
+    { script = START_ONE_APP, secondsAtMost = 3 } = {},
+  ) {
+    return spawnSync('bash', ['-c', script], {
       encoding: 'utf8',
       timeout: GIVE_UP_AFTER_MILLISECONDS,
       env: {
@@ -213,20 +230,40 @@ describe('an app whose web is never ready', () => {
         PULL_REQUEST: '7',
         SERVER_PORT: String(await findFreePort()),
         WEB_PORT: String(await findFreePort()),
-        SHOWCASE_START_WAIT: '3',
+        SHOWCASE_START_WAIT: String(secondsAtMost),
       },
     });
   }
 
   it('is given up on when it accepts the connection and never answers', async () => {
-    const run = await startWebThat(
-      'require("node:net").createServer(() => {}).listen(Number(process.env.PTAH_WEB_PORT))',
-    );
+    const run = await startWebThat(SILENT_WEB);
     assert.equal(run.status, 1, `ended by ${run.signal}`);
     assert.match(
       run.stderr,
-      /\/home was not ready after 3 s: it accepted the connection and sent no answer/,
+      /\/home was not ready 3 s after the app was started: it accepted the connection and sent no answer/,
     );
+  });
+
+  it('is given up on after one wait for the whole app, however long its server took', async () => {
+    const serverUpAfterFourSeconds =
+      'setTimeout(() => require("node:http").createServer((request, response) => response.end("ok")).listen(Number(process.env.PTAH_SERVER_PORT)), 4000);';
+    const startedAt = Date.now();
+    const run = await startWebThat(SILENT_WEB + serverUpAfterFourSeconds, {
+      script: START_AN_APP_WITH_A_SERVER,
+      secondsAtMost: 7,
+    });
+    const waitedSeconds = (Date.now() - startedAt) / 1000;
+    assert.equal(run.status, 1, `ended by ${run.signal}`);
+    assert.match(run.stderr, /\/home was not ready 7 s after/);
+    assert.ok(waitedSeconds < 10.5, `it waited ${waitedSeconds} s`);
+  });
+
+  it('is not waited on for ever when it is asked as the time runs out', async () => {
+    const run = await startWebThat(SILENT_WEB, {
+      script: ASK_WITH_NO_TIME_LEFT,
+    });
+    assert.equal(run.signal, null);
+    assert.match(run.stdout, /it accepted the connection and sent no answer/);
   });
 
   it('is reported with what it answered and the setting that names the page', async () => {

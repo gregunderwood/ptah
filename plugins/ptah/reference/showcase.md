@@ -389,8 +389,9 @@ ptah api-examples --local origin/main --plan dist/showcase/plans/<issue>.json   
   is sent before then. Whether a side serves pages is read from its own config, so a base from before
   the app had a web is captured by its server alone. Each item's requests go to its own app, one app's
   stack at a time, and all of them are posted in one comment.
-- **An app that is not ready after 4 minutes stops the run**, or after `SHOWCASE_START_WAIT` seconds, for
-  screenshots too. The message says what the address last answered and which setting names it.
+- **An app that is not ready 4 minutes after it was started stops the run**, its server and its web
+  together, or after `SHOWCASE_START_WAIT` seconds, for screenshots too. The message says what the
+  address last answered and which setting names it.
 - **A braced path segment is looked up** in the collection before it, under `app.apiPrefix`. When
   nothing matches, or that side has no such route, the text in the braces is used as it is.
 - **A route the base lacks answers 404**, and that is the "before" of a new endpoint.
