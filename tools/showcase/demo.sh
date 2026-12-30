@@ -54,6 +54,7 @@ main() {
 # Needs no demo file, so a demo whose file is gone from the project can still be taken down.
 remove_demo() {
   find_media_storage
+  require_demo_root_served
   use_demo_media_folder "$DEMO_NAME"
   is_media_folder_published || fail "no demo named $DEMO_NAME is published at $(media_url_base)"
   remove_media_folder

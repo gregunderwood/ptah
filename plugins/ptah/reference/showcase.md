@@ -817,4 +817,6 @@ same recordings and tools as PR evidence, and looks and sounds like a reel.
 - **A demo lasts until it is removed**, with `ptah demo --remove <name>`. Its folder is outside the PR
   media's, which the bucket's expiry rule covers, and the config check refuses a demo prefix inside it.
 - **The media stack has to serve the demo prefix's top folder.** `ptah demo` stops before it renders
-  when the stack was deployed without it: `ptah media-deploy` adds it.
+  when the stack was deployed without it: `ptah media-deploy` adds it. Running `media-deploy` from an
+  older ptah, one with no `ptah demo --remove`, takes it away again: the files stay, but no published
+  demo opens, in any project that shares the stack, until a newer ptah deploys it.

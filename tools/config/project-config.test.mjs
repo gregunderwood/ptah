@@ -1,6 +1,6 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -383,6 +383,39 @@ describe('the demo prefix', () => {
       /media\.demoPrefix must not be under demo\//,
     );
     assert.deepEqual(validateMedia({ demoPrefix: 'videos' }), []);
+  });
+
+  it('must not share it once the repository’s name is filled in, wherever that name comes from', () => {
+    const config = {
+      ...MINIMAL_CONFIG,
+      media: { ...MINIMAL_CONFIG.media, demoPrefix: '{repository}/demo' },
+    };
+    const { repository, ...configWithoutRepository } = config;
+
+    assert.deepEqual(validateProjectConfig(config, 'notes-app'), []);
+    for (const problems of [
+      validateProjectConfig({ ...config, repository: 'pr' }),
+      validateProjectConfig(configWithoutRepository, 'pr'),
+    ]) {
+      assert.match(problems[0], /media\.demoPrefix must not be under pr\//);
+    }
+  });
+
+  it('is checked with the name of the folder when the config names no repository', () => {
+    projectRoot = mkdtempSync(join(tmpdir(), 'ptah-config-'));
+    const folderNamedPr = join(projectRoot, 'pr');
+    mkdirSync(folderNamedPr);
+    writeFileSync(
+      join(folderNamedPr, 'ptah.config.json'),
+      JSON.stringify({
+        ...MINIMAL_CONFIG,
+        media: { ...MINIMAL_CONFIG.media, demoPrefix: '{repository}/demo' },
+      }),
+    );
+    assert.throws(
+      () => loadProjectConfigSync(folderNamedPr),
+      /media\.demoPrefix must not be under pr\//,
+    );
   });
 
   it('must be a folder', () => {

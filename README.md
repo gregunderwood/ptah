@@ -138,6 +138,10 @@ never collide. What is there expires. The demos `ptah demo` publishes go beside 
 `demo/<repository>` by default, and last until `ptah demo --remove <name>`. A stack deployed before it
 had a demo folder has to be deployed again before a demo can be published.
 
+**Do not run `ptah media-deploy` from a ptah that has no `ptah demo --remove`** once a stack serves
+demos. Its older template takes the demo folder's access away, for every project that shares the
+stack: the files stay, but no published demo opens until a newer ptah deploys the stack again.
+
 ### 4. The doctor, in the local gate
 
 Add `ptah doctor` to the project's local gate, in `gate.commands` in its ptah.config, and never to

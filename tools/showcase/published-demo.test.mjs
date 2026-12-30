@@ -101,6 +101,15 @@ describe('taking a published demo down', () => {
     assert.deepEqual(listFolder('demo/notes-app'), ['install-on-a-pi']);
   });
 
+  it('says how to add the demo folder when the stack serves none', () => {
+    const { status, output } = run(PTAH, ['demo', '--remove', 'install'], {
+      STAND_IN_DEMO_ROOT: 'None',
+    });
+
+    assert.equal(status, 1);
+    assert.match(output, /does not serve demos from demo\/.*ptah media-deploy/);
+  });
+
   it('refuses a name that could reach another folder', () => {
     assert.equal(run(PTAH, ['demo', '--remove', '../7']).status, 2);
   });
