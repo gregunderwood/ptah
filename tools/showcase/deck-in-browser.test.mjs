@@ -1,7 +1,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -143,6 +143,11 @@ describe('the presentation in a browser', { skip: !canPlayInChrome() }, () => {
       buildPageStoryboard({ hasLesson: false }),
     );
     await writeCroppedPage(join(workFolder, 'cropped'));
+    writePage(
+      join(workFolder, 'missing'),
+      buildPageStoryboard({ hasLesson: true }),
+    );
+    rmSync(join(workFolder, 'missing', MEDIA_FILES.lesson));
     browser = await chromium.launch({
       channel: 'chrome',
       args: ['--autoplay-policy=document-user-activation-required'],
@@ -216,6 +221,44 @@ describe('the presentation in a browser', { skip: !canPlayInChrome() }, () => {
       });
     }
     await page.close();
+  });
+
+  for (const [device, viewport] of Object.entries({ LAPTOP, PHONE })) {
+    it(`shows every picture whole on a ${device.toLowerCase()}, however tall it is`, async () => {
+      const page = await openPage('taught', viewport);
+      const pictures = page.locator('.shots img');
+      for (const picture of await pictures.all()) {
+        await picture.scrollIntoViewIfNeeded();
+        await picture.evaluate((image) => image.decode());
+      }
+      const shapes = await pictures.evaluateAll((images) =>
+        images.map((image) => ({
+          drawn: image.clientHeight / image.clientWidth,
+          whole: image.naturalHeight / image.naturalWidth,
+        })),
+      );
+      assert.ok(shapes.length > 0);
+      for (const { drawn, whole } of shapes) {
+        assert.ok(Math.abs(drawn - whole) < 0.02, `${drawn} of ${whole}`);
+      }
+      await page.close();
+    });
+  }
+
+  it('says so when the lesson’s video is missing, with a way to open it', async () => {
+    const page = await openPage('missing', LAPTOP);
+    await page.getByRole('button', { name: '2. Send it' }).click();
+    const problem = page.getByRole('alert');
+    await problem.waitFor();
+    assert.match(await problem.innerText(), /could not be played here/);
+    assert.equal(
+      await problem.getByRole('link').getAttribute('href'),
+      MEDIA_FILES.lesson,
+    );
+    await page.close();
+    const working = await openPage('taught', LAPTOP);
+    assert.equal(await working.getByRole('alert').count(), 0);
+    await working.close();
   });
 
   for (const name of ['taught', 'untaught']) {

@@ -225,7 +225,7 @@ describe('the proof below it', () => {
     );
   });
 
-  it('gives every safety rule one row, and calls a proof no capture shows only planned', () => {
+  it('says beside a safety rule that it is not proven, and which proof no capture shows', () => {
     const safety = findPart(page, 'What keeps it safe');
     assert.match(
       safety,
@@ -233,15 +233,28 @@ describe('the proof below it', () => {
     );
     assert.match(
       safety,
-      /node-configurations\.service\.spec\.ts, named in the plan/,
+      /operator saw it[^<]* <strong class="unproven">Not proven yet\.<\/strong>/,
     );
+    assert.match(
+      safety,
+      /node-configurations\.service\.spec\.ts, <strong class="unproven">planned, and no capture shows it</,
+    );
+    assert.doesNotMatch(safety, /Where it is proven/);
     assert.match(safety, /host-four bench run, the bench run on host-four/);
-    assert.doesNotMatch(page, /not shown on the PR yet/);
+    const proven = renderEdited((edited) => {
+      const { content } = findScene(edited, 'nothing-sent-unseen');
+      content.isProven = true;
+      content.proofs = content.proofs.filter(({ shownBy }) => shownBy);
+    });
+    assert.doesNotMatch(
+      findPart(proven, 'What keeps it safe'),
+      /unproven|no capture shows/,
+    );
   });
 
   it('tells the presenter, not the reader, which proofs no capture shows', () => {
     assert.deepEqual(describeUnmatchedProofs(storyboard), [
-      'Safety item nothing-sent-unseen names node-configurations.service.spec.ts, which no capture on the PR shows, so the page only says the plan names it.',
+      'Safety item nothing-sent-unseen names node-configurations.service.spec.ts, which no capture on the PR shows, so the page says it is planned and not proven.',
     ]);
   });
 

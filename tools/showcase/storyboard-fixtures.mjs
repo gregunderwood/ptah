@@ -171,7 +171,7 @@ export const LESSON_ITEM = {
   newcomer: {
     hasPassed: true,
     videoKey: 'fade0123',
-    note: 'A reader who had only the lesson named all 2 steps, in order.',
+    note: 'A reader who had only the lesson named each of the 3 things it presses or types, step by step and in order.',
   },
   summary: 'Configure a node: 1:50',
 };

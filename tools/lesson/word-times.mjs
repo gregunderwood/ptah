@@ -14,6 +14,9 @@ const SHORTEST_PAUSE_SECONDS = 0.09;
 const VOWEL_GROUP = /[aeiouy]+/g;
 const SILENT_ENDING = /[^aeiouyl]e$/;
 const LETTER_WEIGHT = 0.25;
+const DIGIT = /\d/g;
+// Each is said as a word of its own: at, dot, slash.
+const SPOKEN_SYMBOL = /(?<=[\p{L}\p{N}])[@./](?=[\p{L}\p{N}])/gu;
 const SENTENCE_END = /[.!?…]["')\]]*$/;
 const CLAUSE_END = /[,;:]["')\]]*$/;
 const NOT_LETTERS_OR_DIGITS = /[^\p{L}\p{N}]+/gu;
@@ -77,9 +80,15 @@ function findBreakAfter(word) {
 function weighWord(word) {
   const letters = word.toLowerCase().replace(NOT_LETTERS_OR_DIGITS, '');
   const syllables =
-    (letters.match(VOWEL_GROUP) ?? []).length -
+    countMatches(letters, VOWEL_GROUP) +
+    countMatches(letters, DIGIT) +
+    countMatches(word, SPOKEN_SYMBOL) -
     (SILENT_ENDING.test(letters) ? 1 : 0);
   return Math.max(syllables, 1) + letters.length * LETTER_WEIGHT;
+}
+
+function countMatches(text, pattern) {
+  return (text.match(pattern) ?? []).length;
 }
 
 function measureLoudness(samples) {

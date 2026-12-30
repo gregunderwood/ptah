@@ -16,7 +16,7 @@ const TYPING_BLOCK = '<span class="block"></span>';
 
 // state is how much of the card has appeared: list items shown, or how far a command has got.
 export function renderCard(card, state) {
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><style>${CARD_STYLES}</style><body class="${card.kind}">${CARD_BODIES[card.kind](card, state)}</body></html>`;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><style>${CARD_STYLES}</style><body class="${card.kind}-card">${CARD_BODIES[card.kind](card, state)}</body></html>`;
 }
 
 function renderTitle({ title, subtitle }) {
@@ -69,7 +69,7 @@ body{width:${PAGE_SIZE.width}px;height:${PAGE_SIZE.height}px;padding:0 110px;dis
 h1{font-size:66px;line-height:1.1;letter-spacing:-1px;text-wrap:balance}
 h2{font-size:46px;line-height:1.15;margin-bottom:34px}
 small{display:block;font-size:27px;font-weight:400;color:#4b5a78;margin-top:4px}
-.title{background:#0b3d91;color:#fff}
+.title-card{background:#0b3d91;color:#fff}
 .subtitle{font-size:32px;color:#cfdcf7;margin-top:22px}
 .meaning{font-size:40px;line-height:1.4}
 .meaning.short{font-size:32px;margin-bottom:44px}

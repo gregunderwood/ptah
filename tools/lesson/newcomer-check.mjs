@@ -1,20 +1,21 @@
 // Whether somebody who has only the lesson can say how to do the task: what they are given, and how their answer is judged.
 
 import { formatClock } from '../showcase/walkthrough-media.mjs';
-import { splitWords } from './word-times.mjs';
+import { findNameOf, listNamedControls } from './control-names.mjs';
 
 export const PACKET_FOLDER = 'newcomer-packet';
 export const NEWCOMER_FILE = 'newcomer.json';
 
 const FRAMES_PER_SHEET = 4;
-const SHORTEST_TELLING_WORD = 4;
-const STEM_LENGTH = 5;
 const FRAME_FROM_EDGE_SECONDS = 0.2;
 const PASSED_NOTE = /^Newcomer check: passed for video `([0-9a-f]+)`\. (.+)$/m;
 
 const ANSWER_FORM = {
   canDoIt: true,
-  steps: ['what you would do first, in your own words', 'and next'],
+  steps: [
+    { number: 1, actions: ['press …', 'type … in …'] },
+    { number: 2, actions: ['press …'] },
+  ],
   wordsNotUnderstood: [],
   partsNotFollowed: [],
   wouldHaveHelped: [],
@@ -63,7 +64,7 @@ export function renderPacketInstructions(lesson) {
     '```',
     '',
     '- `canDoIt`: whether you could now do this yourself, without asking anybody.',
-    '- `steps`: every step, in order, in your own words. The lesson numbers its steps in the dark bar: write one entry for each number, holding everything you would do in it.',
+    '- `steps`: one entry for each numbered step the dark bar shows, in order. In `actions`, write each thing you would press, choose or type in that step, one at a time and in order. Call every button, link, field and command by the words the screen shows on it or beside it.',
     '- `wordsNotUnderstood`: every word the lesson used and did not explain, that you did not know.',
     '- `partsNotFollowed`: every place where you lost the thread and could not tell what to do, with its time and what was missing.',
     '- `wouldHaveHelped`: anything else you missed or wondered about, though you could do the task without it. These do not count against the lesson.',
@@ -71,11 +72,13 @@ export function renderPacketInstructions(lesson) {
   ].join('\n');
 }
 
+// It checks what the reader would press or type. Whether the rest of what they wrote makes sense is for a person to read.
 export function judgeAnswer(lesson, answer) {
   const problems = findAnswerShapeProblems(answer);
   if (problems.length === 0) {
     problems.push(
       ...findWrongVideo(lesson, answer),
+      ...findNothingToJudge(lesson),
       ...findStepProblems(lesson, answer.steps),
       ...answer.wordsNotUnderstood.map(
         (word) => `they did not understand “${word}”`,
@@ -88,7 +91,7 @@ export function judgeAnswer(lesson, answer) {
     hasPassed: problems.length === 0,
     videoKey: lesson.videoKey,
     problems,
-    stepCount: lesson.steps.length,
+    judgedCount: listAllControls(lesson).length,
   };
 }
 
@@ -96,14 +99,24 @@ function findAnswerShapeProblems(answer) {
   const isAnswered =
     typeof answer?.video === 'string' &&
     typeof answer.canDoIt === 'boolean' &&
-    [answer.steps, answer.wordsNotUnderstood, answer.partsNotFollowed].every(
-      (list) =>
-        Array.isArray(list) && list.every((entry) => typeof entry === 'string'),
-    );
+    Array.isArray(answer.steps) &&
+    answer.steps.every(
+      (entry) => Number.isInteger(entry?.number) && isTextList(entry.actions),
+    ) &&
+    isTextList(answer.wordsNotUnderstood) &&
+    isTextList(answer.partsNotFollowed) &&
+    isTextList(answer.wouldHaveHelped ?? []);
   if (isAnswered) return [];
   return [
-    'the answer needs video, canDoIt, steps, wordsNotUnderstood and partsNotFollowed, as the packet shows',
+    'the answer needs video, canDoIt, steps with a number and actions each, and the lists wordsNotUnderstood, partsNotFollowed and wouldHaveHelped, as the packet shows',
   ];
+}
+
+function isTextList(candidate) {
+  return (
+    Array.isArray(candidate) &&
+    candidate.every((entry) => typeof entry === 'string')
+  );
 }
 
 function findWrongVideo(lesson, answer) {
@@ -113,42 +126,89 @@ function findWrongVideo(lesson, answer) {
   ];
 }
 
-// In their own words, so a step is matched by what it is about rather than by how it was put.
+function listAllControls(lesson) {
+  return lesson.steps.flatMap((unused, index) =>
+    listStepControls(lesson, index + 1),
+  );
+}
+
+function listStepControls(lesson, stepNumber) {
+  return listNamedControls(
+    lesson.lines.filter((line) => line.stepNumber === stepNumber),
+  );
+}
+
+function findNothingToJudge(lesson) {
+  if (listAllControls(lesson).length > 0) return [];
+  return [
+    'the lesson presses and types nothing that has a name on the screen, so no answer can be checked against it',
+  ];
+}
+
 function findStepProblems(lesson, answeredSteps) {
-  if (answeredSteps.length !== lesson.steps.length) {
+  const numbers = answeredSteps.map(({ number }) => number);
+  const isEveryStepInOrder =
+    numbers.length === lesson.steps.length &&
+    numbers.every((number, index) => number === index + 1);
+  if (!isEveryStepInOrder) {
     return [
-      `they named ${describeStepCount(answeredSteps.length)}, and the lesson teaches ${lesson.steps.length}: ${lesson.steps.map(({ title }) => title).join('; ')}`,
+      `they wrote steps ${numbers.join(', ') || 'none'}, and the lesson has ${lesson.steps.length}, in order: ${lesson.steps.map(({ title }) => title).join('; ')}`,
     ];
   }
-  return lesson.steps.flatMap((lessonStep, index) =>
-    isAboutSameStep(lesson, index, answeredSteps[index])
-      ? []
-      : [
-          `their step ${index + 1}, “${answeredSteps[index]}”, is not “${lessonStep.title}”`,
-        ],
-  );
+  return lesson.steps.flatMap(({ title }, index) => {
+    const missed = findFirstMissed(
+      listStepControls(lesson, index + 1),
+      answeredSteps[index].actions,
+    );
+    if (!missed) return [];
+    return [
+      `in step ${index + 1}, “${title}”, they did not name “${missed}” where the lesson uses it`,
+    ];
+  });
 }
 
-function describeStepCount(count) {
-  return count === 1 ? 'one step' : `${count} steps`;
+// Each name is looked for after the one before it, so the right names in the wrong order are not enough.
+function findFirstMissed(controlNames, actions) {
+  let rest = actions.join('\n');
+  for (const name of controlNames) {
+    const found = findNameOf(name, rest);
+    if (found === null) return name;
+    rest = rest.slice(found.end);
+  }
+  return null;
 }
 
-function isAboutSameStep(lesson, stepIndex, answeredStep) {
-  const { title, hint } = lesson.steps[stepIndex];
-  const spoken = lesson.lines
-    .filter(({ stepNumber }) => stepNumber === stepIndex + 1)
-    .map(({ say }) => say);
-  const taughtWords = listTellingWords([title, hint, ...spoken].join(' '));
-  return listTellingWords(answeredStep).some((word) =>
-    taughtWords.includes(word),
-  );
+// What was compared, for whoever wants to judge the reader's words for themselves. A code block, so nothing they wrote is a mention or a link.
+export function renderComparison(lesson, answer) {
+  if (!answer) return [];
+  return [
+    '<details><summary>What the lesson does, and what the reader wrote</summary>',
+    '',
+    '```text',
+    ...lesson.steps.flatMap(({ title }, index) => [
+      `${index + 1}. ${title}`,
+      `   the lesson uses: ${listStepControls(lesson, index + 1).join(', ') || 'nothing with a name on the screen, so this step was not checked'}`,
+      `   the reader: ${flattenText(answer.steps[index]?.actions.join('; ') ?? 'nothing')}`,
+    ]),
+    ...renderSuggestionsInBlock(answer),
+    '```',
+    '',
+    '</details>',
+    '',
+  ];
 }
 
-function listTellingWords(text) {
-  return splitWords(text)
-    .map(({ word }) => word.toLowerCase())
-    .filter((word) => word.length >= SHORTEST_TELLING_WORD)
-    .map((word) => word.slice(0, STEM_LENGTH));
+function renderSuggestionsInBlock({ wouldHaveHelped = [] }) {
+  if (wouldHaveHelped.length === 0) return [];
+  return [
+    '',
+    'What would have helped them, though they managed without it:',
+    ...wouldHaveHelped.map((suggestion) => `- ${flattenText(suggestion)}`),
+  ];
+}
+
+function flattenText(text) {
+  return text.replace(/\s+/g, ' ').replaceAll('`', "'").trim();
 }
 
 export function describeSuggestions({ wouldHaveHelped = [] }) {
@@ -169,10 +229,12 @@ export function describeNewcomerCheck(newcomer) {
   return `Newcomer check: passed for video \`${newcomer.videoKey}\`. ${describePass(newcomer)}`;
 }
 
-export function describePass({ stepCount }) {
-  const steps =
-    stepCount === 1 ? 'its one step' : `all ${stepCount} steps, in order`;
-  return `A reader who had only the lesson named ${steps}, and met no word they did not understand.`;
+export function describePass({ judgedCount }) {
+  const named =
+    judgedCount === 1
+      ? 'the one thing it presses or types'
+      : `each of the ${judgedCount} things it presses or types, step by step and in order`;
+  return `A reader who had only the lesson named ${named}, by the words on the screen, and says they could do it themselves.`;
 }
 
 export function readNewcomerCheck(commentText) {

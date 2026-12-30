@@ -5,6 +5,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test as playwrightTest } from '@playwright/test';
 import { WALKTHROUGH_TIMEOUT_MILLISECONDS } from '../walkthrough/recording-settings.mjs';
+import { readNameOnScreen } from './control-names.mjs';
 import { LESSON_FILES } from './lesson-files.mjs';
 import { assertLessonScript, listLessonLines } from './lesson-script.mjs';
 import { PAGE_SIZE } from './lesson-timeline.mjs';
@@ -135,20 +136,20 @@ async function playOutline(camera, action) {
 }
 
 async function playPress(camera, action) {
-  const pointedAt = await camera.shootTargets(action.target);
+  const pointedAt = await camera.shootControl(action.target);
   await action.target(camera.page).click();
   await action.until?.(camera.page).waitFor();
   return { ...pointedAt, results: [await camera.shoot()] };
 }
 
 async function playChoose(camera, action) {
-  const pointedAt = await camera.shootTargets(action.target);
+  const pointedAt = await camera.shootControl(action.target);
   await action.target(camera.page).selectOption(action.option);
   return { ...pointedAt, results: [await camera.shoot()] };
 }
 
 async function playTyping(camera, action) {
-  const pointedAt = await camera.shootTargets(action.target);
+  const pointedAt = await camera.shootControl(action.target);
   const field = action.target(camera.page);
   await field.click();
   const results = [];
@@ -198,6 +199,12 @@ class StillCamera {
       locators.map((locator) => locator.boundingBox()),
     );
     return { before, boxes };
+  }
+
+  async shootControl(target) {
+    const pointedAt = await this.shootTargets(target);
+    const name = await target(this.page).evaluate(readNameOnScreen);
+    return { ...pointedAt, name };
   }
 
   // The real pointer is parked in a corner, since the lesson draws its own.

@@ -57,12 +57,14 @@ are rendered from the JSON:
 ```bash
 mkdir -p dist/showcase/plans
 ptah plan read <issue> > dist/showcase/plans/<issue>.json
-# add the item, keeping every existing id
+# add the item, keeping every existing id, and a lesson if the plan has none
 ptah plan check dist/showcase/plans/<issue>.json
 ptah plan post <issue> dist/showcase/plans/<issue>.json
 ```
 
-`post` updates the issue's plan comment in place.
+`post` updates the issue's plan comment in place. A plan posted before lessons has no `lesson`, and
+`check` asks for one: when the PR's author planned none, add `{ "whyNone": "…" }` with the true reason,
+and rate a lesson the change plainly needs as a finding.
 
 If the issue has no plan, check instead for screenshots if the PR changes what a page shows, and a
 video if it is about interaction or adds or changes an end-to-end spec.

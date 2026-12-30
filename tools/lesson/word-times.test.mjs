@@ -71,6 +71,13 @@ describe('findWordTimes', () => {
 });
 
 describe('splitWords', () => {
+  it('gives a number and an address the time it takes to say each part', () => {
+    const weigh = (text) => splitWords(text)[0].weight;
+    assert.ok(weigh('1234567890') > 4 * weigh('two'));
+    assert.ok(weigh('robin@example.com') > weigh('robinexamplecom') + 1.9);
+    assert.equal(weigh('done.'), weigh('done'));
+  });
+
   it('leaves out punctuation that is not said', () => {
     assert.deepEqual(
       splitWords('Press “Add note” — now.').map(({ word }) =>

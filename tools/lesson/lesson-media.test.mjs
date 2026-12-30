@@ -19,6 +19,7 @@ import {
 import {
   buildLessonItem,
   chooseLesson,
+  describeStepDifference,
   renderLessonComment,
 } from './lesson-media.mjs';
 
@@ -31,7 +32,7 @@ const LESSON = {
   voice: 'a voice on this machine',
   files: { ...LESSON_DATA.files, captions: 'configure-a-node.captions.vtt' },
 };
-const PASSED = { hasPassed: true, videoKey: LESSON.videoKey, stepCount: 2 };
+const PASSED = { hasPassed: true, videoKey: LESSON.videoKey, judgedCount: 2 };
 
 function renderComment(newcomer) {
   return renderLessonComment({
@@ -60,7 +61,7 @@ describe('a posted lesson', () => {
     assert.equal(item.script, LESSON.script);
     assert.equal(lesson.video, `${MEDIA}/configure-a-node.mp4`);
     assert.equal(lesson.isCapturedAtHead, true);
-    assert.match(lesson.newcomer.note, /named all 2 steps/);
+    assert.match(lesson.newcomer.note, /named each of the 2 things/);
   });
 
   it('says on the comment that nobody new has followed it yet', () => {
@@ -105,6 +106,26 @@ describe('a posted lesson', () => {
     const plan = { ...PLAN, lesson: { script: LESSON.script } };
     const { leftOut } = buildStoryboard({ ...buildInputs(), plan });
     assert.equal(leftOut[0].id, 'lesson');
+  });
+});
+
+describe('comparing a lesson with its plan', () => {
+  it('names each step that is no longer the planned one', () => {
+    assert.equal(
+      describeStepDifference(
+        ['Type the note', 'Add it'],
+        ['Type the note', 'Delete it'],
+      ),
+      'step 2 is “Add it” in the plan and “Delete it” in the lesson',
+    );
+    assert.match(
+      describeStepDifference(['Type it'], ['Type it', 'Add it']),
+      /the plan has 1 steps, Type it, and the lesson teaches 2/,
+    );
+  });
+
+  it('takes no notice of capitals or punctuation', () => {
+    assert.equal(describeStepDifference(['Add it.'], ['add it']), '');
   });
 });
 

@@ -22,6 +22,7 @@ export const DECK_STYLESHEET_FILE = 'deck.css';
 export const CROPS_FOLDER = 'crops';
 
 const LESSON_ID = 'lesson';
+const LESSON_PROBLEM_ID = 'lesson-problem';
 const PROOF_ID = 'proof';
 const SECONDS_PER_MINUTE = 60;
 const WIDTHS_ON_PAGE = { pair: 546, alone: 1112 };
@@ -88,6 +89,7 @@ function renderLesson(lesson) {
   return [
     `<p class="lead">Watch the ${describeMinutes(lesson.durationSeconds)} lesson to see how it works. The proof for reviewers is <a href="#${PROOF_ID}">below it</a>.</p>`,
     `<video id="${LESSON_ID}" controls playsinline preload="metadata" poster="${escapeAttribute(lesson.poster)}" src="${escapeAttribute(lesson.video)}" aria-label="${escapeAttribute(`The lesson: ${lesson.title}`)}"></video>`,
+    `<p class="facts" id="${LESSON_PROBLEM_ID}" role="alert" hidden>The lesson could not be played here. <a href="${escapeAttribute(lesson.video)}">Open the video by itself</a>.</p>`,
     '<div class="jumps" role="group" aria-label="Jump to a part of the lesson">',
     ...lesson.chapters.flatMap(renderJump),
     '</div>',
@@ -444,23 +446,31 @@ function renderRedGreen({ content }) {
   );
 }
 
-// The plan names each rule's proof before the work, so a proof no capture shows is only what the plan names.
 function renderSafety(scenes) {
   if (scenes.length === 0) return [];
   return [
     '<h3>What keeps it safe</h3>',
     ...renderTable(
-      ['Rule', 'Where it is proven'],
+      ['Rule', 'Proof'],
       scenes.map(({ content }) => [
-        escapeHtml(content.invariant),
+        renderRule(content),
         `<ul>${content.proofs.map(renderSafetyProof).join('')}</ul>`,
       ]),
     ),
   ];
 }
 
+function renderRule({ invariant, isProven }) {
+  if (isProven) return escapeHtml(invariant);
+  return `${escapeHtml(invariant)} <strong class="unproven">Not proven yet.</strong>`;
+}
+
+// The plan names each rule's proof before the work, so one no capture shows is only a plan.
 function renderSafetyProof({ proof, shownBy }) {
-  return `<li>${escapeHtml(proof)}, ${escapeHtml(shownBy ?? 'named in the plan')}</li>`;
+  const status = shownBy
+    ? escapeHtml(shownBy)
+    : '<strong class="unproven">planned, and no capture shows it</strong>';
+  return `<li>${escapeHtml(proof)}, ${status}</li>`;
 }
 
 // Printed for the presenter rather than shown to the reader, who can do nothing about it.
@@ -472,7 +482,7 @@ export function describeUnmatchedProofs(storyboard) {
         .filter(({ shownBy }) => !shownBy)
         .map(
           ({ proof }) =>
-            `Safety item ${id} names ${proof}, which no capture on the PR shows, so the page only says the plan names it.`,
+            `Safety item ${id} names ${proof}, which no capture on the PR shows, so the page says it is planned and not proven.`,
         ),
     );
 }
@@ -646,10 +656,17 @@ function describePercent(shownWidth, pictureWidth) {
 
 const JUMP_SCRIPT = `
 const lesson = document.getElementById('${LESSON_ID}');
+const showProblem = () => {
+  document.getElementById('${LESSON_PROBLEM_ID}').hidden = false;
+};
+lesson?.addEventListener('error', showProblem);
+if (lesson?.error) showProblem();
 for (const button of document.querySelectorAll('.jumps button')) {
   button.addEventListener('click', () => {
     lesson.currentTime = Number(button.dataset.start);
-    lesson.play();
+    lesson.play().catch((problem) => {
+      if (problem.name !== 'AbortError') showProblem();
+    });
     lesson.scrollIntoView({ block: 'nearest' });
   });
 }

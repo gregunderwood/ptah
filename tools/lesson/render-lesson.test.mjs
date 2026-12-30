@@ -16,6 +16,7 @@ import { parseCaptionsVtt } from '../showcase/clip-captions.mjs';
 import { LESSON_FILES } from './lesson-files.mjs';
 import { buildLessonScript } from './lesson-fixtures.mjs';
 import { listLessonLines } from './lesson-script.mjs';
+import { paintLesson } from './frame-painter.mjs';
 import { renderLesson } from './render-lesson.mjs';
 import { SAMPLES_PER_SECOND, readClipSamples } from './word-times.mjs';
 
@@ -26,6 +27,9 @@ const PRESSED_LINE = 'step-2-1';
 const BUTTON = { x: 600, y: 300, width: 80, height: 40 };
 const COLOURS = { before: 'red', after: 'blue' };
 const FRAME_CENTRE = { x: 960, y: 200 };
+const SILENT_TITLE_SECONDS = 1.5;
+const BAR = { x: 0, y: 950, width: 1920, height: 130 };
+const PALEST_EMPTY_BAR = 90;
 const ORANGE = { red: 255, green: 138, blue: 0 };
 
 function makeShot(folder, name, colour) {
@@ -48,6 +52,7 @@ function describeRecordedLine(lessonLine) {
       ? [
           {
             verb: 'press',
+            name: 'Add note',
             at: null,
             before: showing('before'),
             boxes: [BUTTON],
@@ -187,16 +192,32 @@ describe('rendering a lesson', { skip: !canPlayInChrome() }, () => {
     );
   });
 
-  it('speaks each line from the moment its pictures start, and only then', () => {
+  it('says which button each line presses, for the newcomer check', () => {
+    assert.deepEqual(findLine(PRESSED_LINE).uses, [
+      { verb: 'press', name: 'Add note' },
+    ]);
+  });
+
+  it('opens on its title with no words where a browser draws its controls', () => {
+    const hasWordsAt = (seconds) =>
+      readPixels(video, seconds, BAR).some((level) => level > PALEST_EMPTY_BAR);
+    assert.equal(hasWordsAt(0), false);
+    assert.equal(hasWordsAt(SILENT_TITLE_SECONDS + 0.1), true);
+  });
+
+  it('speaks each line from the moment its pictures start, the first once its title has been seen, and only then', () => {
     const samples = readClipSamples(video);
     const isHeardAt = (seconds) => {
       const start = Math.round(seconds * SAMPLES_PER_SECOND);
       const heard = samples.subarray(start, start + LISTENED_SAMPLES);
       return heard.some((sample) => Math.abs(sample) > QUIET_SAMPLE);
     };
+    assert.equal(isHeardAt(SILENT_TITLE_SECONDS - 0.2), false);
     for (const { id, startsAt } of lesson.lines) {
-      assert.equal(isHeardAt(startsAt + 0.1), true, id);
-      assert.equal(isHeardAt(startsAt + SPOKEN_SECONDS + 0.1), false, id);
+      const speaksFrom =
+        id === 'outcome' ? startsAt + SILENT_TITLE_SECONDS : startsAt;
+      assert.equal(isHeardAt(speaksFrom + 0.1), true, id);
+      assert.equal(isHeardAt(speaksFrom + SPOKEN_SECONDS + 0.1), false, id);
     }
   });
 
@@ -209,5 +230,29 @@ describe('rendering a lesson', { skip: !canPlayInChrome() }, () => {
     assert.ok(
       Math.abs(pressed.fromSeconds - findLine(PRESSED_LINE).startsAt) < 0.01,
     );
+  });
+});
+
+describe('the bar under the picture', { skip: !canPlayInChrome() }, () => {
+  it('refuses a sentence it could not show whole', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'lesson-bar-'));
+    const text = 'Every one of these words has to be read. '.repeat(7).trim();
+    try {
+      await assert.rejects(
+        paintLesson({
+          composedLines: [
+            {
+              line: { label: 'If something goes wrong' },
+              composed: { frames: 0, sentences: [{ atSeconds: 0, text }] },
+            },
+          ],
+          folder,
+          output: join(folder, 'silent.mp4'),
+        }),
+        /split it into shorter sentences: “Every one of these/,
+      );
+    } finally {
+      removeFolder(folder);
+    }
   });
 });
