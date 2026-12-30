@@ -24,7 +24,8 @@ const SETTLE_AT_MOST_MILLISECONDS = 2000;
 // Playwright reads a timeout of 0 as no limit.
 const NO_LIMIT = 0;
 const SHORTEST_TIMEOUT_MILLISECONDS = 1;
-const TIMEOUT_IN_MESSAGE = /(^Timeout: +|: Timeout |" with timeout )[\d.]+ms/gm;
+const TIMEOUT_IN_MESSAGE =
+  /(^Timeout: +|: Timeout |Expect "\w+" .* with timeout )[\d.]+ms/gm;
 
 function findTimeLeftOf(timeoutMilliseconds, spentMilliseconds) {
   if (timeoutMilliseconds === NO_LIMIT) return NO_LIMIT;

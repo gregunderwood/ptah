@@ -1,5 +1,6 @@
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { stripVTControlCharacters } from 'node:util';
 import { chromium } from '@playwright/test';
 import { findTempo } from '../showcase/pacing.mjs';
 import { canPlayInChrome } from '../showcase/spoken-recording-fixtures.mjs';
@@ -234,14 +235,17 @@ describe(
 
     it('names its timeout in a failure without changing the text it compares', async () => {
       await page.setContent('<ul><li>timeout: 99ms</li></ul>');
-      await measureFailure(
-        waitForSites('timeout 30ms', {
-          timeoutMilliseconds: TOO_SHORT_MILLISECONDS,
-        }),
-        new RegExp(
-          `"timeout 30ms"[^]*"timeout: 99ms"[^]*Timeout: +${TOO_SHORT_MILLISECONDS}ms`,
-        ),
-      );
+      const failure = await director
+        .playStep(
+          waitForSites('timeout 30ms', {
+            timeoutMilliseconds: TOO_SHORT_MILLISECONDS,
+          }),
+        )
+        .then(assert.fail, ({ message }) => stripVTControlCharacters(message));
+      assert.match(failure, /substring: "timeout 30ms"/);
+      assert.match(failure, /string: +"timeout: 99ms"/);
+      assert.match(failure, /^Timeout: +1000ms$/m);
+      assert.match(failure, /with timeout 1000ms$/m);
     });
 
     it('speeds up the wait for the target too', async () => {
