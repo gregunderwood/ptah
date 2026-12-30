@@ -267,6 +267,22 @@ describe('where a typed session opens', () => {
     );
   });
 
+  it('refuses a host given by number wherever the recording goes', () => {
+    for (const recordingMode of ['local', 'pull-request']) {
+      for (const script of ['host 10.0.0.50', 'type ssh 10.0.0.50']) {
+        assert.throws(
+          () =>
+            refuseUnlessAllowed(
+              parseTypedSteps(script),
+              { PTAH_TERMINAL_RECORDING: recordingMode },
+              HOST_RULES,
+            ),
+          /refusing to run: the typed session (?:opens on|types) 10\.0\.0\.50, and a box given by number could be any box/,
+        );
+      }
+    }
+  });
+
   it('refuses a local session that types its way to a real host', () => {
     assert.throws(
       () =>

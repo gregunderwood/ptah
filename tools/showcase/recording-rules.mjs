@@ -1,10 +1,15 @@
-// What a terminal recording may reach: never a host in terminal.refusedHosts, a dev box from demos.devBoxes only under --local, and no credential it cannot mask.
+// What a terminal recording may reach: never a host in terminal.refusedHosts or one given by number, a dev box from demos.devBoxes only under --local, and no credential it cannot mask.
 // ptah terminal's check and ptah typed-session both apply it.
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isLoopbackName } from '../config/project-config.mjs';
 import { isSecretLookingName } from './api-examples.mjs';
+import {
+  findHostsGivenByNumber,
+  isHostGivenByNumber,
+  isLoopbackAddress,
+} from './numbered-hosts.mjs';
 import { listTypedSecrets, listTypedTexts } from './typed-steps.mjs';
 
 // ptah terminal sets it to local or pull-request, so a session wrapped in another command still knows where its recording goes.
@@ -21,6 +26,11 @@ export const RECORDER_VARIABLES = [
 export const ASSIGNMENT_INSIDE_WORD = /(?:^|[^\w-])([A-Za-z_][A-Za-z0-9_]*)=/g;
 const NOTHING_LEAVES_THIS_MACHINE =
   'only under --local, which uploads and posts nothing';
+const LOCAL_SESSION_NEEDS_NO_HOST =
+  'A session on this machine needs no host line: leave it out for a local shell.';
+const COULD_BE_ANY_BOX = 'a box given by number could be any box';
+const IF_IT_IS_NO_HOST =
+  'If it is no host, such as a version, put the command in a script and run that.';
 
 export function isLocalRecording(environment) {
   return environment[RECORDING_MODE_VARIABLE] === LOCAL_RECORDING;
@@ -88,6 +98,12 @@ export function describeHostRefusals(
       `the command names the real host ${namedRefusedHosts.join(', ')}. Record against the local stack or a virtual environment instead.`,
     );
   }
+  const numberedHosts = findHostsGivenByNumber(texts);
+  if (numberedHosts.length > 0) {
+    refusals.push(
+      `the command gives ${numberedHosts.join(', ')}, and ${COULD_BE_ANY_BOX}. Give a dev box by name, or this machine as localhost. ${IF_IT_IS_NO_HOST}`,
+    );
+  }
   const namedDevBoxes = isLocal ? [] : findHostsNamed(texts, devBoxes);
   if (namedDevBoxes.length > 0) {
     refusals.push(
@@ -129,7 +145,17 @@ function describeSessionHostRefusals(
   }
   if (isLoopbackName(host)) {
     return [
-      `the typed session opens on ${host}, a loopback name, which a terminal recording never counts as a dev box. A session on this machine needs no host line: leave it out for a local shell.`,
+      `the typed session opens on ${host}, a loopback name, which a terminal recording never counts as a dev box. ${LOCAL_SESSION_NEEDS_NO_HOST}`,
+    ];
+  }
+  if (isLoopbackAddress(host)) {
+    return [
+      `the typed session opens on ${host}, a loopback address. ${LOCAL_SESSION_NEEDS_NO_HOST}`,
+    ];
+  }
+  if (isHostGivenByNumber(host)) {
+    return [
+      `the typed session opens on ${host}, and ${COULD_BE_ANY_BOX}. Give a dev box by name${describeList(devBoxes)}.`,
     ];
   }
   if (!isListed(host, devBoxes)) {
@@ -154,6 +180,12 @@ function describeTypedTextRefusals(script, knownHosts) {
   if (otherHosts.length > 0) {
     refusals.push(
       `the typed session types the host ${otherHosts.join(', ')}. A session stays on its own host.`,
+    );
+  }
+  const numberedHosts = findHostsGivenByNumber(typedTexts);
+  if (numberedHosts.length > 0) {
+    refusals.push(
+      `the typed session types ${numberedHosts.join(', ')}, and ${COULD_BE_ANY_BOX}. A session stays on its own host. ${IF_IT_IS_NO_HOST}`,
     );
   }
   const typedCredentials = [
@@ -196,6 +228,11 @@ function describeTypedSecretRefusals(
     if (hosts.length > 0) {
       return [
         `type-secret reads ${variable}, whose value names the host ${hosts.join(', ')}.`,
+      ];
+    }
+    if (findHostsGivenByNumber([value]).length > 0) {
+      return [
+        `type-secret reads ${variable}, whose value gives a host by number, and ${COULD_BE_ANY_BOX}.`,
       ];
     }
     return [];
