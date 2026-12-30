@@ -95,7 +95,9 @@ makes it. git reaches GitHub over https with the `gh` sign-in, even when `origin
   project directly in it, such as `~/notes`, only the project is mounted, and the captures that need a
   base worktree (`red-green`, `api-examples`, and `screenshots` with a before side) stop at once and
   say so: move the project into a subfolder, such as `~/projects/notes`. Run from the home folder
-  itself, a command has none of its files;
+  itself, a command has none of its files. The one exception is the
+  [command guard's](#2-the-plugin) container, which mounts the home folder to read only, with no
+  network;
 - **your user and group ids**, so every file it writes is yours;
 - **the volume `ptah-home-<user id>`** as its home folder, which holds the `gh` and AWS sign-ins, ssh's
   known hosts, the local voice and the voice sample. `PTAH_HOME_VOLUME` names another. The host's own

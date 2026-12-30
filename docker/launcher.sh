@@ -19,11 +19,11 @@ readonly READ_WRITE="readonly=false"
 
 DOCKER_OPTIONS=(--rm --init --user "$(id -u):$(id -g)" --security-opt no-new-privileges)
 MOUNTED_PATHS=("$CONTAINER_HOME")
-HOME_FOLDER="${HOME:-/}"
+HOME_FOLDER=""
 
 main() {
   require_docker
-  if [[ -d "$HOME_FOLDER" ]]; then HOME_FOLDER="$(resolve_folder "$HOME_FOLDER")"; fi
+  find_home_folder
   attach_input_and_terminal
   case "${1:-}" in
     statusline) refuse_statusline ;;
@@ -36,6 +36,16 @@ main() {
   shift
   [[ $# -gt 0 ]] || fail "name the program to run, such as: ptah run gh auth login"
   start_container "$@"
+}
+
+# A service or a cron job may have no HOME, and with none set bash reads ~ from the list of users.
+find_home_folder() {
+  if [[ -z "${HOME:-}" ]]; then
+    unset HOME
+    export HOME=~
+  fi
+  HOME_FOLDER="$HOME"
+  if [[ -d "$HOME" ]]; then HOME_FOLDER="$(resolve_folder "$HOME")"; fi
 }
 
 require_docker() {

@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -326,6 +326,17 @@ describe('the home folder', () => {
       assert.deepEqual(listBindMounts(dockerArguments), [
         `${project} readonly=false`,
       ]);
+    }
+  });
+
+  it('is not mounted when HOME is unset or empty, as in some services', () => {
+    for (const HOME of [undefined, '']) {
+      const outcome = runLauncher(['--version'], {
+        folder: userInfo().homedir,
+        env: { HOME },
+      });
+      assert.equal(outcome.status, 0, outcome.stderr);
+      assert.ok(!outcome.stdout.includes('type=bind'), outcome.stdout);
     }
   });
 
