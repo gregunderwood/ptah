@@ -102,7 +102,9 @@ One item per thing to prove, each with:
   `terminal` item, `setup` is the command to record.
 - `capture`: `now` for a before state that cannot be rebuilt from the merge-base later, such as
   real hardware or production; otherwise `pre-review`.
-- `details`: what that kind needs, as [the reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#the-plan) lists.
+- `details`: what that kind needs. A page that changes on a date gives its `clock`, and one shown in
+  the dark gives its `colorScheme`, so each date or scheme to show is an item of its own. The rest
+  is as [the reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#the-plan) lists.
 
 These rules are not optional:
 

@@ -3,12 +3,14 @@
 import {
   countCardWords,
   describeEndCard,
+  describeReadyMadeNote,
   describeSceneCard,
   describeStaleNote,
   describeTitleCard,
   isCardScene,
   listStaleCommits,
 } from './reel-cards.mjs';
+import { MADE_ELSEWHERE } from './storyboard.mjs';
 
 export const REEL_SECONDS_AT_MOST = 118;
 export const REEL_SECONDS_AT_LEAST = 60;
@@ -217,13 +219,18 @@ function buildCardCandidate(card, { id, title, order, staleCommits = [] }) {
   };
 }
 
+function describeShotsTitle(page, before, isReadyMade) {
+  if (isReadyMade) return `${page}, ${MADE_ELSEWHERE}`;
+  return before ? `${page}, before and after` : page;
+}
+
 // A before shot that did not download leaves the after shot to pan alone.
 function buildScreenshotsCandidate(
   storyboard,
   scene,
   { order, downloadedMedia },
 ) {
-  const { desktop, page } = scene.content;
+  const { desktop, page, isReadyMade } = scene.content;
   if (!desktop.after) return { leftOut: LEFT_OUT_REASONS.noDesktopShot };
   if (!downloadedMedia[desktop.after]) {
     return { leftOut: LEFT_OUT_REASONS.noShotDownload };
@@ -238,14 +245,17 @@ function buildScreenshotsCandidate(
       seconds: screenshotSeconds(Boolean(before)),
       segment: {
         id: scene.id,
-        title: before ? `${page}, before and after` : page,
+        title: describeShotsTitle(page, before, isReadyMade),
         kind: 'screenshots',
         staleCommits,
+        ...(isReadyMade ? { isReadyMade: true } : {}),
         screenshots: {
           page,
           before,
           after: desktop.after,
-          staleNote: describeStaleNote(storyboard, staleCommits),
+          staleNote: isReadyMade
+            ? describeReadyMadeNote(storyboard, staleCommits)
+            : describeStaleNote(storyboard, staleCommits),
         },
       },
     },

@@ -494,6 +494,14 @@ admitted, not pending:
 fixture/stand-ins/capture-api-during-setup.sh
 ```
 
+The closing page changes on a date, and [closing-plan.json](fixture/showcase/closing-plan.json) shoots
+it on either side of that date, once in the dark, and posts ready-made images of a stubbed page:
+
+```bash
+fixture/stand-ins/shoot-closing-day.sh   # keeps the images and comments in fixture/dist/closing-day
+fixture/stand-ins/kill-a-capture.sh      # kills a run whose app started a container, and says whether it was removed
+```
+
 A tool that posts on a PR runs on the fixture too, from a clean checkout, with
 [fixture/stand-ins](fixture/stand-ins) ahead on the `PATH` in place of `gh` and the AWS CLI. They
 answer as if the checkout's HEAD were the PR's head, and keep each comment and upload in

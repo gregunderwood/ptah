@@ -5,6 +5,9 @@ import {
   ON_SCREEN_WORDS_AT_MOST,
   describeExchangeStatus,
   shortenCommit,
+  MADE_ELSEWHERE,
+  describeReadyMadePosting,
+  listStaleCaptures,
 } from './storyboard.mjs';
 import { limitToSentences } from './markdown-text.mjs';
 import { ANSWER_LABELS, UNANSWERED_TEXT } from './review-rounds.mjs';
@@ -197,9 +200,16 @@ function describeCoverNotes(storyboard) {
   const sentences = [
     `PR #${storyboard.pullRequest}, ${storyboard.title}. ${storyboard.scenes.length} slides follow, for ${storyboard.audience}, from ${storyboard.issue ? `the showcase plan on #${storyboard.issue}` : 'the PR body'} and the evidence on the PR.`,
   ];
-  if (storyboard.stale.length > 0) {
+  const staleCaptures = listStaleCaptures(storyboard);
+  if (staleCaptures.length > 0) {
     sentences.push(
-      `Changed since capture and not yet recaptured: ${storyboard.stale.map((item) => item.id).join(', ')}.`,
+      `Changed since capture and not yet recaptured: ${staleCaptures.map((item) => item.id).join(', ')}.`,
+    );
+  }
+  const readyMade = storyboard.readyMade ?? [];
+  if (readyMade.length > 0) {
+    sentences.push(
+      `Made elsewhere, not captured by ptah: ${readyMade.map((item) => `${item.id} (${describeReadyMadePosting(item)})`).join(', ')}.`,
     );
   }
   if (storyboard.leftOut.length > 0) {
@@ -255,10 +265,18 @@ function describeSource(storyboard, reference) {
   if (reference.kind === 'gate')
     return `GitHub gate check at ${shortenCommit(reference.commit)}`;
   if (reference.kind === 'review') return reference.id.replaceAll('-', ' ');
+  if (reference.isReadyMade) return describeReadyMade(storyboard, reference);
   const captured = reference.commit
     ? `captured at ${shortenCommit(reference.commit)}`
     : 'commit unknown';
   return `${reference.id}, ${captured}${describeFreshnessNote(storyboard, reference)}`;
+}
+
+function describeReadyMade(storyboard, reference) {
+  const posted = `${reference.id}, ${MADE_ELSEWHERE}, posted at ${shortenCommit(reference.commit)}`;
+  return reference.isStale
+    ? `${posted}, ${STALE_NOTE} ${shortenCommit(storyboard.head)}`
+    : posted;
 }
 
 function describeFreshnessNote(storyboard, reference) {
@@ -283,7 +301,12 @@ function renderScreenshotsBody(scene) {
     return {
       body: [
         '<div class="shot-row">',
-        renderShotSide('Now', content, 'after', 'Alone'),
+        renderShotSide(
+          content.isReadyMade ? 'Made elsewhere' : 'Now',
+          content,
+          'after',
+          'Alone',
+        ),
         '</div>',
       ],
     };
@@ -291,8 +314,8 @@ function renderScreenshotsBody(scene) {
   return {
     body: [
       '<div class="shot-row">',
-      renderShotSide('Before', content, 'before', 'Pair'),
-      renderShotSide('After', content, 'after', 'Pair'),
+      renderShotSide(labelSide('Before', content), content, 'before', 'Pair'),
+      renderShotSide(labelSide('After', content), content, 'after', 'Pair'),
       '</div>',
     ],
   };
@@ -304,7 +327,7 @@ function renderFocusedScreenshot(content) {
     body: [
       '<div class="shot-row">',
       '<div class="shot-side after">',
-      `<p class="side-label">${escapeHtml(content.focus.label)}</p>`,
+      `<p class="side-label">${escapeHtml(labelSide(content.focus.label, content))}</p>`,
       '<div class="shot-frames">',
       renderImage({
         url: content.focus.url,
@@ -323,6 +346,10 @@ function renderFocusedScreenshot(content) {
       '</div>',
     ],
   };
+}
+
+function labelSide(label, content) {
+  return content.isReadyMade ? `${label} · ${MADE_ELSEWHERE}` : label;
 }
 
 function renderShotSide(label, content, side, boxSize) {

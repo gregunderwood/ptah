@@ -534,6 +534,38 @@ describe('two planned screenshot items over the same pages (#301)', () => {
     );
   });
 
+  it('says ready-made images were made elsewhere, never that they show the PR, and asks for them again when stale', () => {
+    const readyMadeStoryboard = buildStoryboard({
+      ...buildInputs({ plan, comments: [] }),
+      evidence: [
+        {
+          ...buildReportScreenshots('report-loading-state'),
+          commit: OLD_COMMIT,
+          isReadyMade: true,
+        },
+      ],
+    });
+    const [scene] = readyMadeStoryboard.scenes.filter(({ id }) =>
+      id.startsWith('report-loading-state-'),
+    );
+    assert.match(
+      scene.narration,
+      /were made elsewhere, and are shown as they were given\.$/,
+    );
+    assert.doesNotMatch(scene.narration, /merge-base|this PR|throwaway/);
+    assert.equal(scene.content.isReadyMade, true);
+    assert.equal(scene.evidence[0].isReadyMade, true);
+    assert.match(readyMadeStoryboard.stale[0].reason, /^made elsewhere, /);
+    assert.doesNotMatch(readyMadeStoryboard.stale[0].reason, /captured?\b/);
+    assert.deepEqual(readyMadeStoryboard.readyMade, [
+      { id: 'report-loading-state', commit: OLD_COMMIT, isStale: true },
+    ]);
+    assert.equal(
+      readyMadeStoryboard.stale[0].command,
+      'ptah screenshots --images <folder> --item report-loading-state 270',
+    );
+  });
+
   it('recaptures the loading state from its own plan item', () => {
     const staleStoryboard = buildStoryboard({
       ...buildInputs({ plan, comments: [] }),

@@ -16,6 +16,7 @@ APP_PROCESS=""
 APP_CHECKOUT=""
 APP_SIDE=""
 SHOULD_SEED_HISTORY=false
+APP_CLOCK=""
 
 require_free_port() {
   local port=$1
@@ -39,14 +40,29 @@ app_environment() {
   echo PTAH_WEB_PORT="$WEB_PORT"
   echo PTAH_WORK_DIR="$WORK_DIR"
   echo PTAH_SEED_HISTORY="$($SHOULD_SEED_HISTORY && echo 1 || echo 0)"
+  echo PTAH_CLOCK="$APP_CLOCK"
+  echo PTAH_CLOCK_CONFIRMATION="$(clock_confirmation_file "$side")"
 }
 
-# Each app, and each side with and without seeded history, keeps its own log and browser profile.
+clock_confirmation_file() {
+  local side=$1
+  echo "$WORK_DIR/$(describe_app_label "$side")-clock"
+}
+
+# Only an app that copies PTAH_CLOCK here is known to use it; one that ignores it writes nothing.
+did_app_confirm_clock() {
+  local side=$1
+  [[ "$(cat "$(clock_confirmation_file "$side")" 2>/dev/null)" == "$APP_CLOCK" ]]
+}
+
+# Each app, and each side with and without seeded history or a clock, keeps its own log and browser profile.
 describe_app_label() {
   local side=$1
   local label="$side"
   ! has_several_apps || label="$PTAH_APP_NAME-$side"
-  if $SHOULD_SEED_HISTORY; then echo "$label-history"; else echo "$label"; fi
+  ! $SHOULD_SEED_HISTORY || label="$label-history"
+  [[ -z "$APP_CLOCK" ]] || label="$label-at-${APP_CLOCK//[^0-9A-Za-z]/-}"
+  echo "$label"
 }
 
 start_app() {
@@ -57,6 +73,7 @@ start_app() {
   say "Starting $(describe_app) for $side, from $(git -C "$checkout" rev-parse --short HEAD), on ports $SERVER_PORT and $WEB_PORT"
   local environment
   mapfile -t environment < <(app_environment "$checkout" "$side")
+  [[ -z "$PTAH_APP_STOP" ]] || remember_stack_stop_command "$checkout" "${environment[@]}"
   (cd "$checkout" && exec setsid env "${environment[@]}" bash -c "$PTAH_APP_START") >"$WORK_DIR/$log_name" 2>&1 &
   APP_PROCESS=$!
   APP_CHECKOUT="$checkout"
@@ -162,6 +179,7 @@ run_app_stop_command() {
   mapfile -t environment < <(app_environment "$APP_CHECKOUT" "$side")
   (cd "$APP_CHECKOUT" && env "${environment[@]}" bash -c "$PTAH_APP_STOP") >>"$WORK_DIR/stop.log" 2>&1 ||
     echo "$TOOL_NAME: the app's stop command failed for $side; see what it left behind." >&2
+  forget_stack_stop_command
 }
 
 tear_down_app() {
