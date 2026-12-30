@@ -33,6 +33,7 @@ import {
 } from '../showcase/voices/voice-providers.mjs';
 import { loadProjectConfig } from '../config/project-config.mjs';
 import { paintLesson, shootCards } from './frame-painter.mjs';
+import { listControlsUsed } from './control-names.mjs';
 import { LESSON_FILES } from './lesson-files.mjs';
 import { LESSON_PARTS, LESSON_SECONDS_AT_MOST } from './lesson-script.mjs';
 import { NOTHING_SHOWN, composeLine } from './lesson-timeline.mjs';
@@ -191,9 +192,9 @@ async function renderVideo({ folder, name, composedLines }) {
     runFfmpeg(
       buildSoundtrackArguments({
         video: silentVideo,
-        placements: composedLines.map(({ clipFile, startFrame }) => ({
+        placements: composedLines.map(({ composed, clipFile, startFrame }) => ({
           file: clipFile,
-          startsAt: startFrame / FRAMES_PER_SECOND,
+          startsAt: startFrame / FRAMES_PER_SECOND + composed.speaksFrom,
         })),
         output,
       }),
@@ -219,6 +220,7 @@ function describeSpokenLine({ line, composed, startFrame }) {
     startsAt,
     seconds: composed.frames / FRAMES_PER_SECOND,
     pressesAt: composed.presses.map((atSeconds) => startsAt + atSeconds),
+    uses: listControlsUsed(line.actions),
   };
 }
 
@@ -243,7 +245,8 @@ export function listChapters({ steps }, composedLines) {
 export function renderLessonCaptions(composedLines) {
   const cues = composedLines.flatMap(({ composed, startFrame }) => {
     const startsAt = startFrame / FRAMES_PER_SECOND;
-    return composed.sentences.map(({ atSeconds, text }, index) => {
+    return composed.sentences.flatMap(({ atSeconds, text }, index) => {
+      if (text === '') return [];
       const endsAt =
         composed.sentences[index + 1]?.atSeconds ??
         composed.frames / FRAMES_PER_SECOND;

@@ -44,6 +44,7 @@ const FRAME_LAYOUT = {
     textColour: '#ffffff',
     textFont: '400 35px Inter, "Noto Sans", sans-serif',
     lineHeight: 46,
+    rowsAtMost: 2,
   },
   outline: { colour: '#ff8a00', width: 6, margin: 8, radius: 16 },
   pointer: {
@@ -108,6 +109,7 @@ export async function paintLesson({ composedLines, folder, output }) {
   const encoder = startEncoder(output);
   try {
     const page = await openStudio(browser, folder);
+    await requireSentencesFit(page, composedLines);
     let shownFrame = null;
     let pixels = null;
     for (const { line, composed } of composedLines) {
@@ -130,6 +132,23 @@ export async function paintLesson({ composedLines, folder, output }) {
     encoder.stop();
     await browser.close();
   }
+}
+
+async function requireSentencesFit(page, composedLines) {
+  const spoken = composedLines.flatMap(({ line, composed }) =>
+    composed.sentences.map(({ text }) => ({ label: line.label, text })),
+  );
+  const rowsNeeded = await page.evaluate(
+    (sentences) => sentences.map(globalThis.countBarRows),
+    spoken,
+  );
+  const tooLong = spoken.filter(
+    (unused, index) => rowsNeeded[index] > FRAME_LAYOUT.bar.rowsAtMost,
+  );
+  if (tooLong.length === 0) return;
+  throw new Error(
+    `too long to show whole while it is said, so split it into shorter sentences: ${tooLong.map(({ text }) => `“${text}”`).join('; ')}`,
+  );
 }
 
 function startEncoder(output) {
@@ -162,7 +181,7 @@ function startEncoder(output) {
       await ended;
     },
     stop() {
-      if (ffmpeg.exitCode === null) ffmpeg.kill();
+      if (ffmpeg.exitCode === null) ffmpeg.kill('SIGKILL');
     },
   };
 }
@@ -295,10 +314,26 @@ async function setUpStudio(layout) {
     return rows;
   }
 
+  function measureChip(label) {
+    paint.font = layout.bar.chipFont;
+    return paint.measureText(label).width + 2 * layout.bar.chipPadding;
+  }
+
+  function findTextLeft(label) {
+    const { bar } = layout;
+    return label ? bar.left + measureChip(label) + bar.gap : bar.left;
+  }
+
+  function wrapBarText(label, sentence) {
+    const { bar, frame } = layout;
+    const textLeft = findTextLeft(label);
+    paint.font = bar.textFont;
+    return wrapSentence(sentence, frame.width - bar.left - textLeft);
+  }
+
   function paintChip(label, middle) {
     const { bar } = layout;
-    paint.font = bar.chipFont;
-    const width = paint.measureText(label).width + 2 * bar.chipPadding;
+    const width = measureChip(label);
     paint.fillStyle = bar.chipColour;
     paint.beginPath();
     paint.roundRect(
@@ -311,7 +346,6 @@ async function setUpStudio(layout) {
     paint.fill();
     paint.fillStyle = bar.textColour;
     paint.fillText(label, bar.left + bar.chipPadding, middle);
-    return bar.left + width + bar.gap;
   }
 
   function paintBar(label, sentence) {
@@ -320,13 +354,10 @@ async function setUpStudio(layout) {
     paint.fillStyle = bar.colour;
     paint.fillRect(0, layout.picture.height, layout.frame.width, bar.height);
     paint.textBaseline = 'middle';
-    const textLeft = label ? paintChip(label, middle) : bar.left;
-    paint.font = bar.textFont;
+    if (label) paintChip(label, middle);
+    const textLeft = findTextLeft(label);
+    const rows = wrapBarText(label, sentence);
     paint.fillStyle = bar.textColour;
-    const rows = wrapSentence(
-      sentence,
-      layout.frame.width - bar.left - textLeft,
-    );
     rows.forEach((row, index) =>
       paint.fillText(
         row,
@@ -335,6 +366,9 @@ async function setUpStudio(layout) {
       ),
     );
   }
+
+  globalThis.countBarRows = ({ label, text }) =>
+    wrapBarText(label, text).length;
 
   async function encodeFrame() {
     const encoded = await new Promise((resolveBlob) =>

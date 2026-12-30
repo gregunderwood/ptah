@@ -60,6 +60,15 @@ function isInView(view, box) {
 }
 
 describe('composeLine', () => {
+  it('opens on the title alone, where a browser’s controls cover the bar, and then speaks', () => {
+    const say = 'You will learn this';
+    const composed = compose({ id: 'outcome', say, card: { kind: 'title' } });
+    assert.equal(frameAt(composed, 0).sentence, '');
+    assert.equal(frameAt(composed, composed.speaksFrom).sentence, say);
+    assert.ok(composed.speaksFrom >= 1);
+    assert.ok(composed.frames / 30 >= composed.speaksFrom + 4);
+  });
+
   it('outlines a thing as its word is said, and not before', () => {
     const composed = compose(
       buildPageLine('Here is the list you have', [

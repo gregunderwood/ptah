@@ -669,7 +669,8 @@ lesson({
 - **The camera moves by itself** to what a line is about, and cuts to the whole page when a press opens
   another page or a dialog. `line(say, actions, { wholePage: true })` keeps it back.
 - **The sentence being said is always on screen**, in a bar under the picture, beside the step it
-  belongs to.
+  belongs to. One too long for the bar is refused. The title shows alone, unspoken, for a moment first,
+  so a browser's own controls cover no words before the video plays.
 - **A lesson is refused** when it would run past three minutes, when a line or a card names an issue, a
   pull request, a commit or a test, and when an action is timed to words its line never says.
 - **It has to be spoken.** With no voice named in `narration.provider` or `PTAH_NARRATION_PROVIDER` it
@@ -684,11 +685,22 @@ lesson({
 A lesson is ready when somebody who has only the lesson can say how to do the task.
 `ptah lesson packet` makes a folder with pictures of every line, the words said, and an answer to
 fill in. Give that folder, and nothing else, to a fresh reader: a person new to the project, or an
-agent started with no other context. `ptah lesson answer` passes them when they named every step in
-order, could do it themselves, met no word they did not understand and never lost the thread.
-Otherwise it says what went wrong. What would only have helped them is printed for you to judge, and
-fails nothing. The answer is about one video, so a lesson recorded again is
-checked again. The result goes on the PR, and `ptah present publish` waits for a pass.
+agent started with no other context.
+
+They write, for each numbered step, every thing they would press, choose or type, in order, by the
+words on the screen. `ptah lesson answer` sets that beside what the lesson itself presses and types,
+and fails an answer that leaves one out, puts one out of order or stays vague. It also fails a reader
+who could not do it, met a word they did not understand, or lost the thread.
+
+- **It checks names and order, and nothing else.** Whether the reader understood why is for a person
+  to judge, so the PR comment sets the lesson's own names beside the reader's words, step by step.
+- **A control with no name on the screen is not checked**, such as a button that is only an icon, and
+  a step with none that has a name is marked as unchecked there. A lesson with none at all never
+  passes.
+- **What would only have helped them fails nothing.** It is printed, and shown on the PR, for you to
+  judge.
+- **The answer is about one video**, so a lesson recorded again is checked again. `ptah present
+publish` waits for a pass.
 
 ## Presenting a PR
 
@@ -705,8 +717,8 @@ ptah present offline <stub.json>     # builds the storyboard and page from a stu
   else. With no lesson it says so, with the plan's reason, and opens on the proof.
 - **"Proof for reviewers" is below it, under its own heading**: what changes, before and after side
   by side, the recordings, which start muted, the API and test tables, one table of safety rules
-  with where each is proven, what was checked, what review found and what comes next. Each picture
-  opens at full size. An issue number, a commit or a test's name appears only there.
+  with the proof of each, or that it is not proven yet, what was checked, what review found and what
+  comes next. Each picture is shown whole, however tall, and opens at full size. An issue number, a commit or a test's name appears only there.
 - **`publish` refuses a lesson nobody new has followed**, and a plan whose lesson is not on the PR.
 - **It runs only once review has ended, with the gate green at head**: the check named
   `gate.checkName` must have passed on GitHub at the PR's head.
@@ -730,8 +742,8 @@ ptah present offline <stub.json>     # builds the storyboard and page from a stu
   that opens `Bench run on <host>` is a stated `passed`: one that says `failed`, or that has another
   form, such as the older `**Bench run on <host>:**`, stops them all. The draft names each of those,
   with the form to write when it has another one.
-- **A safety proof no capture shows is only named**, as the plan names it. `ptah present` prints each
-  one, so the presenter can capture it or leave it.
+- **A safety proof no capture shows is called planned**, and its rule not proven yet. `ptah present`
+  prints each one, so the presenter can capture it or leave it.
 - **Every full-page screenshot and terminal recording is listed as shrunk to fit** until
   `narration.json` points the page at a crop in its `crops/` folder: `content.focus` for a
   screenshot, `content.picture` for a recording.

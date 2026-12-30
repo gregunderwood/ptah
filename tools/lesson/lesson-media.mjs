@@ -48,6 +48,7 @@ import {
   describeSuggestions,
   judgeAnswer,
   listPacketFrames,
+  renderComparison,
   renderPacketInstructions,
 } from './newcomer-check.mjs';
 
@@ -151,10 +152,37 @@ async function requirePlannedSteps(commandArguments) {
   const lessonPlan = await readLessonPlan(values);
   if (!lessonPlan?.steps) return;
   const { steps } = readJson(join(positionals[0], LESSON_FILES.recording));
-  if (steps.length === lessonPlan.steps.length) return;
-  throw new Error(
-    `the plan for #${lessonPlan.issue} has ${lessonPlan.steps.length} steps, ${lessonPlan.steps.join('; ')}, but the lesson teaches ${steps.length}: ${steps.map(({ title }) => title).join('; ')}`,
+  const difference = describeStepDifference(
+    lessonPlan.steps,
+    steps.map(({ title }) => title),
   );
+  if (!difference) return;
+  throw new Error(
+    `the lesson has drifted from the plan for #${lessonPlan.issue}: ${difference}. Change whichever is wrong`,
+  );
+}
+
+export function describeStepDifference(plannedSteps, taughtSteps) {
+  if (plannedSteps.length !== taughtSteps.length) {
+    return `the plan has ${plannedSteps.length} steps, ${plannedSteps.join('; ')}, and the lesson teaches ${taughtSteps.length}: ${taughtSteps.join('; ')}`;
+  }
+  return plannedSteps
+    .map((planned, index) => ({ planned, taught: taughtSteps[index], index }))
+    .filter(({ planned, taught }) => !isSameTitle(planned, taught))
+    .map(
+      ({ planned, taught, index }) =>
+        `step ${index + 1} is “${planned}” in the plan and “${taught}” in the lesson`,
+    )
+    .join('; ');
+}
+
+function isSameTitle(planned, taught) {
+  const simplify = (title) =>
+    title
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
+  return simplify(planned) === simplify(taught);
 }
 
 function collectLesson([recordingFolder, lessonFolder, app, script, commit]) {
@@ -238,6 +266,7 @@ export function renderLessonComment({ lesson, newcomer, mediaUrlBase }) {
     '',
     describeNewcomerCheck(newcomer),
     '',
+    ...renderComparison(lesson, newcomer?.answer),
   ].join('\n');
 }
 

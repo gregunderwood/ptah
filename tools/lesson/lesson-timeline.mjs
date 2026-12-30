@@ -34,6 +34,8 @@ const OUTPUT_AFTER_COMMAND_SECONDS = 0.8;
 const POINTER_STARTS_AWAY = { x: 180, y: 130 };
 const POINTER_BESIDE_FIELD = { x: -26, y: 10 };
 const BAR_CHARACTERS_AT_MOST = 95;
+// Until it plays, a browser draws its controls over the foot of the first picture, where a sentence would be.
+const TITLE_ALONE_SECONDS = 1.5;
 
 const ACTION_PLACERS = {
   outline: placeOutline,
@@ -53,10 +55,15 @@ const CARD_PICTURES = {
 export function composeLine(line, voicing, opening = NOTHING_SHOWN) {
   const place = line.card ? composeCardLine : composePageLine;
   const composed = place(line, voicing, opening);
+  const speaksFrom = line.card?.kind === 'title' ? TITLE_ALONE_SECONDS : 0;
   return {
     ...composed,
-    frames: Math.ceil(composed.seconds * FRAMES_PER_SECOND),
-    sentences: placeSentences(line.say, voicing.wordTimes),
+    speaksFrom,
+    frames: Math.ceil((speaksFrom + composed.seconds) * FRAMES_PER_SECOND),
+    sentences: startSentencesAt(
+      speaksFrom,
+      placeSentences(line.say, voicing.wordTimes),
+    ),
   };
 }
 
@@ -382,6 +389,17 @@ function findSentenceStarts(say, wordTimes) {
     wordsBefore += splitWords(sentence).length;
     return { sentence, seconds };
   });
+}
+
+function startSentencesAt(speaksFrom, sentences) {
+  if (speaksFrom === 0) return sentences;
+  return [
+    { atSeconds: 0, text: '' },
+    ...sentences.map(({ atSeconds, text }) => ({
+      atSeconds: speaksFrom + atSeconds,
+      text,
+    })),
+  ];
 }
 
 // The bar shows the sentence being said; short ones share it, so it does not flicker.

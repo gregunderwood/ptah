@@ -17,7 +17,6 @@ img{border:1px solid #c3cfe6;background:#fff}
 .shots.pair{grid-template-columns:1fr 1fr}
 .shots.phone{max-width:720px}
 .shots.phone:not(.pair){max-width:350px}
-.shots img{max-height:640px;object-fit:cover;object-position:top}
 figure{margin:0}
 figcaption{font-size:16px;color:#4b5a78;margin:0 0 6px}
 .notice{background:#fff7e8;border:1px solid #f0c36d;border-radius:12px;padding:14px 18px;margin:26px 0 0}
@@ -32,6 +31,8 @@ pre{overflow-x:auto;padding:16px 18px;border-radius:12px;background:#10151f;colo
 a{color:#0b57d0}
 li{margin:6px 0;max-width:75ch}
 .back{margin-top:40px}
+.unproven{color:#a02b00;font-weight:700}
+[hidden]{display:none}
 @media(max-width:820px){
 main{padding:20px 16px 60px}
 .shots.desktop.pair{grid-template-columns:1fr}

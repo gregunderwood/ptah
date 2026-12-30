@@ -101,7 +101,7 @@ Keep each text to a sentence or two that says what to look at. Tighten any `cont
 a finding's `problem` and `fix`, and each `checks` lead, which come straight from the PR body's bold
 leads. A lead that names what a check guards against ("A spec that proves nothing") reads like a defect;
 say what was checked instead. Keep `onScreen` to 12 words; the render refuses more. Never add a claim
-the evidence does not show: a safety proof no capture shows stays only named. A bench proof counts only
+the evidence does not show: a safety proof no capture shows reads as planned, and its rule as not proven yet. A bench proof counts only
 from a "Verified locally" bullet that opens `**Bench run on <host>: passed.**` for a proof naming
 that host, with no bench run on it that `failed` or has another form, and a spec proof only from
 the red-green spec at exactly its path; ask the author to write that form rather than reading a proof from prose.
