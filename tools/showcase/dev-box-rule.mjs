@@ -5,6 +5,7 @@ import { isGivenByNumber } from '../config/given-by-number.mjs';
 import {
   LOCAL_DOMAIN_SUFFIX,
   loadProjectConfig,
+  loadProjectConfigSync,
 } from '../config/project-config.mjs';
 
 const WEB_SCHEMES = ['http:', 'https:'];
@@ -46,7 +47,10 @@ export function describeBoxAddressRefusal(
 }
 
 export async function describeProjectBoxRefusal(address, projectRoot) {
-  const config = await loadProjectConfig(projectRoot);
+  return describeBoxRefusal(address, await loadProjectConfig(projectRoot));
+}
+
+function describeBoxRefusal(address, config) {
   if (!config.demos) {
     return 'ptah.config has no demos section, so it lists no dev boxes.';
   }
@@ -58,7 +62,21 @@ export async function describeProjectBoxRefusal(address, projectRoot) {
 
 // For a project's demo config: throws before Playwright opens a browser on a box the adapter does not allow.
 export async function requireDevBox(address, projectRoot) {
-  const refusal = await describeProjectBoxRefusal(address, projectRoot);
+  return allowOrThrow(
+    address,
+    await describeProjectBoxRefusal(address, projectRoot),
+  );
+}
+
+// The same check for a config Playwright loads as CommonJS, which cannot await.
+export function requireDevBoxSync(address, projectRoot) {
+  return allowOrThrow(
+    address,
+    describeBoxRefusal(address, loadProjectConfigSync(projectRoot)),
+  );
+}
+
+function allowOrThrow(address, refusal) {
   if (refusal) throw new Error(prefixRefusal(refusal));
   return address;
 }
