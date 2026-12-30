@@ -130,6 +130,15 @@ Capture walkthroughs again all together, since they share one comment and a run 
   `terminal.refusedHosts`. Give a planned demo credential a made-up value, and pass it through the
   environment or as `env NAME=value sh -c '... $NAME ...'`, never typed inside a script, which is
   refused.
+- **An ordinary spec or a CI job does not prove a safety item to `present`**: it counts only the two
+  proofs in the table, and calls the item planned until it has one. When the plan names an ordinary
+  spec or a CI job, run it at the head, then again with the invariant broken on purpose. Write under
+  Verified locally what you broke, and that it passed and then failed. For a CI job, run its command
+  here.
+- **A red-green spec that cannot load at the base**, because the code did not exist yet, shows that the
+  behaviour is new, not that the spec catches a fault. For new behaviour, also break it on purpose at
+  the head, see the spec fail, and write that under Verified locally. For a bug fix, write a spec that
+  loads at the base and fails there on the bug.
 - **A `"capture": "now"` item** was taken before any code changed, so no tool posts it on the PR.
   Put what it showed under Verified locally in a plain bullet, or name it under Not captured. It
   shows the state before the change, so it never takes the form that counts as a bench proof.

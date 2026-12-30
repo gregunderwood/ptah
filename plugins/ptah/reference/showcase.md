@@ -102,9 +102,9 @@ Two conventions the format leaves to prose:
 
 `kindOfWork` sizes the cycle: a `docs-only` plan has `"noShowcase": true` and at most 2 review
 rounds; `code` has up to 3. A plan with `"noShowcase": true` has no presentation, whatever its kind.
-`models` names the model the builder and the reviewers run on, chosen as the `ptah:plan-showcase` skill's step 5 says. The comment's
-Cycle section reads, for a docs-only plan, "No presentation, at most 2 review rounds, reviewers on
-Sonnet", then each role's model with its reason.
+`models` names the model the builder and the reviewers run on, chosen as the `ptah:plan-showcase`
+skill's step 5 says. The comment's Cycle section reads, for a docs-only plan, "No presentation, at
+most 2 review rounds, reviewers on Sonnet", then each role's model with its reason.
 
 ### Evidence from a second app
 

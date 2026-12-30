@@ -52,9 +52,12 @@ read that doc first.
 
 Docs-only, refactor-only and CI-only work has **no showcase**: there is nothing to see beyond the
 diff and the checks. CI-only means a change to workflows or test tooling that nobody using the product
-would notice; its PR links the CI run that proves it under Verified locally. Set `"noShowcase": true` with an empty `evidence` list, size the cycle in step 5, write
-the story in step 6, and go to step 9. A refactor that changes what a page shows or what an
+would notice; its PR links the CI run that proves it under Verified locally. A refactor or CI change
+that touches anything in the adapter's `safety.triggers` is neither, since it needs a safety item. A refactor that changes what a page shows or what an
 endpoint answers is not refactor-only.
+
+When there is none, set `"noShowcase": true` with an empty `evidence` list, size the cycle in step 5,
+write the story in step 6, and go to step 9.
 
 ## 5. Size the cycle
 

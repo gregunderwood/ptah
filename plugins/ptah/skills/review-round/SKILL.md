@@ -30,6 +30,7 @@ set and the change touches anything its `safety.triggers` name, read that doc fi
   brought in, and shows how that merge's conflicts were resolved:
 
   ```bash
+  git fetch origin
   git log -p --remerge-diff <previous round's commit>..HEAD --not origin/<base>
   ```
 
@@ -58,18 +59,18 @@ examples and the red-green proof. A safety item is proven by the red-green spec 
 Verified locally bullet that opens `**Bench run on <host>: passed.**`, then says what was seen. One
 for that host that says `failed`, or has any other form, outweighs every pass on it. The tools read only
 that result, so check that what the bullet says was seen agrees with it: a `passed` that the rest
-of the bullet contradicts is **blocking**. An ordinary spec or a CI job proves a safety item too, once
-you have seen it pass at the commit you review and fail with the invariant broken on purpose, but the
-deck still calls that proof planned.
+of the bullet contradicts is **blocking**.
+
+When a safety item names an ordinary spec or a CI job, or a red-green spec could not load at the base,
+the author records under Verified locally that the check failed with the behaviour broken on purpose,
+as `ptah:open-pr`'s step 4 says. Check that record, and run it yourself if you doubt it.
 
 - **Planned evidence that is missing**, with no sound reason under Not captured, is **important**.
 - **Evidence that shows wrong behaviour** is **blocking**, as the behaviour itself would be.
 - **Stale evidence** is a **nit** if capturing it again would show the same thing, and **important**
   if it would not.
-- **A red-green proof that fails at the base only because the code did not exist yet** shows that the
-  behaviour is new, not that the spec catches a fault. Accept it for new behaviour if the author says
-  under Verified locally that the spec fails with that behaviour broken on purpose. For a bug fix it
-  is **important**: the spec must load at the base and fail there on the bug.
+- **A missing record of such a check failing** is **important**. So is a red-green spec for a bug fix
+  that could not load at the base, whatever the record says.
 
 If the change needs evidence the plan lacks, add it to the plan, then rate its absence important.
 Change the plan through its file, never by editing the comment, since both halves of the comment
@@ -132,7 +133,8 @@ Count: 1 blocking, 1 important, 1 nit.
 
 **A finding that must stay off the PR**, such as an exposed secret or a security hole that is still
 open, goes to the user at once, in the session. Hold its place in the round, so that it is counted and
-answered, and keep the detail out of the answer too:
+answered. Keep the detail out of everything public: the answer, later rulings, the fix's commit
+message and the PR body.
 
 ```markdown
 1. **blocking**: **A finding sent to the user privately.**
