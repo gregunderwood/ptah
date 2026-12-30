@@ -262,6 +262,12 @@ ptah video 164 [spec...]                  # the end-to-end specs at test speed
   makes it a test that records a paced screencast with chapter cards, captions placed clear of
   their subject, a drawn cursor, spotlights and time-lapses. Every pause comes from the pacing
   module, so a script never writes a wait.
+- **A `waitFor` has one timeout for its target and its text**, 30 s unless the step gives
+  `timeoutMilliseconds`, so a target that appears only later, such as a list shown after signing
+  in, needs no longer `actionTimeout` for the whole script. The two waits share that timeout, so a
+  step that gives a short one must leave room for the target to appear and its text to arrive.
+  Scrolling to the target and waiting for the page to settle use it up too. `0` waits without
+  limit. `timelapse: true` squeezes the wait for the target too.
 - **A scene that repeats an earlier one can play fast**: `scene(title, description, steps,
 { fast: true })`. Its title card keeps its full length; the steps after it play sped up, under a
   badge with the speed, so the whole scene takes about 8 s at the review tempo. The speed stops at
