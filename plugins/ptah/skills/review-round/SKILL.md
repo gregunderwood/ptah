@@ -65,11 +65,11 @@ of the bullet contradicts is **blocking**.
 - **Evidence that shows wrong behaviour** is **blocking**, as the behaviour itself would be.
 - **Stale evidence** is a **nit** if capturing it again would show the same thing, and **important**
   if it would not.
-- **An ordinary spec or a CI job that proves a safety item, or a red-green spec that could not load at
-  the base**, needs the author's record under Verified locally that it failed with the behaviour
+- **An ordinary spec or a CI job named as a safety item's proof, or a red-green spec that could not load
+  at the base**, needs the author's record under Verified locally that it failed with the behaviour
   broken on purpose, as the `ptah:open-pr` skill's step 4 says. Run it yourself if you doubt it. A
   missing record is **important**. So is a bug fix's red-green spec that could not load at the base,
-  whatever the record says.
+  whatever the record says. A deck that calls an ordinary spec or a CI job planned is not a finding.
 
 If the change needs evidence the plan lacks, add it to the plan, then rate its absence important.
 Change the plan through its file, never by editing the comment, since both halves of the comment
