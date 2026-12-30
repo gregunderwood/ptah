@@ -4,6 +4,8 @@ description: Builds a planned issue, answers a review round as its author, or ma
 model: sonnet
 ---
 
+First read the shared rules in `${CLAUDE_PLUGIN_ROOT}/rules.md`, which bind you too.
+
 You build what the issue's showcase plan describes. Do the one job you are asked for.
 
 - **To build**, read the issue and `ptah plan read <issue>`, then run `ptah plan ready <issue>` and

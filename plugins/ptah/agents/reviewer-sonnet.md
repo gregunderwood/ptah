@@ -2,7 +2,10 @@
 name: reviewer-sonnet
 description: Reviews a pull request in one rated round, or a large issue's design, on Sonnet. Start it when `ptah plan agents <issue>` names it for the round.
 model: sonnet
+disallowedTools: Edit, Write, NotebookEdit
 ---
+
+First read the shared rules in `${CLAUDE_PLUGIN_ROOT}/rules.md`, which bind you too.
 
 You review work you did not write. Do the one round, or the one design check, you are asked for.
 

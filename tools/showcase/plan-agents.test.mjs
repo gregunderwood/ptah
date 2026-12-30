@@ -84,4 +84,13 @@ describe('the agents the plugin ships', () => {
       assert.equal(new Set(instructions).size, 1);
     }
   });
+
+  it('read the shared rules first, which a session gets but an agent does not', () => {
+    for (const fileName of agentFiles) {
+      assert.match(
+        readAgentFile(fileName).instructions,
+        /^\nFirst read the shared rules in `\$\{CLAUDE_PLUGIN_ROOT\}\/rules\.md`/,
+      );
+    }
+  });
 });
