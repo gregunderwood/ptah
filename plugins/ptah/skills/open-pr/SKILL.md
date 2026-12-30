@@ -109,7 +109,11 @@ Capture walkthroughs again all together, since they share one comment and a run 
   stack, with its own start command and ports, or runs that app's walkthrough recorder, one app
   after another, so a plan with items from two apps needs nothing more. Pages or walkthroughs
   given by hand, outside the plan, take `--app <name>` for an app other than the default.
-
+- **A safety item is also proven by a scenario or a recording it names.** A scenario counts once it
+  passes at head in the scenario comparison, or, played by hand, from a Verified locally bullet that
+  opens `**Scenario run of <name>: passed.**`, then says what was seen, under the same rules as a
+  bench run's. A `terminal` item of the plan counts once its recording is current and exited 0. Any
+  of them failing at head shows the proof as failed.
 - **A screenshot `setup` that starts with `Stub:`** is a state the app cannot reach by itself.
   Shoot it from the project's stubbed responses, as its own docs describe.
 - **Each stack takes one run at a time, and the tools queue for it.** The screenshots and the API

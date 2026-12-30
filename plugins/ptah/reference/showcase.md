@@ -88,7 +88,7 @@ holding:
 | `walkthrough`         | `{ "script": "<walkthroughs.folder>/<name><walkthroughs.suffix>" }`, from the item's app                                          |
 | `api-examples`        | `{ "requests": [{ "name": "…", "method": "GET\|POST\|PUT\|PATCH\|DELETE", "path": "/api/…", "body": {}, "expectStatus": 200 }] }` |
 | `red-green`           | `{ "specs": ["packages/api/src/…/x.spec.ts"] }`, Vitest specs run by their project                                                |
-| `safety`              | `{ "invariant": "…", "provenBy": ["spec or bench run"] }`                                                                         |
+| `safety`              | `{ "invariant": "…", "provenBy": ["spec, scenario, terminal item or bench run"] }`                                                |
 | `scenario-comparison` | `{ "scenarios": ["cold-start"] }`, names of files in the adapter's `scenarios.folder`                                             |
 | `event-timeline`      | `{}` for now, described in `proves` and `setup`                                                                                   |
 | `terminal`            | `{}` for a typed session, or `{ "steps": ["say …", "timelapse …"] }` for a plain command's lines; `setup` names the command       |
@@ -100,11 +100,11 @@ Two conventions the format leaves to prose:
 - **A path segment in braces**, such as `/api/users/{ada}/settings`, is a value the capture tool
   looks up: here, the id of the entity in `/api/users` whose slug, name or id is `ada`.
 
-`kindOfWork` sizes the cycle: a `docs-only` plan has `"noShowcase": true`, no presentation and at
-most 2 review rounds; `code` has up to 3 rounds and a deck. `models` names the model the builder
-and the reviewers run on, chosen as the `ptah:plan-showcase` skill's step 5 says. The comment's
-Cycle section reads, for a docs-only plan, "No presentation, at most 2 review rounds, reviewers on
-Sonnet", then each role's model with its reason.
+`kindOfWork` sizes the cycle: a `docs-only` plan has `"noShowcase": true` and at most 2 review
+rounds; `code` has up to 3. `ptah present` refuses any plan with `"noShowcase": true`. `models`
+names the model the builder and the reviewers run on, chosen as the `ptah:plan-showcase` skill's
+step 5 says. The comment's Cycle section reads, for a docs-only plan, "No presentation, at most 2
+review rounds, reviewers on Sonnet", then each role's model with its reason.
 
 ### Evidence from a second app
 
@@ -415,6 +415,21 @@ number, and keeps the comparison's report in the project, since what a scenario 
 to it. ptah checks the plan's scenario names against `scenarios.folder` and lists the
 `scenarios.safetySet` the planner must include.
 
+`present` reads the comparison back from the manifest or from a comment, as it does other
+evidence, so the project's tool writes:
+
+- **A manifest item for each plan item**, of kind `scenario-comparison`, with its `commit` and
+  `files.data`, the URL of a `scenarios.json`.
+- **One comment opening `<!-- showcase-scenarios -->`** that says `` this PR's head, `<commit>` ``,
+  links `[scenarios.json](<url>)` and has a `` ### `<id>` `` heading for each plan item.
+- **`scenarios.json`** with `items`, each with its plan item's `id` and its `scenarios`, each of
+  those with its name as `scenario` and its `outcome`. An outcome of `passes-on-both-sides`, `passes-only-at-head` or
+  `passes-at-head-unplayed-at-base` has passed at head; `fails-at-head` and `unplayed-at-head` have
+  failed. Any other proves nothing.
+
+A comparison is stale once a file under `evidenceDependencies.scenario-comparison` changes, or
+anything in the checkout when the adapter names none, and `scenarios.capture` plays it again.
+
 ### Terminal sessions
 
 ```bash
@@ -657,12 +672,42 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
   test on hardware". It is printed instead. A bullet whose check ran stays, even if it goes on to
   mention one that did not. One that could be either, such as "A cancelled job was not run", stays
   and is named for the presenter to judge.
-- **A bench run proves a safety item only from one exact form**, under "Verified locally":
-  `**Bench run on <host>: passed.**`, followed by what was seen. The only results are `passed` and
-  `failed`, and no other word in the bullet is read. A host proves an item only when every bullet
-  that opens `Bench run on <host>` is a stated `passed`: one that says `failed`, or that has another
-  form, such as the older `**Bench run on <host>:**`, stops them all. The draft names each of those,
-  with the form to write when it has another one.
+- **A safety proof stays planned until the PR shows it ran.** Each of the plan's `provenBy` counts
+  only through one of these, never from other prose:
+  - **A spec**, at exactly the path it names, green at head in the red-green proof.
+  - **A scenario**, named by the adapter's command for playing it, `<scenarios.runCommand> <name>`,
+    and passing at head in a current comparison, or played by hand and written in the form below.
+  - **A terminal item of the same plan**, whose recording is current and whose command exited 0.
+    Since the command may run specs, a changed spec makes a recording used as a proof stale.
+    The proof is the item's id, `<id>: <what it shows>`, has `(<id>)` in it, or is exactly the
+    command recorded.
+  - **A bench run**, on the host it names, written in the form below.
+- **A proof that ran and failed is shown as failed**, never planned or proven: a scenario that fails
+  or does not play at head, a current recording whose command exited with anything but 0, or a run by
+  hand that states `failed`. The slide is headed "Proof failed" and the narration says why.
+- **Everything a proof names must have passed.** That is every host, scenario, recording and spec that
+  the PR has evidence for or the adapter lists, wherever the proof says its name, after the colon
+  and beside a recording's id included. One that failed fails the proof. Separate several runs with
+  "and" or a comma, and put what they show after a colon. A part ptah cannot find on the PR, or a
+  spec, check or hyphenated name after the colon that it does not know, keeps the proof planned.
+- **Write one proof for each host.** ptah hears a one-word host beside another only when the adapter
+  lists it (`demos.devBoxes`, `terminal.refusedHosts`), the PR has a bullet that opens
+  `Bench run on <host>`, or the proof says "on `<host>`" and the PR reports a bench run there. Any other
+  host goes unheard, and the proof can read proven without it, or even beside its failure:
+  `the mistral bench run as well as the valley bench run` with nothing on the PR for valley, or
+  `bench run on mistral: holds; valley too` when valley's failure opens `Second bench run on valley:`.
+- **A proof still planned though the PR has evidence for something it names is named in the draft**,
+  with why. A spec counts only as a proof of its own, with nothing but its path, or beside a scenario
+  or a recording.
+- **A run by hand proves a safety item only from one exact form**, under "Verified locally":
+  `**Bench run on <host>: passed.**` or `**Scenario run of <name>: passed.**`, followed by what was
+  seen. The only results are `passed` and `failed`, and no other word in the bullet is read. A host
+  or a scenario proves an item only when everything there that seems to report a run of it is a
+  stated `passed`, in a bullet of its own: a `failed`, or any other form or place, such as
+  `**Bench run on <host>:**`, `Scenario run for <name>` or a nested or numbered item, stops them
+  all, a pass in the comparison included. The draft names each of those, with the form to write.
+  Below a fence, `<pre>`, `<details>` or comment that is never closed, a failed run is still heard and
+  a pass never counts.
 - **Every full-page screenshot and terminal recording is listed as too small to read** until
   `narration.json` points its slide at a crop in the deck's `crops/` folder: `content.focus` for a
   screenshot, `content.picture` for a recording.

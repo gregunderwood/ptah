@@ -51,6 +51,10 @@ for that host that says `failed`, or has any other form, outweighs every pass on
 that result, so check that what the bullet says was seen agrees with it: a `passed` that the rest
 of the bullet contradicts is **blocking**.
 
+- **A safety item can also be proven** by the scenario it names passing at head in the Scenarios
+  comment, by a bullet that opens `**Scenario run of <name>: passed.**`, read as a bench run's is,
+  or by the plan's `terminal` item it names, recorded at head and exited 0. A proof that fails at
+  head, or a scenario that did not play there, is **blocking**.
 - **Planned evidence that is missing**, with no sound reason under Not captured, is **important**.
 - **Evidence that shows wrong behaviour** is **blocking**, as the behaviour itself would be.
 
@@ -167,8 +171,8 @@ refuses it, saying whether review has ended.
 
 Once the loop has ended for any other PR, with a round that found nothing, a `Nits addressed`, or
 an answered round 3, build the deck with the `ptah:present` skill. One with a round-3 finding
-declined at the cap goes to merge without a deck. A plan with no showcase still gives the story;
-with no plan, the deck tells it from the PR body. Either way it shows the checks and what review
+declined at the cap goes to merge without a deck. One whose plan has no showcase is ready to
+merge too, with no deck. With no plan, the deck tells the story from the PR body. Either way it shows the checks and what review
 hardened. If `ptah present` says review has not ended, it names the round and why: fix the
 comment's format or finish the loop, never present around it. Then, if a reel is wanted, make it
 with `ptah reel`, as that skill's last step says.
