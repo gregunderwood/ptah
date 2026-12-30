@@ -45,6 +45,7 @@ import {
   PACKET_FOLDER,
   buildSheetArguments,
   describeNewcomerCheck,
+  describeSuggestions,
   judgeAnswer,
   listPacketFrames,
   renderPacketInstructions,
@@ -302,6 +303,7 @@ function recordAnswer([lessonFolder, answerFile]) {
   const newcomer = judgeAnswer(lesson, answer);
   writeJson(join(lessonFolder, NEWCOMER_FILE), { ...newcomer, answer });
   console.log(describeNewcomerCheck(newcomer));
+  console.log(describeSuggestions(answer));
   if (!newcomer.hasPassed) process.exitCode = 1;
 }
 

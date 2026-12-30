@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   describeNewcomerCheck,
+  describeSuggestions,
   judgeAnswer,
   listPacketFrames,
   readNewcomerCheck,
@@ -93,6 +94,16 @@ describe('judging a newcomer’s answer', () => {
       assert.equal(readNewcomerCheck(describeNewcomerCheck(newcomer)), null);
     });
   }
+
+  it('passes one from a reader who managed and says what would have helped, and passes that on', () => {
+    const wouldHaveHelped = ['0:12, what happens to old notes'];
+    assert.equal(judge({ wouldHaveHelped }).hasPassed, true);
+    assert.match(
+      describeSuggestions({ ...ANSWER, wouldHaveHelped }),
+      /managed without it:\n- 0:12, what happens to old notes$/,
+    );
+    assert.equal(describeSuggestions(ANSWER), '');
+  });
 
   it('reads a pass back from the comment, with the video it was for', () => {
     assert.deepEqual(readNewcomerCheck(describeNewcomerCheck(judge())), {

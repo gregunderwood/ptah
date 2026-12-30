@@ -686,7 +686,8 @@ A lesson is ready when somebody who has only the lesson can say how to do the ta
 fill in. Give that folder, and nothing else, to a fresh reader: a person new to the project, or an
 agent started with no other context. `ptah lesson answer` passes them when they named every step in
 order, could do it themselves, met no word they did not understand and never lost the thread.
-Otherwise it says what went wrong. The answer is about one video, so a lesson recorded again is
+Otherwise it says what went wrong. What would only have helped them is printed for you to judge, and
+fails nothing. The answer is about one video, so a lesson recorded again is
 checked again. The result goes on the PR, and `ptah present publish` waits for a pass.
 
 ## Presenting a PR
