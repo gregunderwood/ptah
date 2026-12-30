@@ -51,6 +51,26 @@ function buildPlan(overrides = {}) {
   };
 }
 
+const LARGE_MODELS = {
+  ...SAFETY_CODE_MODELS,
+  firstReviewer: {
+    model: 'fable',
+    reason: 'The design is new and four parts of the project share it.',
+  },
+};
+
+function rate(rating, reason = 'One card on one page, in a known pattern.') {
+  return { rating, reason };
+}
+
+function buildLargePlan(overrides = {}) {
+  return buildPlan({
+    size: rate('large', 'A new way to upgrade, across four parts.'),
+    models: LARGE_MODELS,
+    ...overrides,
+  });
+}
+
 function buildScreenshots(overrides = {}) {
   return {
     id: 'configuration-card',
@@ -351,7 +371,7 @@ describe('validatePlan', () => {
       evidence: [buildScreenshots({ setpu: 'oops' })],
     });
     assert.deepEqual(validatePlan(plan), [
-      'the plan has captureNow, but takes only version, issue, audience, kindOfWork, models, noShowcase, story, evidence, buildObligations',
+      'the plan has captureNow, but takes only version, issue, audience, kindOfWork, size, models, noShowcase, story, evidence, buildObligations',
       'story has moral, but takes only before, change, why',
       'evidence[0] (configuration-card) has setpu, but takes only id, kind, app, proves, setup, capture, details',
     ]);
@@ -477,7 +497,7 @@ describe('validatePlan on the kind of work and the models', () => {
       }),
     );
     assert.deepEqual(problems, [
-      'models has tester, but takes only builder, reviewer',
+      'models has tester, but takes only builder, reviewer, firstReviewer',
       'models.builder.model must be sonnet or opus',
       'models.builder.reason must be one line saying why',
       'models.reviewer is missing: give its model, sonnet or opus, and a one-line reason',
@@ -497,6 +517,83 @@ describe('validatePlan on the kind of work and the models', () => {
       'models.reviewer has effort, but takes only model, reason',
       'models.reviewer.reason must be one line saying why',
     ]);
+  });
+});
+
+describe('validatePlan on the size rating', () => {
+  it('accepts a plan written before ratings', () => {
+    assert.equal(buildPlan().size, undefined);
+    assert.deepEqual(validatePlan(buildPlan()), []);
+  });
+
+  it('accepts small code work on Sonnet, normal work on Opus, and a large issue with its first reviewer', () => {
+    const smallPlan = buildPlan({
+      size: rate('small'),
+      models: DOCS_ONLY_MODELS,
+    });
+    assert.deepEqual(validatePlan(smallPlan), []);
+    assert.deepEqual(validatePlan(buildPlan({ size: rate('normal') })), []);
+    assert.deepEqual(validatePlan(buildLargePlan()), []);
+  });
+
+  it('refuses a rating it does not know, a reason that is not one line, and an unknown key', () => {
+    const size = { rating: 'huge', reason: 'Big.\nVery.', points: 8 };
+    assert.deepEqual(validatePlan(buildPlan({ size })), [
+      'size has points, but takes only rating, reason',
+      'size.rating must be small, normal, large',
+      'size.reason must be one line saying why',
+    ]);
+    assert.deepEqual(validatePlan(buildPlan({ size: 'large' })), [
+      'size must have a rating and a reason',
+    ]);
+  });
+
+  it('refuses Sonnet for normal code work, and allows it for normal docs', () => {
+    assert.deepEqual(
+      validatePlan(
+        buildPlan({ size: rate('normal'), models: DOCS_ONLY_MODELS }),
+      ),
+      [
+        'models.builder.model must be opus for code work rated normal',
+        'models.reviewer.model must be opus for code work rated normal',
+      ],
+    );
+    assert.deepEqual(
+      validatePlan({ ...buildNoShowcasePlan(), size: rate('normal') }),
+      [],
+    );
+  });
+
+  it('refuses a large issue with no first reviewer, or with Sonnet in any role, docs included', () => {
+    assert.deepEqual(
+      validatePlan({ ...buildNoShowcasePlan(), size: rate('large') }),
+      [
+        'a large issue needs models.firstReviewer, on fable, for its design check and round 1',
+        'models.builder.model must be opus for docs-only work rated large',
+        'models.reviewer.model must be opus for docs-only work rated large',
+      ],
+    );
+  });
+
+  it('keeps the first reviewer, and Fable, for a large issue', () => {
+    const problem = 'models.firstReviewer is only for an issue rated large';
+    assert.deepEqual(validatePlan(buildPlan({ models: LARGE_MODELS })), [
+      problem,
+    ]);
+    assert.deepEqual(
+      validatePlan(buildPlan({ size: rate('normal'), models: LARGE_MODELS })),
+      [problem],
+    );
+    const onFable = { model: 'fable', reason: 'x' };
+    assert.deepEqual(
+      validatePlan(
+        buildLargePlan({ models: { ...LARGE_MODELS, reviewer: onFable } }),
+      ),
+      [
+        'models.reviewer.model must be sonnet or opus',
+        'models.reviewer.model must be opus for code work rated large',
+      ],
+    );
   });
 });
 
@@ -669,6 +766,31 @@ describe('renderPlanComment', () => {
     );
   });
 
+  it('gives the rating with its reason, and leaves it out of a plan written before ratings', () => {
+    assert.match(
+      renderPlanComment(buildPlan({ size: rate('normal') })),
+      /reviewers on Opus\.\n\n\*\*Rated normal\.\*\* One card on one page, in a known pattern\.\n\n- \*\*Builder/,
+    );
+    assert.doesNotMatch(renderPlanComment(buildPlan()), /Rated/);
+  });
+
+  it('says a large issue has its design checked first, and who reviews when', () => {
+    const comment = renderPlanComment(buildLargePlan());
+    assert.match(
+      comment,
+      /at most 3 review rounds, round 1 on Fable and later rounds on Opus\./,
+    );
+    assert.match(
+      comment,
+      /\*\*Rated large\.\*\* .* Its design is checked on this issue before any code\./,
+    );
+    assert.match(
+      comment,
+      /- \*\*Builder on Opus\.\*\* .*\n- \*\*Design check and round 1 on Fable\.\*\* .*\n- \*\*Later rounds on Opus\.\*\*/,
+    );
+    assert.deepEqual(parsePlanComment(comment), buildLargePlan());
+  });
+
   it('refuses to render a plan that leaves out the kind of work or the models', () => {
     const withoutModels = buildPlan();
     delete withoutModels.models;
@@ -770,6 +892,7 @@ describe('the fixture plans', () => {
     'fixture/showcase/plan.json',
     'fixture/showcase/safety-plan.json',
     'fixture/showcase/docs-only-plan.json',
+    'fixture/showcase/large-plan.json',
     'fixture/two-apps/showcase/plan.json',
     'fixture/two-apps/showcase/wrong-app-plan.json',
   ];

@@ -344,6 +344,8 @@ with a masked password, and open on `bench-box`, the fixture's dev box, or `prod
 refused host, which are refused as the showcase reference describes. `on-numbered-host` opens on
 a box given by number, which is refused everywhere, and
 `fixture/stand-ins/try-numbered-hosts.sh refused` tries more of those in both recording modes.
+`fixture/stand-ins/rate-and-check-a-design.sh` runs `ptah plan` on a plan with no size rating, and on
+a large issue before and after its design is checked.
 
 Adding four notes repeats one action, so its repeats can play fast. The `adding-notes` walkthrough
 marks them in the script, with `scene(title, description, steps, { fast: true })`; the

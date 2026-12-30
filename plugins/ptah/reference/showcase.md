@@ -55,9 +55,14 @@ holding:
   "issue": 12,
   "audience": "developers and product owners",
   "kindOfWork": "docs-only | code",
+  "size": { "rating": "small | normal | large", "reason": "one line" },
   "models": {
     "builder": { "model": "sonnet | opus", "reason": "one line" },
-    "reviewer": { "model": "sonnet | opus", "reason": "one line" }
+    "reviewer": { "model": "sonnet | opus", "reason": "one line" },
+    "firstReviewer": {
+      "model": "fable",
+      "reason": "one line, for a large issue only"
+    }
   },
   "noShowcase": false,
   "story": {
@@ -101,8 +106,10 @@ Two conventions the format leaves to prose:
   looks up: here, the id of the entity in `/api/users` whose slug, name or id is `ada`.
 
 `kindOfWork` sizes the cycle: a `docs-only` plan has `"noShowcase": true`, no presentation and at
-most 2 review rounds; `code` has up to 3 rounds and a deck. `models` names the model the builder
-and the reviewers run on, chosen as the `ptah:plan-showcase` skill's step 5 says. The comment's
+most 2 review rounds; `code` has up to 3 rounds and a deck. `size` rates the issue, which decides the
+least model each role may run on and whether its design is checked before it is built. A plan posted
+before ratings has no `size` and still reads. `models` names the model the builder and the reviewers
+run on, chosen as the `ptah:plan-showcase` skill's step 5 says. The comment's
 Cycle section reads, for a docs-only plan, "No presentation, at most 2 review rounds, reviewers on
 Sonnet", then each role's model with its reason.
 
@@ -126,17 +133,23 @@ ptah plan check <plan.json>          # refuses an invalid plan or one the adapte
 ptah plan render <plan.json>         # prints the comment
 ptah plan post <issue> <plan.json>   # posts it, or updates the issue's plan comment
 ptah plan read <issue>               # prints the issue's plan as JSON
+ptah plan ready <issue>              # fails while a large issue's design is not checked, so run it before building
 ```
 
 - **Both halves of the comment are rendered from the JSON**, so they cannot disagree. Change the
   plan by changing the file and posting again, never by editing the comment.
 - **The check refuses** an unknown kind, a missing field, a plan without `kindOfWork` or `models`
-  or with a model other than `sonnet` or `opus`, a docs-only plan with a showcase, an id that is
-  not kebab-case or is repeated, a key the plan does not take, a screenshot page written as a route
+  or with a model its role or its `size` does not allow, a large issue without a `firstReviewer` or
+  any other with one, a docs-only plan with a showcase, an id that is not kebab-case or is repeated, a key the plan does not take, a screenshot page written as a route
   pattern, a kind the adapter's `evidenceKinds` leaves out, an `app` the adapter does not name or on
   a kind that takes none, an app with no start command for screenshots or API examples, and a
   walkthrough script outside its app's `walkthroughs.folder` or a request outside its app's
   `apiPrefix`.
+- **`post` refuses a new plan with no `size`**, and an update that drops it. `check` only warns, since
+  a plan posted before ratings has none.
+- **`ready` reads the issue's comments** for the last `## Design` and a `## Design check` after it with
+  nothing blocking, in the shape the `ptah:plan-showcase` skill's step 11 gives. An issue that is not
+  `large` is always ready.
 - **It warns** about a screenshot page or request no route in its own app's `routes` matches,
   naming that app when the project has several, and a scenario with no file in
   `scenarios.folder`. That is right only when the issue adds it. An app whose adapter names no

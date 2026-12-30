@@ -9,8 +9,9 @@ The review loop runs for at most three rounds, or two when the showcase plan's `
 `docs-only`. It ends when a round finds nothing or only nits, or when the last round's blocking and
 important findings are all answered fixed. There is never a round past that cap.
 
-Start each round's reviewer on the plan's `models.reviewer.model`. With no plan, choose by the
-`ptah:plan-showcase` skill's step 5 and say which model and why when starting it.
+Start round 1's reviewer on the plan's `models.firstReviewer.model` when it has one, and every other
+round's on `models.reviewer.model`. With no plan, choose by the `ptah:plan-showcase` skill's step
+5 and say which model and why when starting it.
 
 ## As the reviewer
 
@@ -22,7 +23,9 @@ set and the change touches anything its `safety.triggers` name, read that doc fi
   stacked PR is another PR's branch. A finding about that lower PR goes on the lower PR: in its next
   round, or in a plain comment if its review has ended. That comment reopens nothing, so if the
   finding is blocking or important, tell the user too.
-- **Round 1 reviews the whole PR**, its evidence included.
+- **Round 1 reviews the whole PR**, its evidence included. When the plan rates the issue `large`, it
+  reviews the design too: whether the parts and what they share are right, not only whether each part
+  works, and whether the build kept to the last `## Design` on the issue.
 - **Rounds 2 and 3 review only what changed since the previous round.** Review the commits
   pushed after the previous `Review round` comment, with any evidence captured again, and rule on
   each blocking and important finding's answer:

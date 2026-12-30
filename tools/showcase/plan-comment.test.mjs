@@ -11,6 +11,7 @@ function buildPlan(
   return {
     version: 1,
     issue: ISSUE,
+    size: { rating: 'small', reason: 'One skill and one small tool.' },
     audience: 'developers and product owners',
     kindOfWork: 'code',
     models: {
@@ -35,6 +36,12 @@ function buildPlan(
     ],
     buildObligations: [],
   };
+}
+
+function buildUnratedPlan(change) {
+  const olderPlan = buildPlan(change);
+  delete olderPlan.size;
+  return olderPlan;
 }
 
 function createFakeIssueComments(existingComments) {
@@ -87,6 +94,33 @@ describe('publishPlan', () => {
     assert.match(issueComments.comments[1].body, /A skill plans the evidence/);
   });
 
+  it('refuses a new plan with no size rating', async () => {
+    const issueComments = createFakeIssueComments([]);
+    await assert.rejects(
+      publishPlan(ISSUE, buildUnratedPlan(), issueComments),
+      /size is missing: rate the issue small, normal or large/,
+    );
+    assert.equal(issueComments.comments.length, 0);
+  });
+
+  it('updates a plan posted before ratings without asking for one', async () => {
+    const issueComments = createFakeIssueComments([
+      { id: 2, body: renderPlanComment(buildUnratedPlan('An older plan.')) },
+    ]);
+    const outcome = await publishPlan(ISSUE, buildUnratedPlan(), issueComments);
+    assert.equal(outcome.action, 'updated');
+  });
+
+  it('refuses an update that drops the rating', async () => {
+    const issueComments = createFakeIssueComments([
+      { id: 2, body: renderPlanComment(buildPlan()) },
+    ]);
+    await assert.rejects(
+      publishPlan(ISSUE, buildUnratedPlan(), issueComments),
+      /size is missing/,
+    );
+  });
+
   it('refuses to post a plan written for another issue', async () => {
     await assert.rejects(
       publishPlan(244, buildPlan(), createFakeIssueComments([])),
@@ -105,6 +139,13 @@ describe('publishPlan', () => {
 });
 
 describe('fetchPlan', () => {
+  it('reads a plan posted before ratings', async () => {
+    const issueComments = createFakeIssueComments([
+      { id: 2, body: renderPlanComment(buildUnratedPlan()) },
+    ]);
+    assert.deepEqual(await fetchPlan(ISSUE, issueComments), buildUnratedPlan());
+  });
+
   it("reads the plan back from the issue's comments", async () => {
     const issueComments = createFakeIssueComments([
       { id: 2, body: renderPlanComment(buildPlan()) },

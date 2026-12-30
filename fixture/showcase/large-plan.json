@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "issue": 3,
+  "audience": "developers and product owners",
+  "kindOfWork": "code",
+  "size": {
+    "rating": "large",
+    "reason": "Notes move to a shared store that every page and the command line read, and a bad move loses them."
+  },
+  "models": {
+    "builder": {
+      "model": "opus",
+      "reason": "The store, both pages and the command change together."
+    },
+    "reviewer": {
+      "model": "opus",
+      "reason": "Every read and write of a note moves."
+    },
+    "firstReviewer": {
+      "model": "fable",
+      "reason": "The store is a new design that everything else will rest on."
+    }
+  },
+  "noShowcase": false,
+  "story": {
+    "before": "Each page kept its own notes, so they disagreed.",
+    "change": "Every page and the command read the same notes.",
+    "why": "What is left to do is the same wherever you look."
+  },
+  "evidence": [
+    {
+      "id": "same-notes-everywhere",
+      "kind": "terminal",
+      "proves": "The command lists a note added on the page.",
+      "setup": "node app/list-notes.mjs",
+      "capture": "pre-review",
+      "details": {}
+    }
+  ],
+  "buildObligations": []
+}
