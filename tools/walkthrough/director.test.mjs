@@ -232,6 +232,18 @@ describe(
       );
     });
 
+    it('names its timeout in a failure without changing the text it compares', async () => {
+      await page.setContent('<ul><li>timeout: 99ms</li></ul>');
+      await measureFailure(
+        waitForSites('timeout 30ms', {
+          timeoutMilliseconds: TOO_SHORT_MILLISECONDS,
+        }),
+        new RegExp(
+          `"timeout 30ms"[^]*"timeout: 99ms"[^]*Timeout: +${TOO_SHORT_MILLISECONDS}ms`,
+        ),
+      );
+    });
+
     it('speeds up the wait for the target too', async () => {
       await showSitesLater('<ul><li>North site</li></ul>');
       await page.evaluate((milliseconds) => {
