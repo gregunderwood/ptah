@@ -322,6 +322,9 @@ PATH="$PWD/bin:$PATH" bin/ptah terminal --local notes-listed -- ptah typed-sessi
 bin/ptah terminal --local --replace-steps notes-listed fixture/typed-sessions/notes-listed.steps
 PATH="$PWD/bin:$PATH" bin/ptah terminal --local menu-answered -- ptah typed-session typed-sessions/menu-answered.steps
 bin/ptah walkthrough --local --plan fixture/showcase/plan.json
+PTAH_NARRATION_PROVIDER=auto bin/ptah terminal --local --voiced --steps fixture/stand-ins/package-server.steps package-server \
+  -- stand-ins/package-server.sh   # a long plain command, its lines spoken at marks in its output
+PTAH_NARRATION_PROVIDER=auto bin/ptah walkthrough --local --voiced notes-tour   # its captions spoken, by a free voice or not at all
 (cd fixture && node app/serve.mjs &)   # the fixture's dev box, on localhost:8610
 bin/ptah walkthrough --local --box http://localhost:8610 add-note add-four-notes
 bin/ptah walkthrough --local --fast-scenes fixture/dist/showcase/local/demos/add-four-notes \

@@ -136,10 +136,35 @@ describe('the storyboard', () => {
     const overview = findScene(storyboard, 'node-configuration');
     assert.equal(overview.content.video, WALKTHROUGH_ITEM.files.mp4);
     assert.equal(overview.content.picture, WALKTHROUGH_ITEM.files.poster);
-    assert.match(overview.narration, /2 chapters: 1, Choose the cut-off level/);
+    assert.match(overview.narration, /^Watch for this\. /);
+    assert.doesNotMatch(overview.narration, /chapters|sped up/);
     const firstChapter = findScene(storyboard, 'node-configuration-chapter-1');
     assert.equal(firstChapter.content.still, WALKTHROUGH_ITEM.files.stills[1]);
     assert.equal(firstChapter.seconds, 40);
+  });
+
+  it('narrates what a walkthrough shows when there is no video to tell it', () => {
+    const { mp4, ...stillFiles } = WALKTHROUGH_ITEM.files;
+    const stillsOnly = buildStoryboard(
+      buildInputs({ evidence: [{ ...WALKTHROUGH_ITEM, files: stillFiles }] }),
+    );
+    assert.match(
+      findScene(stillsOnly, 'node-configuration').narration,
+      /2 chapters: 1, Choose the cut-off level/,
+    );
+  });
+
+  it('says a video speaks only when its capture does, read from the manifest or its comment', () => {
+    const findContent = (evidence) =>
+      findScene(
+        buildStoryboard(buildInputs({ evidence })),
+        'node-configuration',
+      ).content;
+    assert.equal(findContent([WALKTHROUGH_ITEM]).isSpoken, undefined);
+    assert.equal(
+      findContent([{ ...WALKTHROUGH_ITEM, isSpoken: true }]).isSpoken,
+      true,
+    );
   });
 
   it('shows the API requests before and after, flagging an unexpected status', () => {
@@ -1184,7 +1209,8 @@ describe('a terminal session', () => {
     assert.equal(scene.content.command, 'tools/agent-update.sh --dry-run');
     assert.equal(scene.content.exitCode, 0);
     assert.match(scene.content.transcript, /now 1\.3\.0$/);
-    assert.match(scene.narration, /^The agent updates itself.*exits 0\./);
+    assert.match(scene.narration, /^Watch for this\. The agent updates itself/);
+    assert.doesNotMatch(scene.narration, /exits/);
   });
 
   it('is no longer left out of the deck', () => {
@@ -1240,12 +1266,13 @@ describe('a terminal session', () => {
     );
   });
 
-  it('narrates a token it masked without a variable', () => {
+  it('narrates a token it masked without a variable, when there is no video to tell it', () => {
+    const { mp4, ...stillFiles } = TERMINAL_ITEM.files;
     const scene = findTerminalScene(
       buildStoryboard(
         buildInputs({
           plan: planWithTerminal,
-          evidence: [TERMINAL_ITEM],
+          evidence: [{ ...TERMINAL_ITEM, files: stillFiles }],
           evidenceData: {
             [TERMINAL_ITEM.files.data]: {
               ...TERMINAL_SESSION,

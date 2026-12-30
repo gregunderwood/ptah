@@ -121,7 +121,10 @@ export function listNarrationPlacements(plan) {
     .filter((segment) => segment.narration)
     .map((segment) => ({
       file: segment.narration.file,
-      startsAt: roundUpToTenth(segment.startsAt + NARRATION_LEAD_SECONDS),
+      startsAt: roundUpToTenth(
+        segment.startsAt +
+          (segment.narration.leadSeconds ?? NARRATION_LEAD_SECONDS),
+      ),
     }));
 }
 
@@ -167,7 +170,7 @@ function listCandidates(storyboard, downloadedMedia, narrationClips) {
 }
 
 function addNarration(candidate, narrationClip) {
-  if (!narrationClip) return candidate;
+  if (!narrationClip || candidate.segment.narration) return candidate;
   const narratedSeconds = narratedPartSeconds(narrationClip.seconds);
   return {
     ...candidate,
@@ -290,9 +293,16 @@ function buildClipCandidate(
           recordedSeconds: clipSeconds,
           staleNote: describeStaleNote(storyboard, staleCommits),
         },
+        ...describeOwnVoice(scene, downloadedMedia[video]),
       },
     },
   };
+}
+
+// A video that speaks its captions is its part's narration, from its first frame, so nothing is read over it.
+function describeOwnVoice(scene, { file, seconds }) {
+  if (!scene.content.isSpoken) return {};
+  return { narration: { file, seconds, leadSeconds: 0 } };
 }
 
 // The story is told in full before anything optional takes the room.

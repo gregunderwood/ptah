@@ -89,7 +89,11 @@ An edit's `content` replaces only the card fields it names. Every render, `--fre
 applies the file, and one whose scene id is gone is printed as a warning and shown on no slide:
 move it to the scene's new id or delete it.
 
-Rewrite each scene's `narration` for developers and product owners: what the slide shows, why it
+On a slide with a video, the `narration` is an introduction, read before the video plays. Say in a
+sentence or two **what to watch for, not what happens**: the video speaks its own captions as each
+step happens.
+
+Rewrite each other scene's `narration` for developers and product owners: what the slide shows, why it
 matters, in plain sentences a presenter can say. Tighten `onScreen` too, and any card text in
 `content` that reads badly: a finding's `problem`, `fix` and `location` (a finding that names no
 file reads "the PR", so name what it is about, such as `#258 done-when`), and each `checks` lead on
@@ -148,8 +152,9 @@ a rerun replaces it alone:
   own deck.** The heading and the line with the link go, and are printed. Anything else in it
   stays, below the new section.
 
-Open the link from the description to check the published deck: every picture shows, the walkthrough
-slide plays its video, and Play all reads the deck through. Anyone who can read the PR can open it.
+Open the link from the description to check the published deck: every picture shows, and Play all
+reads each introduction, then plays that slide's video with its own voice, before it turns. Anyone
+who can read the PR can open it.
 
 ### The narration's voice and cost
 

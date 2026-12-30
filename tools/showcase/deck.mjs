@@ -75,7 +75,9 @@ export function renderDeck(storyboard, { narrationClips = {} } = {}) {
     [DECK_PAGE_FILE]: renderDeckPage({
       title: escapeHtml(describeDeckTitle(storyboard)),
       slides,
-      isNarrated: Object.keys(narrationClips).length > 0,
+      isNarrated:
+        Object.keys(narrationClips).length > 0 ||
+        storyboard.scenes.some((scene) => scene.content?.isSpoken),
     }),
     [DECK_STYLESHEET_FILE]: DECK_CSS,
   };
@@ -361,8 +363,10 @@ function renderWalkthroughBody(scene) {
         alt: scene.onScreen,
         box: IMAGE_BOXES.video,
         classes: 'video-frame',
+        isSpoken: content.isSpoken,
       }),
       '<div class="media-side">',
+      describeSound(content),
       ...(chapterLines.length > 0
         ? ['<ol class="chapters">', ...chapterLines, '</ol>']
         : []),
@@ -420,8 +424,10 @@ function renderTerminalBody(scene) {
         alt: scene.onScreen,
         box: IMAGE_BOXES.video,
         classes: 'video-frame',
+        isSpoken: content.isSpoken,
       }),
       '<div class="media-side">',
+      describeSound(content),
       content.command
         ? `<p class="command">$ ${escapeHtml(content.command)}</p>`
         : '',
@@ -431,6 +437,11 @@ function renderTerminalBody(scene) {
       '</div>',
     ],
   };
+}
+
+function describeSound(content) {
+  if (!content.video || !content.isSpoken) return '';
+  return '<p class="side-fact">Sound on: the video speaks its captions</p>';
 }
 
 function describeTerminalOutcome(content) {
@@ -600,10 +611,11 @@ function renderImage({ url, alt, box, classes }) {
   return `<img class="${classes}" src="${escapeAttribute(url)}" alt="${escapeAttribute(alt)}" style="${describeBoxSize(box)}">`;
 }
 
-function renderVideo({ url, poster, alt, box, classes }) {
+function renderVideo({ url, poster, alt, box, classes, isSpoken = false }) {
   if (!url) return renderImage({ url: poster, alt, box, classes });
   const posterAttribute = poster ? ` poster="${escapeAttribute(poster)}"` : '';
-  return `<video class="${classes}" src="${escapeAttribute(url)}"${posterAttribute} controls playsinline preload="none" aria-label="${escapeAttribute(alt)}" style="${describeBoxSize(box)}"></video>`;
+  const spokenAttribute = isSpoken ? ' data-spoken' : '';
+  return `<video class="${classes}" src="${escapeAttribute(url)}"${posterAttribute}${spokenAttribute} controls playsinline preload="none" aria-label="${escapeAttribute(alt)}" style="${describeBoxSize(box)}"></video>`;
 }
 
 function describeBoxSize(box) {

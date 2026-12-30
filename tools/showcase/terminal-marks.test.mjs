@@ -2,12 +2,15 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
+  CAPTION_SHOWN_MILLISECONDS_AT_LEAST,
+  delayOutput,
   describeMarks,
   hasMarkSteps,
   placeSteps,
   readPrintedText,
 } from './terminal-marks.mjs';
-import { parseTypedSteps } from './typed-steps.mjs';
+import { buildSession } from './terminal-session.mjs';
+import { parseCommandLines, parseTypedSteps } from './typed-steps.mjs';
 
 function printed(seconds, text) {
   return { seconds, type: 'o', text };
@@ -211,7 +214,7 @@ describe('a key that prints nothing', () => {
     );
     assert.deepEqual(
       marks.captions.map((caption) => caption.fromMilliseconds),
-      [500, 1200],
+      [500, 1500],
     );
   });
 });
@@ -276,6 +279,159 @@ describe('refusing steps the recording does not match', () => {
       () => place('wait Password:\n'),
       /line 1: wait "Password:" is not in the recording from its start/,
     );
+  });
+});
+
+describe('placing lines on a plain command', () => {
+  it('never takes a word of the command shown above the output for a mark in it', () => {
+    const session = buildSession({
+      id: 'package',
+      commandWords: ['make', 'package'],
+      recording: {
+        exitCode: 0,
+        events: [printed(0.5, 'compiling\r\n'), printed(2, 'package\r\n')],
+      },
+      environment: {},
+      startedAt: '2026-01-01T00:00:00.000Z',
+    });
+    const { steps } = parseTypedSteps(
+      'say It is packaged.\nwait package\nsay Done.\n',
+    );
+    assert.deepEqual(
+      placeSteps(session, steps).captions.map(
+        (caption) => caption.fromMilliseconds,
+      ),
+      [0, 3000],
+    );
+  });
+
+  it('refuses a step that types or presses, naming its line', () => {
+    assert.throws(
+      () => parseCommandLines('say Starts.\ntype ls\n'),
+      /line 2: type is for a typed session/,
+    );
+  });
+});
+
+describe('marks printed together', () => {
+  const BURST_STEPS =
+    'wait one\nsay One.\nwait two\nsay Two.\nwait three\nsay Three.\n';
+
+  // What the screen has been given by the time each caption's own time ends.
+  function listOutputUnderEachCaption(events, stepsText) {
+    const { captions, outputDelays } = place(stepsText, events);
+    const shownEvents = delayOutput(events, outputDelays);
+    return captions.map((caption, index) => {
+      const endsAt = captions[index + 1]?.fromMilliseconds ?? Infinity;
+      assert.ok(
+        endsAt - caption.fromMilliseconds >=
+          CAPTION_SHOWN_MILLISECONDS_AT_LEAST,
+      );
+      return shownEvents
+        .filter((event) => event.seconds * 1000 < endsAt)
+        .map((event) => event.text)
+        .join('');
+    });
+  }
+
+  it('gives each caption its own time, holding back what is printed after its line', () => {
+    assert.deepEqual(
+      listOutputUnderEachCaption(
+        [
+          printed(1, 'one: 200\r\n'),
+          printed(1.005, 'two: 403\r\n'),
+          printed(1.006, 'three: 410\r\n'),
+          printed(5, 'end\r\n'),
+        ],
+        BURST_STEPS,
+      ),
+      [
+        'one: 200\r\n',
+        'one: 200\r\ntwo: 403\r\n',
+        'one: 200\r\ntwo: 403\r\nthree: 410\r\nend\r\n',
+      ],
+    );
+  });
+
+  it('splits one write that holds them all, after each one’s line', () => {
+    assert.deepEqual(
+      listOutputUnderEachCaption(
+        [printed(1, 'start\r\none: 200\r\ntwo: 403\r\nthree: 410\r\nend')],
+        BURST_STEPS,
+      ),
+      [
+        'start\r\none: 200\r\n',
+        'start\r\none: 200\r\ntwo: 403\r\n',
+        'start\r\none: 200\r\ntwo: 403\r\nthree: 410\r\nend',
+      ],
+    );
+  });
+
+  it('finishes a line written in pieces when it was printed, before holding anything back', () => {
+    const events = [
+      printed(1, 'one'),
+      printed(1.1, ' ok'),
+      printed(1.2, '\r\n'),
+      printed(1.205, 'two: 403\r\n'),
+    ];
+    const { outputDelays } = place(
+      'wait one\nsay One.\nwait two\nsay Two.\n',
+      events,
+    );
+    assert.deepEqual(
+      delayOutput(events, outputDelays).map(({ seconds, text }) => [
+        seconds,
+        text,
+      ]),
+      [
+        [1, 'one'],
+        [1.1, ' ok'],
+        [1.2, '\r\n'],
+        [2, 'two: 403\r\n'],
+      ],
+    );
+  });
+
+  it('parts two marks written one after the other on one line', () => {
+    assert.deepEqual(
+      listOutputUnderEachCaption(
+        [printed(1, 'one '), printed(1.1, 'two '), printed(1.2, 'three\r\n')],
+        BURST_STEPS,
+      ),
+      ['one ', 'one two ', 'one two three\r\n'],
+    );
+  });
+
+  it('shows two captions placed at one mark one after the other', () => {
+    assert.deepEqual(
+      place('say First.\nsay Second.\n').captions.map(
+        (caption) => caption.fromMilliseconds,
+      ),
+      [200, 200 + CAPTION_SHOWN_MILLISECONDS_AT_LEAST],
+    );
+  });
+
+  it('delays a later timelapse with the output it squeezes', () => {
+    const { timelapses } = place(
+      'wait one\nsay One.\nwait two\nsay Two.\ntimelapse end\n',
+      [
+        printed(1, 'one\r\n'),
+        printed(1.4, 'two\r\n'),
+        printed(2, 'a\r\n'),
+        printed(9, 'end\r\n'),
+      ],
+    );
+    assert.deepEqual(
+      timelapses.map(({ fromMilliseconds, toMilliseconds }) => [
+        fromMilliseconds,
+        toMilliseconds,
+      ]),
+      [[2600, 9600]],
+    );
+  });
+
+  it('delays nothing when every caption already has time', () => {
+    assert.deepEqual(place(STEPS).outputDelays, []);
   });
 });
 
