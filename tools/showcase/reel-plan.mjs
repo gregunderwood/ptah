@@ -248,6 +248,7 @@ function buildScreenshotsCandidate(
         title: describeShotsTitle(page, before, isReadyMade),
         kind: 'screenshots',
         staleCommits,
+        ...(isReadyMade ? { isReadyMade: true } : {}),
         screenshots: {
           page,
           before,

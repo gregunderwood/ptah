@@ -274,6 +274,7 @@ describe('the reel plan', () => {
       );
 
     scene.evidence[0].isStale = false;
+    assert.equal(planShots().isReadyMade, true);
     assert.match(planShots().title, /, made elsewhere$/);
     assert.equal(planShots().screenshots.staleNote, 'Made elsewhere');
 

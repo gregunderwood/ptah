@@ -280,6 +280,7 @@ describe('what a killed run left, read back by the next one', () => {
     assert.equal(run.status, 0, run.stderr);
     assert.ok(!existsSync(join(runtimeDir, 'events.log')));
     assert.match(run.stderr, /could not be run/);
+    assert.doesNotMatch(run.stderr, /BASH_ENV/);
   });
 
   it('names the stop command that cannot be run, as when the checkout is gone', () => {
@@ -287,13 +288,14 @@ describe('what a killed run left, read back by the next one', () => {
     const run = takeStackAfter(
       describeStopCommand({
         checkout: join(runtimeDir, 'removed-checkout'),
-        command: 'docker rm --force notes',
+        command: 'docker rm --force notes-$PTAH_SIDE',
+        environment: ['PTAH_SIDE=after'],
       }),
     );
     assert.equal(run.status, 0, run.stderr);
     assert.match(
       run.stderr,
-      /could not be run in .*removed-checkout; run it by hand: docker rm --force notes/,
+      /could not be run in .*removed-checkout; run it by hand: PTAH_SIDE='after' bash -c 'docker rm --force notes-\$PTAH_SIDE'/,
     );
     assert.match(run.stdout, /took the stack/);
   });

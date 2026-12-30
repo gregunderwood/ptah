@@ -550,6 +550,11 @@ describe('two planned screenshot items over the same pages (#301)', () => {
     assert.doesNotMatch(scene.narration, /merge-base|this PR|throwaway/);
     assert.equal(scene.content.isReadyMade, true);
     assert.equal(scene.evidence[0].isReadyMade, true);
+    assert.match(readyMadeStoryboard.stale[0].reason, /^made elsewhere, /);
+    assert.doesNotMatch(readyMadeStoryboard.stale[0].reason, /captured?\b/);
+    assert.deepEqual(readyMadeStoryboard.readyMade, [
+      { id: 'report-loading-state', commit: OLD_COMMIT, isStale: true },
+    ]);
     assert.equal(
       readyMadeStoryboard.stale[0].command,
       'ptah screenshots --images <folder> --item report-loading-state 270',

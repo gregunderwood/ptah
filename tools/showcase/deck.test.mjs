@@ -373,6 +373,20 @@ describe('slides edited in the narration step', () => {
     assert.equal(countMatches(slide, /<img /g), 2);
   });
 
+  it('says on the cover’s notes which images were made elsewhere, apart from what changed since capture', () => {
+    const page = renderEdited((storyboard) => {
+      storyboard.stale = [{ id: 'loading-state', isReadyMade: true }];
+      storyboard.readyMade = [
+        { id: 'loading-state', commit: '0ddc0de', isStale: true },
+      ];
+    });
+    assert.match(
+      page,
+      /Made elsewhere, not captured by ptah: loading-state \(posted at 0ddc0de/,
+    );
+    assert.doesNotMatch(page, /Changed since capture/);
+  });
+
   it('labels ready-made images as made elsewhere, whole or cropped, and never as captured at a commit', () => {
     const markReadyMade = (storyboard) => {
       const scene = storyboard.scenes.find(

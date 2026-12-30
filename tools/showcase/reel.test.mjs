@@ -121,6 +121,25 @@ describe('the reel’s player, comment and manifest item', () => {
     assert.doesNotMatch(comment, /chapter-1/);
   });
 
+  it('says ready-made images were made elsewhere, never that they were captured at a commit', () => {
+    const nameReadyMade = (staleCommits) =>
+      renderReelComment({
+        plan: {
+          ...PLAN,
+          segments: [{ ...PLAN.segments[1], isReadyMade: true, staleCommits }],
+        },
+        mediaUrlBase: MEDIA,
+        marker: MARKER,
+        commentingPullRequest: 252,
+      });
+    assert.match(
+      nameReadyMade(['0ddc0de']),
+      /Made elsewhere, not captured by ptah, and marked so on screen: `problem` posted at `0ddc0de`\./,
+    );
+    assert.match(nameReadyMade([]), /marked so on screen: `problem`\./);
+    assert.doesNotMatch(nameReadyMade(['0ddc0de']), /Captured at/);
+  });
+
   it('speaks of a walkthrough’s pace only when the reel has one', () => {
     const comment = renderReelComment({
       plan: {

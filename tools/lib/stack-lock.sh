@@ -219,8 +219,21 @@ run_leftover_stop_command() {
     (cd "$checkout" && env "PTAH_PROJECT_ROOT=$project_root" "${environment[@]}" bash -c "$stop_command"); then
     return 0
   fi
-  echo "${TOOL_NAME:-ptah}: a run that was killed may have left something running. Its app's stop command could not be run in $checkout; run it by hand: $recorded_command" >&2
+  echo "${TOOL_NAME:-ptah}: a run that was killed may have left something running. Its app's stop command could not be run in $checkout; run it by hand: $(describe_command_to_paste "$recorded_command" "${environment[@]}")" >&2
   return 1
+}
+
+describe_command_to_paste() {
+  local command=$1
+  local assignment assignments=()
+  for assignment in "${@:2}"; do
+    ! are_app_variables "$assignment" || assignments+=("${assignment%%=*}=$(quote_for_shell "${assignment#*=}")")
+  done
+  echo "${assignments[*]}${assignments[*]:+ }bash -c $(quote_for_shell "$command")"
+}
+
+quote_for_shell() {
+  echo "${1@Q}"
 }
 
 read_app_stop_command() {

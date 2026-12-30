@@ -6,6 +6,8 @@ import {
   describeExchangeStatus,
   shortenCommit,
   MADE_ELSEWHERE,
+  describeReadyMadePosting,
+  listStaleCaptures,
 } from './storyboard.mjs';
 import { limitToSentences } from './markdown-text.mjs';
 import { ANSWER_LABELS, UNANSWERED_TEXT } from './review-rounds.mjs';
@@ -198,9 +200,16 @@ function describeCoverNotes(storyboard) {
   const sentences = [
     `PR #${storyboard.pullRequest}, ${storyboard.title}. ${storyboard.scenes.length} slides follow, for ${storyboard.audience}, from ${storyboard.issue ? `the showcase plan on #${storyboard.issue}` : 'the PR body'} and the evidence on the PR.`,
   ];
-  if (storyboard.stale.length > 0) {
+  const staleCaptures = listStaleCaptures(storyboard);
+  if (staleCaptures.length > 0) {
     sentences.push(
-      `Changed since capture and not yet recaptured: ${storyboard.stale.map((item) => item.id).join(', ')}.`,
+      `Changed since capture and not yet recaptured: ${staleCaptures.map((item) => item.id).join(', ')}.`,
+    );
+  }
+  const readyMade = storyboard.readyMade ?? [];
+  if (readyMade.length > 0) {
+    sentences.push(
+      `Made elsewhere, not captured by ptah: ${readyMade.map((item) => `${item.id} (${describeReadyMadePosting(item)})`).join(', ')}.`,
     );
   }
   if (storyboard.leftOut.length > 0) {

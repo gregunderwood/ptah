@@ -236,9 +236,18 @@ ptah screenshots --images dist/refused --item users-refused 138   # images shot 
   time. Each clock gets an app of its own.
 - **The app's server uses the clock only if the app reads it.** The start command gets it as
   `PTAH_CLOCK`, empty for an item with none. An app that uses it copies it to the file
-  `PTAH_CLOCK_CONFIRMATION` names, before or as it starts, as `printf %s "$PTAH_CLOCK"
-  > "$PTAH_CLOCK_CONFIRMATION"` does. Without that, on either side, the comment says the clock was set in
-  > the browser only.
+  `PTAH_CLOCK_CONFIRMATION` names, before or as it starts:
+
+  ```bash
+  printf %s "$PTAH_CLOCK" >"$PTAH_CLOCK_CONFIRMATION"
+  ```
+
+  Without that, on either side, the comment says the clock was set in the browser only. The
+  confirmation covers the moment, not the timezone: a server that works out a day does so in its own,
+  the machine's unless the start command sets one, so make it the clock's offset too.
+
+- **The clock's offset is used all year**, with no daylight saving. A page that shows a date from the
+  other half of the year can show it an hour off, and near midnight on the day before or after.
 - **`details.colorScheme` is `light` or `dark`**, what the browser says its user prefers. An item with
   neither is shot as before.
 - **A run that is stopped part way clears up after its app**, however it ends: a watcher stops the

@@ -173,6 +173,7 @@ export function buildStoryboard(inputs) {
     builtAt: inputs.builtAt,
     scenes,
     stale,
+    readyMade: listReadyMadeEvidence(context),
     recaptureCommands: [...new Set(stale.map((item) => item.command))],
     captured: (inputs.evidence ?? []).map((item) => item.id),
     leftOut: listLeftOutEvidence(context, scenes),
@@ -339,7 +340,8 @@ export function describeExchangeStatus(exchange) {
 // changedFilesSinceCapture maps each capture commit to `git diff --name-only <capture> <head>`, or to null when the commit cannot be found.
 export function findStaleReason(context, item) {
   if (isCapturedAt(item, context.headSha)) return null;
-  if (!item.commit) return 'no capture commit is recorded';
+  const occasion = item.isReadyMade ? 'posting' : 'capture';
+  if (!item.commit) return `no ${occasion} commit is recorded`;
   const capturedAt = shortenCommit(item.commit);
   const listDependencies = EVIDENCE_DEPENDENCIES[item.kind];
   if (!listDependencies) return `captured at ${capturedAt}, not at head`;
@@ -347,7 +349,7 @@ export function findStaleReason(context, item) {
   if (changedFiles === undefined)
     return `the changes since ${capturedAt} are unknown`;
   if (changedFiles === null)
-    return `capture commit ${capturedAt} cannot be found`;
+    return `${occasion} commit ${capturedAt} cannot be found`;
   const dependencies = listDependencies(context, item);
   const changedDependencies = changedFiles.filter(
     (file) => !NEVER_SHOWN_FILE.test(file) && isCoveredBy(dependencies, file),
@@ -449,11 +451,34 @@ function listStaleEvidence(context) {
         id: item.id,
         kind: item.kind,
         commit: item.commit ?? null,
-        reason,
+        ...(item.isReadyMade ? { isReadyMade: true } : {}),
+        reason: item.isReadyMade ? `${MADE_ELSEWHERE}, ${reason}` : reason,
         command: describeRecapture(context, item),
       },
     ];
   });
+}
+
+// Its commit is only what head was when it was posted, so a reader is never told it was captured there.
+function listReadyMadeEvidence(context) {
+  return context.evidence
+    .filter((item) => item.isReadyMade)
+    .map((item) => ({
+      id: item.id,
+      commit: item.commit ?? null,
+      isStale: isStale(context, item),
+    }));
+}
+
+export function listStaleCaptures(storyboard) {
+  return storyboard.stale.filter((item) => !item.isReadyMade);
+}
+
+export function describeReadyMadePosting({ commit, isStale: hasChanged }) {
+  const posted = `posted at ${commit ? shortenCommit(commit) : 'an unknown commit'}`;
+  return hasChanged
+    ? `${posted}, and what it shows may have changed since`
+    : posted;
 }
 
 function describeRecapture(context, item) {
