@@ -40,7 +40,7 @@ its own item. A project captures only the kinds its adapter lists in `evidenceKi
 | Anything the adapter's `safety.triggers` name | A safety scene, always: the invariant, plus the test or bench run that proves it  | `safety`              |
 | Reports or charts                             | Screenshots with seeded history                                                   | `screenshots`         |
 | Install or command-line work                  | A terminal session                                                                | `terminal`            |
-| Docs or refactor only                         | No showcase                                                                       | none                  |
+| Docs, refactor or CI only                     | No showcase                                                                       | none                  |
 
 ## The plan
 
@@ -88,23 +88,26 @@ holding:
 | `walkthrough`         | `{ "script": "<walkthroughs.folder>/<name><walkthroughs.suffix>" }`, from the item's app                                          |
 | `api-examples`        | `{ "requests": [{ "name": "…", "method": "GET\|POST\|PUT\|PATCH\|DELETE", "path": "/api/…", "body": {}, "expectStatus": 200 }] }` |
 | `red-green`           | `{ "specs": ["packages/api/src/…/x.spec.ts"] }`, Vitest specs run by their project                                                |
-| `safety`              | `{ "invariant": "…", "provenBy": ["spec or bench run"] }`                                                                         |
+| `safety`              | `{ "invariant": "…", "provenBy": ["spec, scenario, terminal item or bench run"] }`                                                |
 | `scenario-comparison` | `{ "scenarios": ["cold-start"] }`, names of files in the adapter's `scenarios.folder`                                             |
 | `event-timeline`      | `{}` for now, described in `proves` and `setup`                                                                                   |
 | `terminal`            | `{}` for a typed session, or `{ "steps": ["say …", "timelapse …"] }` for a plain command's lines; `setup` names the command       |
 
-Two conventions the format leaves to prose:
+Three conventions the format leaves to prose:
 
 - **A `setup` starting with `Stub:`** is a state the app cannot reach by itself, such as a
   refusal. It is shot from stubbed responses, and the plan lists the stub as a build obligation.
+  `ptah screenshots --images` posts the images.
+- **A `screenshots` item can add `clock` and `colorScheme`** to its `details`, when its page changes
+  on a date or is shown in the dark. [Screenshots](#screenshots) says how each is written.
 - **A path segment in braces**, such as `/api/users/{ada}/settings`, is a value the capture tool
   looks up: here, the id of the entity in `/api/users` whose slug, name or id is `ada`.
 
-`kindOfWork` sizes the cycle: a `docs-only` plan has `"noShowcase": true`, no presentation and at
-most 2 review rounds; `code` has up to 3 rounds and a deck. `models` names the model the builder
-and the reviewers run on, chosen as the `ptah:plan-showcase` skill's step 5 says. The comment's
-Cycle section reads, for a docs-only plan, "No presentation, at most 2 review rounds, reviewers on
-Sonnet", then each role's model with its reason.
+`kindOfWork` sizes the cycle: a `docs-only` plan has `"noShowcase": true` and at most 2 review
+rounds; `code` has up to 3. `ptah present` refuses any plan with `"noShowcase": true`. `models`
+names the model the builder and the reviewers run on, chosen as the `ptah:plan-showcase` skill's
+step 5 says. The comment's Cycle section reads, for a docs-only plan, "No presentation, at most 2
+review rounds, reviewers on Sonnet", then each role's model with its reason.
 
 ### Evidence from a second app
 
@@ -141,6 +144,23 @@ ptah plan read <issue>               # prints the issue's plan as JSON
   naming that app when the project has several, and a scenario with no file in
   `scenarios.folder`. That is right only when the issue adds it. An app whose adapter names no
   routes is not checked for them. The warnings come first, even when the check then refuses.
+
+### Whose comments count
+
+Anyone can comment on a public repository, so the tools read a showcase plan, a review round, an
+answer to one, `Nits addressed`, captured evidence, a presentation note and a handoff only from somebody
+who can write to the repository.
+
+- **The repository's owner always counts.** For anyone else the tools ask GitHub which permission they
+  have now: `admin` and `write` count, which take in the maintain role. GitHub calls people members,
+  collaborators and contributors who can only read, so that label settles nothing.
+- **A comment in one of those shapes from anyone else is ignored and named** in the output, with its
+  link. A bot counts as anyone else, since GitHub gives its permission as none: a capture tool
+  run as one posts a new comment each time, and `ptah present` reads none of them.
+- **When GitHub does not say, the tool stops**, naming the person and the comment, rather than guess. It
+  tells only people who can write to the repository, so `gh` has to be signed in as one of them.
+- **A capture tool updates only a trusted comment**, so a stranger's comment that opens with its marker
+  never becomes the evidence.
 
 ## The evidence manifest
 
@@ -204,6 +224,7 @@ ptah screenshots --after-only 138 reports/new      # a page that did not exist b
 ptah screenshots --history 139 reports/monthly     # with seeded history
 ptah screenshots 192 reports=reports/monthly       # a page that moved: <before>=<after>
 ptah screenshots --app admin 138 people            # pages of a second app, given by hand
+ptah screenshots --images dist/refused --item users-refused 138   # images shot elsewhere, as an item's evidence
 ```
 
 - **With no pages, it shoots the plan's `screenshots` items**, each item's `pages`, with only the
@@ -215,10 +236,46 @@ ptah screenshots --app admin 138 people            # pages of a second app, give
   `readyPath` and its `ports.screenshots`, under the lock on those ports. With one app, `app` below
   is that app; with several, it is the item's app under `apps`, and `PTAH_APP` names it.
 
+- **A `Stub:` item is left out**, since its page shot from the app would show another state. The run
+  names it, with the command that posts its images, and has nothing to shoot when every item is one. `--item <id>` alone shoots it all the same, for an
+  app whose start command answers with the stub.
+- **`--images <folder> --item <id>` posts ready-made images** as that item's evidence, and starts no
+  app. The folder holds a PNG for each page, width and side, named as the tool names its own:
+  `<page>-<desktop|phone>-<before|after>.png`, with the page's slashes as dashes, such as
+  `users-ada-phone-after.png`. An `after-only` item needs no `before`. A missing image, one that is
+  a link, over 10 MB or not a whole PNG, one shot given for both widths, or a picture the item does not
+  have is refused by name, and nothing is posted. The comment, the manifest, the deck and the reel say
+  the images were made elsewhere, never which commit, clock or colour scheme they show, since ptah
+  cannot know.
+- **`details.clock` sets the time an item is shot at**, a date and time with its UTC offset, such as
+  `2027-01-01T09:00:00-07:00`. The page's own clock starts there and keeps running, at that offset
+  whatever the machine's own is, for `Date` and `Intl` alike; a worker and `Temporal` keep the real
+  time. Each clock gets an app of its own.
+- **The app's server uses the clock only if the app reads it.** The start command gets it as
+  `PTAH_CLOCK`, empty for an item with none. An app that uses it copies it to the file
+  `PTAH_CLOCK_CONFIRMATION` names, before or as it starts:
+
+  ```bash
+  printf %s "$PTAH_CLOCK" >"$PTAH_CLOCK_CONFIRMATION"
+  ```
+
+  Without that, on either side, the comment says the clock was set in the browser only. The
+  confirmation covers the moment, not the timezone: a server that works out a day does so in its own,
+  the machine's unless the start command sets one, so make it the clock's offset too.
+
+- **The clock's offset is used all year**, with no daylight saving. A page that shows a date from the
+  other half of the year can show it an hour off, and near midnight on the day before or after.
+- **`details.colorScheme` is `light` or `dark`**, what the browser says its user prefers. An item with
+  neither is shot as before.
+- **A run that is stopped part way clears up after its app**, however it ends: a watcher stops the
+  app's processes and runs `app.stop`, so a start command that starts containers has `app.stop`
+  remove them.
+
 - **Each side runs the adapter's `app.start`** in its own checkout: the merge-base in a temporary
   worktree for "before", then head. It is started in its own process group with `PTAH_SIDE`
   (`before` or `after`), `PTAH_CHECKOUT`, `PTAH_PULL_REQUEST`, `PTAH_SERVER_PORT`, `PTAH_WEB_PORT`
-  (from `app.ports.screenshots`), `PTAH_WORK_DIR` and `PTAH_SEED_HISTORY` (`1` with `--history`),
+  (from `app.ports.screenshots`), `PTAH_WORK_DIR`, `PTAH_SEED_HISTORY` (`1` with `--history`),
+  `PTAH_CLOCK` and `PTAH_CLOCK_CONFIRMATION`,
   and is ready when `http://localhost:<web port><app.readyPath>` answers. After the shots its
   process group is stopped, and `app.stop`, if set, runs with the same variables before the next
   app starts. Items with seeded history and items without each get an app of their own.
@@ -303,6 +360,9 @@ ptah video 164 [spec...]                  # the end-to-end specs at test speed
 - **A walkthrough whose setup needs the project's own fixtures** passes its own `test`, or calls
   `recordWalkthrough(page, browser, script)` from one. `PTAH_WALKTHROUGH_TEMPO=present` records
   at the slower presenting tempo.
+- **`ptah/...` resolves to this machine's install in what `ptah walkthrough` runs**, and in any other
+  command run as `ptah exec -- <command>`. It needs Node 22.15 or later. The ptah README's "Scripts
+  that import ptah" says how to keep these files out of a CI typecheck.
 - **The adapter's `walkthroughs.record` runs them.** It gets the script paths as arguments, with
   `FFMPEG` and `PTAH_RECORDINGS_FOLDER` set, and is usually `npx playwright test --config <its
 config>` with the app started by the config's `webServer` or by the project's own stack script.
@@ -383,8 +443,15 @@ ptah api-examples --local origin/main --plan dist/showcase/plans/<issue>.json   
 ```
 
 - **Each side runs `app.start`** as for the screenshots, on `app.ports.apiExamples`, and is ready
-  when `http://127.0.0.1:<server port><app.apiReadyPath>` answers. Each item's requests go to its
-  own app, one app's stack at a time, and all of them are posted in one comment.
+  when `http://127.0.0.1:<server port><app.apiReadyPath>` answers. An app that also has
+  `ports.screenshots` serves pages, so its `http://localhost:<web port><app.readyPath>` must answer
+  too: a start command that sets the app up through its own API starts the web last, and no request
+  is sent before then. Whether a side serves pages is read from its own config, so a base from before
+  the app had a web is captured by its server alone. Each item's requests go to its own app, one app's
+  stack at a time, and all of them are posted in one comment.
+- **An app that is not ready 4 minutes after it was started stops the run**, its server and its web
+  together, or after `SHOWCASE_START_WAIT` seconds, for screenshots too. The message says what the
+  address last answered and which setting names it.
 - **A braced path segment is looked up** in the collection before it, under `app.apiPrefix`. When
   nothing matches, or that side has no such route, the text in the braces is used as it is.
 - **A route the base lacks answers 404**, and that is the "before" of a new endpoint.
@@ -414,6 +481,21 @@ A project with scenarios names its own capture command in `scenarios.capture`, g
 number, and keeps the comparison's report in the project, since what a scenario measures belongs
 to it. ptah checks the plan's scenario names against `scenarios.folder` and lists the
 `scenarios.safetySet` the planner must include.
+
+`present` reads the comparison back from the manifest or from a comment, as it does other
+evidence, so the project's tool writes:
+
+- **A manifest item for each plan item**, of kind `scenario-comparison`, with its `commit` and
+  `files.data`, the URL of a `scenarios.json`.
+- **One comment opening `<!-- showcase-scenarios -->`** that says `` this PR's head, `<commit>` ``,
+  links `[scenarios.json](<url>)` and has a `` ### `<id>` `` heading for each plan item.
+- **`scenarios.json`** with `items`, each with its plan item's `id` and its `scenarios`, each of
+  those with its name as `scenario` and its `outcome`. An outcome of `passes-on-both-sides`, `passes-only-at-head` or
+  `passes-at-head-unplayed-at-base` has passed at head; `fails-at-head` and `unplayed-at-head` have
+  failed. Any other proves nothing.
+
+A comparison is stale once a file under `evidenceDependencies.scenario-comparison` changes, or
+anything in the checkout when the adapter names none, and `scenarios.capture` plays it again.
 
 ### Terminal sessions
 
@@ -603,11 +685,14 @@ their server port, each app's by its own, and the walkthroughs and the PR video 
 stack. When several
 agents reach capture together, the tools queue instead of refusing.
 
-- **Each stack has a lock**, `$XDG_RUNTIME_DIR/<project name>/<stack>.lock` (or under `/tmp`),
-  held with `flock` for the whole run.
+- **Each stack has a lock**, `$XDG_RUNTIME_DIR/<project name>/<stack>.lock`, or under
+  `/tmp/ptah-<user id>` without that variable, held with `flock` for the whole run. The folder is the
+  user's alone, and one that belongs to somebody else is refused.
 - **A run that has to wait says once who it waits for**: the PR and the worktree.
 - **A run that dies frees the stack, however it ends**, even killed: a small watcher stops the
-  process groups the run started, then lets the lock go.
+  process groups the run started and runs its app's stop command, as the project's config gives it,
+  then lets the lock go. One that could not be run is tried again by the next run, which names it if it
+  still cannot be.
 - **It gives up after 45 minutes**, or `SHOWCASE_LOCK_WAIT` seconds, naming the holder.
 - **The port check still follows the lock**, for anything outside the tools holding a port.
 - **A tool started by another** runs in its caller's turn: `PTAH_HELD_STACK_LOCKS` names the stacks
@@ -658,12 +743,42 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
   test on hardware". It is printed instead. A bullet whose check ran stays, even if it goes on to
   mention one that did not. One that could be either, such as "A cancelled job was not run", stays
   and is named for the presenter to judge.
-- **A bench run proves a safety item only from one exact form**, under "Verified locally":
-  `**Bench run on <host>: passed.**`, followed by what was seen. The only results are `passed` and
-  `failed`, and no other word in the bullet is read. A host proves an item only when every bullet
-  that opens `Bench run on <host>` is a stated `passed`: one that says `failed`, or that has another
-  form, such as the older `**Bench run on <host>:**`, stops them all. The draft names each of those,
-  with the form to write when it has another one.
+- **A safety proof stays planned until the PR shows it ran.** Each of the plan's `provenBy` counts
+  only through one of these, never from other prose:
+  - **A spec**, at exactly the path it names, green at head in the red-green proof.
+  - **A scenario**, named by the adapter's command for playing it, `<scenarios.runCommand> <name>`,
+    and passing at head in a current comparison, or played by hand and written in the form below.
+  - **A terminal item of the same plan**, whose recording is current and whose command exited 0.
+    Since the command may run specs, a changed spec makes a recording used as a proof stale.
+    The proof is the item's id, `<id>: <what it shows>`, has `(<id>)` in it, or is exactly the
+    command recorded.
+  - **A bench run**, on the host it names, written in the form below.
+- **A proof that ran and failed is shown as failed**, never planned or proven: a scenario that fails
+  or does not play at head, a current recording whose command exited with anything but 0, or a run by
+  hand that states `failed`. The slide is headed "Proof failed" and the narration says why.
+- **Everything a proof names must have passed.** That is every host, scenario, recording and spec that
+  the PR has evidence for or the adapter lists, wherever the proof says its name, after the colon
+  and beside a recording's id included. One that failed fails the proof. Separate several runs with
+  "and" or a comma, and put what they show after a colon. A part ptah cannot find on the PR, or a
+  spec, check or hyphenated name after the colon that it does not know, keeps the proof planned.
+- **Write one proof for each host.** ptah hears a one-word host beside another only when the adapter
+  lists it (`demos.devBoxes`, `terminal.refusedHosts`), the PR has a bullet that opens
+  `Bench run on <host>`, or the proof says "on `<host>`" and the PR reports a bench run there. Any other
+  host goes unheard, and the proof can read proven without it, or even beside its failure:
+  `the mistral bench run as well as the valley bench run` with nothing on the PR for valley, or
+  `bench run on mistral: holds; valley too` when valley's failure opens `Second bench run on valley:`.
+- **A proof still planned though the PR has evidence for something it names is named in the draft**,
+  with why. A spec counts only as a proof of its own, with nothing but its path, or beside a scenario
+  or a recording.
+- **A run by hand proves a safety item only from one exact form**, under "Verified locally":
+  `**Bench run on <host>: passed.**` or `**Scenario run of <name>: passed.**`, followed by what was
+  seen. The only results are `passed` and `failed`, and no other word in the bullet is read. A host
+  or a scenario proves an item only when everything there that seems to report a run of it is a
+  stated `passed`, in a bullet of its own: a `failed`, or any other form or place, such as
+  `**Bench run on <host>:**`, `Scenario run for <name>` or a nested or numbered item, stops them
+  all, a pass in the comparison included. The draft names each of those, with the form to write.
+  Below a fence, `<pre>`, `<details>` or comment that is never closed, a failed run is still heard and
+  a pass never counts.
 - **Every full-page screenshot and terminal recording is listed as too small to read** until
   `narration.json` points its slide at a crop in the deck's `crops/` folder: `content.focus` for a
   screenshot, `content.picture` for a recording.

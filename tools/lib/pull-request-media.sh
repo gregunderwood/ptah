@@ -173,6 +173,5 @@ post_marked_comment() {
 
 find_marked_comment() {
   local marker=$1
-  gh api --paginate "repos/{owner}/{repo}/issues/$PULL_REQUEST/comments" \
-    --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1
+  node "$TOOLS_ROOT/tools/showcase/find-marked-comment.mjs" "$PULL_REQUEST" "$marker"
 }

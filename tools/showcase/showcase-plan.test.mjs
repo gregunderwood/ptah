@@ -259,7 +259,7 @@ describe('validatePlan', () => {
       },
     });
     assert.deepEqual(validatePlan(buildPlan({ evidence: [misspelt] })), [
-      'evidence[0] (configuration-card): details has histroy, but takes only pages, mode, history',
+      'evidence[0] (configuration-card): details has histroy, but takes only pages, mode, history, clock, colorScheme',
     ]);
   });
 
@@ -326,6 +326,58 @@ describe('validatePlan', () => {
     assert.match(
       validatePlan(buildPlan({ evidence: [apiExamples] })).join('\n'),
       /requests\[0\] has headers/,
+    );
+  });
+
+  function checkScreenshotConditions(conditions) {
+    return validatePlan(
+      buildPlan({
+        evidence: [
+          buildScreenshots({
+            details: {
+              pages: ['nodes/sample-node'],
+              mode: 'after-only',
+              history: false,
+              ...conditions,
+            },
+          }),
+        ],
+      }),
+    ).join('\n');
+  }
+
+  it('takes a screenshots item’s clock and colour scheme', () => {
+    for (const clock of [
+      '2027-01-01T09:00:00-07:00',
+      '2027-01-01T16:00Z',
+      '2028-02-29T00:30+14:00',
+    ]) {
+      assert.equal(
+        checkScreenshotConditions({ clock, colorScheme: 'dark' }),
+        '',
+      );
+    }
+  });
+
+  it('refuses a clock with no UTC offset or no such date, and an unknown colour scheme', () => {
+    for (const clock of [
+      '2027-01-01',
+      '2027-01-01T09:00:00',
+      '2027-13-01T09:00:00Z',
+      '2027-02-30T09:00:00Z',
+      '2027-02-29T09:00:00Z',
+      '2027-01-01T09:00:00+15:00',
+      'tomorrow',
+      1767225600,
+    ]) {
+      assert.match(
+        checkScreenshotConditions({ clock }),
+        /details\.clock must be a date and time with its UTC offset/,
+      );
+    }
+    assert.match(
+      checkScreenshotConditions({ colorScheme: 'sepia' }),
+      /details\.colorScheme must be one of light, dark/,
     );
   });
 
@@ -666,6 +718,13 @@ describe('renderPlanComment', () => {
     assert.match(
       comment,
       /- \*\*Reviewers on Opus\.\*\* The send claims a cut-off line, a failsafe path the review must check\./,
+    );
+  });
+
+  it('promises no presentation to code with no showcase', () => {
+    assert.match(
+      renderPlanComment({ ...buildNoShowcasePlan(), kindOfWork: 'code' }),
+      /\*\*Code\.\*\* No presentation, at most 3 review rounds, /,
     );
   });
 

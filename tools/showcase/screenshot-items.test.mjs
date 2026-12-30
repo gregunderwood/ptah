@@ -7,6 +7,7 @@ import {
   buildScreenshotManifestItems,
   describeScreenshotsMarker,
   formatCaptureLine,
+  listStubbedItemIds,
   readScreenshotsMarkerId,
   selectScreenshotItems,
 } from './screenshot-items.mjs';
@@ -86,6 +87,8 @@ describe('selectScreenshotItems', () => {
         marker: '<!-- pr-screenshots:dashboard-before-after -->',
         isAfterOnly: false,
         hasHistory: false,
+        clock: null,
+        colorScheme: null,
         pages: ['dashboard'],
       },
       {
@@ -94,6 +97,8 @@ describe('selectScreenshotItems', () => {
         marker: '<!-- pr-screenshots:dashboard-after-only -->',
         isAfterOnly: true,
         hasHistory: false,
+        clock: null,
+        colorScheme: null,
         pages: ['dashboard'],
       },
       {
@@ -102,6 +107,8 @@ describe('selectScreenshotItems', () => {
         marker: '<!-- pr-screenshots:runtime-history -->',
         isAfterOnly: false,
         hasHistory: true,
+        clock: null,
+        colorScheme: null,
         pages: ['reports=reports/runtime', 'rooms'],
       },
     ]);
@@ -129,12 +136,57 @@ describe('selectScreenshotItems', () => {
   });
 });
 
+describe('a stubbed item', () => {
+  const STUBBED = {
+    ...buildPlanItem('rooms-refused', { pages: ['rooms'] }),
+    setup: 'Stub: the rooms are refused',
+  };
+  const plan = { ...PLAN, evidence: [...PLAN.evidence, STUBBED] };
+
+  it('is left out when every item is shot, and named', () => {
+    assert.ok(!selectScreenshotItems(plan).some(({ id }) => id === STUBBED.id));
+    assert.deepEqual(listStubbedItemIds(plan), [STUBBED.id]);
+  });
+
+  it('is taken when it is asked for', () => {
+    assert.deepEqual(
+      selectScreenshotItems(plan, [STUBBED.id]).map(({ id }) => id),
+      [STUBBED.id],
+    );
+  });
+
+  it('leaves nothing to shoot when every item is stubbed', () => {
+    assert.deepEqual(
+      selectScreenshotItems({ ...PLAN, evidence: [STUBBED] }),
+      [],
+    );
+  });
+});
+
 describe('formatCaptureLine', () => {
   it('gives the shell the id, app, marker, mode, history and pages, tab-separated', () => {
     const [item] = selectScreenshotItems(PLAN, ['runtime-history']);
     assert.equal(
       formatCaptureLine({ ...item, app: 'site' }),
-      'runtime-history\tsite\t<!-- pr-screenshots:runtime-history -->\tfalse\ttrue\treports=reports/runtime rooms',
+      'runtime-history\tsite\t<!-- pr-screenshots:runtime-history -->\tfalse\ttrue\t-\t-\treports=reports/runtime rooms',
+    );
+  });
+
+  it('gives the clock and colour scheme an item names', () => {
+    const plan = {
+      ...PLAN,
+      evidence: [
+        buildPlanItem('new-year', {
+          pages: ['rooms'],
+          clock: '2027-01-01T09:00:00-07:00',
+          colorScheme: 'dark',
+        }),
+      ],
+    };
+    const [item] = selectScreenshotItems(plan);
+    assert.match(
+      formatCaptureLine({ ...item, app: 'site' }),
+      /\t2027-01-01T09:00:00-07:00\tdark\trooms$/,
     );
   });
 
@@ -154,7 +206,7 @@ describe('formatCaptureLine', () => {
     });
     assert.equal(
       formatCaptureLine(item),
-      'pr-screenshots\tadmin\t<!-- pr-screenshots -->\ttrue\tfalse\tnodes/sample-node',
+      'pr-screenshots\tadmin\t<!-- pr-screenshots -->\ttrue\tfalse\t-\t-\tnodes/sample-node',
     );
   });
 });

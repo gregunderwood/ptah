@@ -261,6 +261,30 @@ describe('the reel plan', () => {
     assert.equal(screenshots.seconds, screenshotSeconds(true));
   });
 
+  it('says on ready-made screenshots that they were made elsewhere, stale or not', () => {
+    const readyMadeStoryboard = structuredClone(storyboard);
+    const scene = readyMadeStoryboard.scenes.find(
+      ({ id }) => id === SCREENSHOTS_ID,
+    );
+    scene.content.isReadyMade = true;
+    const planShots = () =>
+      findSegment(
+        planReel(readyMadeStoryboard, clipLasting(30)),
+        SCREENSHOTS_ID,
+      );
+
+    scene.evidence[0].isStale = false;
+    assert.equal(planShots().isReadyMade, true);
+    assert.match(planShots().title, /, made elsewhere$/);
+    assert.equal(planShots().screenshots.staleNote, 'Made elsewhere');
+
+    scene.evidence[0].isStale = true;
+    assert.match(
+      planShots().screenshots.staleNote,
+      /^Made elsewhere, posted at \w+, not at head abc1234$/,
+    );
+  });
+
   it('notes on a part when its evidence was captured at another commit than head', () => {
     const plan = planReel(storyboard, clipLasting(30));
     assert.match(
