@@ -59,4 +59,4 @@ jobs:
       - run: npm ci
 
       - name: Imports from a per-machine install
-        run: node --test tools/lib/project-imports.test.mjs tools/lib/ptah-import-resolver.test.mjs
+        run: node --test tools/lib/project-imports.test.mjs tools/lib/project-import-resolver.test.mjs

@@ -1,7 +1,7 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'node:module';
-import { resolveImport } from './ptah-import-resolver.mjs';
+import { resolveImport } from './project-import-resolver.mjs';
 
 const SETTINGS_SPECIFIER = 'ptah/walkthrough/settings';
 const SETTINGS_URL = new URL(
