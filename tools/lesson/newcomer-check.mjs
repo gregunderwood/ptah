@@ -19,12 +19,14 @@ const ANSWER_FORM = {
   partsNotFollowed: [],
 };
 
-// The middle of each line, before a press has taken its button away, and its end, when what it did shows.
+// Each button as it is pressed, or the middle of a line that presses none, and the line's end, when what it did shows.
 export function listPacketFrames(lines) {
-  return lines.flatMap(({ startsAt, seconds, say }) => [
-    { atSeconds: startsAt + seconds / 2, say },
-    { atSeconds: startsAt + seconds - FRAME_FROM_EDGE_SECONDS, say },
-  ]);
+  return lines.flatMap(({ startsAt, seconds, pressesAt, say }) => {
+    const middle = startsAt + seconds / 2;
+    const end = startsAt + seconds - FRAME_FROM_EDGE_SECONDS;
+    const beforeTheEnd = pressesAt.length > 0 ? pressesAt : [middle];
+    return [...beforeTheEnd, end].map((atSeconds) => ({ atSeconds, say }));
+  });
 }
 
 export function buildSheetArguments({ framePattern, sheetPattern }) {

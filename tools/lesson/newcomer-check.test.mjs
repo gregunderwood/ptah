@@ -16,9 +16,27 @@ const LESSON = {
     { title: 'Add it', hint: 'and see it join the list' },
   ],
   lines: [
-    { stepNumber: null, say: 'You will learn this.', startsAt: 0, seconds: 4 },
-    { stepNumber: 1, say: 'Type the note here.', startsAt: 4, seconds: 6 },
-    { stepNumber: 2, say: 'Press Add note.', startsAt: 10, seconds: 3 },
+    {
+      stepNumber: null,
+      say: 'You will learn this.',
+      startsAt: 0,
+      seconds: 4,
+      pressesAt: [],
+    },
+    {
+      stepNumber: 1,
+      say: 'Type the note here.',
+      startsAt: 4,
+      seconds: 6,
+      pressesAt: [],
+    },
+    {
+      stepNumber: 2,
+      say: 'Press Add note.',
+      startsAt: 10,
+      seconds: 3,
+      pressesAt: [12.1],
+    },
   ],
 };
 const ANSWER = {
@@ -103,10 +121,10 @@ describe('what a newcomer is given', () => {
     );
   });
 
-  it('pictures the middle and the end of each line', () => {
+  it('pictures each button as it is pressed, the middle of a line that presses none, and the end of each', () => {
     assert.deepEqual(
       listPacketFrames(LESSON.lines).map(({ atSeconds }) => atSeconds),
-      [2, 3.8, 7, 9.8, 11.5, 12.8],
+      [2, 3.8, 7, 9.8, 12.1, 12.8],
     );
   });
 });
