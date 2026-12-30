@@ -1,0 +1,27 @@
+{
+  "name": "fixture-slow-setup",
+  "repository": "fixture-slow-setup",
+  "evidenceKinds": ["screenshots", "api-examples"],
+  "gate": {
+    "commands": ["node --test"],
+    "checkName": "gate"
+  },
+  "app": {
+    "start": "node serve.mjs",
+    "readyPath": "/",
+    "apiReadyPath": "/api/boxes",
+    "ports": {
+      "screenshots": { "server": 8651, "web": 8650 },
+      "apiExamples": { "server": 8661, "web": 8660 }
+    }
+  },
+  "routes": {
+    "pages": [""],
+    "apiRoutes": [{ "method": "GET", "path": "/api/boxes" }]
+  },
+  "media": {
+    "stackName": "fixture-pr-media",
+    "region": "us-east-2",
+    "profile": "fixture"
+  }
+}

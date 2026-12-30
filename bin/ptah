@@ -8,9 +8,11 @@ readonly TOOLS_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." &
 
 declare -A NODE_COMMANDS=(
   [plan]="tools/showcase/plan-comment.mjs"
+  [handoff]="tools/showcase/handoff-command.mjs"
   [config]="tools/config/config-command.mjs"
   [statusline]="tools/statusline/statusline-command.mjs"
   [doctor]="tools/doctor/doctor.mjs"
+  [upgrade]="tools/release/upgrade.mjs"
   [typed-session]="tools/showcase/typed-session.mjs"
   [voice]="tools/showcase/voices/voice-command.mjs"
 )
@@ -56,9 +58,11 @@ fail_with_usage() {
     echo "Usage: ptah <command> [arguments...]"
     echo
     echo "  plan check|render|post|read     the issue's showcase plan"
+    echo "  handoff [<owner>/<repo>#]<n>    the latest handoff comment on an issue or PR"
     echo "  config check|show|shell         this project's ptah.config"
     echo "  statusline install              the context-size status line, in ~/.claude"
     echo "  doctor                          fail on a copied skill or tool, no plugin, ptah in CI, or nx building another checkout"
+    echo "  upgrade <tag> [--apply]         what moving ptah to a release would change here, and moving it"
     echo "  screenshots <pr> [page...]      before and after screenshots of the plan's items, or of pages"
     echo "  lesson <pr> | packet | answer   the plan's spoken lesson, and whether a newcomer can follow it"
     echo "  walkthrough <pr> [name...]      paced walkthrough videos of the plan's items, or of named ones"

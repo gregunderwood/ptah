@@ -6,8 +6,10 @@ import { splitSentences } from './markdown-text.mjs';
 import { ANSWER_LABELS, UNANSWERED_TEXT } from './review-rounds.mjs';
 import {
   INTRODUCES_VIDEO,
+  MADE_ELSEWHERE,
   ON_SCREEN_WORDS_AT_MOST,
   describeExchangeStatus,
+  describeReadyMadePosting,
   findWordyScenes,
   isPlannedProof,
   shortenCommit,
@@ -147,13 +149,13 @@ function renderProof(storyboard) {
 function describeCaptures(storyboard) {
   const head = `<code>${shortenCommit(storyboard.head)}</code>`;
   const references = listCaptureReferences(storyboard);
-  const earlier = references.filter(
-    ({ isCapturedAtHead }) => !isCapturedAtHead,
-  );
+  const readyMade = references.filter(({ isReadyMade }) => isReadyMade);
+  const captured = references.filter(({ isReadyMade }) => !isReadyMade);
+  const earlier = captured.filter(({ isCapturedAtHead }) => !isCapturedAtHead);
   if (references.length === 0) {
     return `The pull request’s current head is ${head}.`;
   }
-  if (earlier.length === 0) {
+  if (earlier.length === 0 && readyMade.length === 0) {
     return `Everything here was captured at ${head}, the pull request’s current head.`;
   }
   return [
@@ -166,6 +168,7 @@ function describeCaptures(storyboard) {
       earlier.filter(({ isStale }) => isStale),
       'and something they show has changed since',
     ),
+    describeReadyMade(readyMade),
   ]
     .filter(Boolean)
     .join(' ');
@@ -189,6 +192,17 @@ function describeEarlierCaptures(references, whatChanged) {
     .map(({ id, commit }) => `${id} at <code>${shortenCommit(commit)}</code>`)
     .join(', ');
   return `Captured earlier, ${whatChanged}: ${names}.`;
+}
+
+function describeReadyMade(references) {
+  if (references.length === 0) return '';
+  const names = references
+    .map(
+      (reference) =>
+        `${escapeHtml(reference.id)} (${describeReadyMadePosting(reference)})`,
+    )
+    .join(', ');
+  return `Made elsewhere, not captured by ptah: ${names}.`;
 }
 
 function renderStory(scenes) {
@@ -246,10 +260,10 @@ function renderScreenshots({ content }) {
   if (content.focus) return renderFocusedScreenshots(content);
   const sides = content.hasBefore
     ? [
-        ['before', 'Before'],
-        ['after', 'After'],
+        ['before', labelShot('Before', content)],
+        ['after', labelShot('After', content)],
       ]
-    : [['after', 'As it is now']];
+    : [['after', content.isReadyMade ? 'Made elsewhere' : 'As it is now']];
   return Object.keys(FORM_FACTORS).flatMap((formFactor) =>
     listShownParts(content, formFactor).flatMap((part) =>
       renderFigures(
@@ -300,15 +314,24 @@ function describeCrop(area, size) {
   return area && size ? { area, size } : null;
 }
 
-function renderFocusedScreenshots({ focus, phone, page }) {
+function labelShot(label, { isReadyMade }) {
+  return isReadyMade ? `${label}, ${MADE_ELSEWHERE}` : label;
+}
+
+function renderFocusedScreenshots(content) {
+  const { focus, phone, page } = content;
   return [
     ...renderFigures('desktop', [
-      { url: focus.url, caption: focus.label, alt: focus.alt },
+      {
+        url: focus.url,
+        caption: labelShot(focus.label, content),
+        alt: focus.alt,
+      },
     ]),
     ...renderFigures('phone', [
       {
         url: phone.after,
-        caption: 'On a phone',
+        caption: labelShot('On a phone', content),
         alt: `${page} at phone width, after`,
       },
     ]),

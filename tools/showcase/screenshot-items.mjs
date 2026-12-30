@@ -1,15 +1,25 @@
 // What ptah screenshots shoots, read from the showcase plan or its own arguments, and the manifest items it records.
 // Usage, from ptah screenshots: screenshot-items.mjs plan (--pull-request <pr> | --plan <file>) [--item <id>]... --out <items.json>
+//        screenshot-items.mjs take-images --items <items.json> --images <folder> --shots <folder>
 //        screenshot-items.mjs ad-hoc [--app <name>] [--after-only] [--history] --out <items.json> -- <page>...
-//        screenshot-items.mjs manifest --items <items.json> --shots <folder> --media-url <url> --commit <sha> --pull-request <pr>
-// plan and ad-hoc print one line per item for the shell: id, app, marker, after-only, history and the pages, tab-separated.
+//        screenshot-items.mjs manifest --items <items.json> --shots <folder> --media-url <url> --commit <sha> --pull-request <pr> [--images <folder>]
+// plan and ad-hoc print one line per item for the shell: id, app, marker, after-only, history, clock, colour scheme and the pages, tab-separated.
 
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { readCapturePlan, selectEvidence } from './capture-plan.mjs';
+import { findImageProblems, listImageNames } from './ready-made-images.mjs';
 import { recordManifestItems } from './showcase-manifest.mjs';
+import { STUB_SETUP_PREFIX } from './showcase-plan.mjs';
 import { findApp, loadProjectConfig } from '../config/project-config.mjs';
 
 export const SCREENSHOTS_KIND = 'screenshots';
@@ -20,6 +30,8 @@ export const SCREENSHOTS_MARKER_PREFIX = '<!-- pr-screenshots';
 const PLAN_ITEM_MARKER = /^<!-- pr-screenshots:([a-z0-9-]+) -->/;
 const PNG_EXTENSION = /\.png$/;
 const FIELD_SEPARATOR = '\t';
+// The shell reads the line split on tabs, which would swallow an empty field.
+const UNSET_FIELD = '-';
 
 export function describeScreenshotsMarker(id) {
   return id === AD_HOC_SCREENSHOTS_ID
@@ -44,14 +56,25 @@ export function selectScreenshotItems(plan, requestedIds = []) {
   }
   const chosen =
     requestedIds.length === 0
-      ? planned
+      ? planned.filter((planItem) => !isStubbed(planItem))
       : planned.filter((planItem) => requestedIds.includes(planItem.id));
-  if (chosen.length === 0) {
+  if (planned.length === 0) {
     throw new Error(
       `the plan for #${plan.issue} has no ${SCREENSHOTS_KIND} items`,
     );
   }
   return chosen.map(toCaptureItem);
+}
+
+// The app cannot reach a stubbed state by itself, so shooting its page would show something else under the item's name.
+export function listStubbedItemIds(plan) {
+  return selectEvidence(plan, SCREENSHOTS_KIND)
+    .filter(isStubbed)
+    .map((planItem) => planItem.id);
+}
+
+function isStubbed(planItem) {
+  return planItem.setup.startsWith(STUB_SETUP_PREFIX);
 }
 
 function toCaptureItem(planItem) {
@@ -61,6 +84,8 @@ function toCaptureItem(planItem) {
     marker: describeScreenshotsMarker(planItem.id),
     isAfterOnly: planItem.details.mode === 'after-only',
     hasHistory: Boolean(planItem.details.history),
+    clock: planItem.details.clock ?? null,
+    colorScheme: planItem.details.colorScheme ?? null,
     pages: planItem.details.pages,
   };
 }
@@ -72,6 +97,8 @@ export function buildAdHocItem(pages, { app = null, isAfterOnly, hasHistory }) {
     marker: AD_HOC_SCREENSHOTS_MARKER,
     isAfterOnly,
     hasHistory,
+    clock: null,
+    colorScheme: null,
     pages,
   };
 }
@@ -83,6 +110,8 @@ export function formatCaptureLine(item) {
     item.marker,
     item.isAfterOnly,
     item.hasHistory,
+    item.clock ?? UNSET_FIELD,
+    item.colorScheme ?? UNSET_FIELD,
     item.pages.join(' '),
   ].join(FIELD_SEPARATOR);
 }
@@ -91,7 +120,7 @@ export function formatCaptureLine(item) {
 export function buildScreenshotManifestItems(
   items,
   fileNamesById,
-  { mediaUrlBase, commit, capturedAt },
+  { mediaUrlBase, commit, capturedAt, isReadyMade = false },
 ) {
   return items.map((item) => {
     const files = Object.fromEntries(
@@ -109,6 +138,7 @@ export function buildScreenshotManifestItems(
       commentMarker: item.marker,
       pages: item.pages,
       files,
+      ...(isReadyMade ? { isReadyMade } : {}),
       summary: `${Object.keys(files).length} screenshots`,
     };
   });
@@ -119,10 +149,35 @@ async function writePlannedItems(options) {
     pullRequest: options['pull-request'],
     planFile: options.plan,
   });
+  if (options.item.length === 0) warnOfStubbedItems(plan);
   await writeCaptureItems(
     options.out,
     selectScreenshotItems(plan, options.item),
   );
+}
+
+function warnOfStubbedItems(plan) {
+  for (const id of listStubbedItemIds(plan)) {
+    console.error(
+      `  ${id} is not shot: its state comes from stubbed responses. Shoot it from those, then post the images with ptah screenshots --images <folder> --item ${id} <pr>`,
+    );
+  }
+}
+
+function takeReadyMadeImages(options) {
+  const [item] = JSON.parse(readFileSync(options.items, 'utf8'));
+  const problems = findImageProblems(item, options.images);
+  if (problems.length > 0) {
+    throw new Error(
+      `the images in ${options.images} do not fit ${item.id}:\n${problems.map((problem) => `- ${problem}`).join('\n')}`,
+    );
+  }
+  const shotsFolder = join(options.shots, item.id);
+  mkdirSync(shotsFolder, { recursive: true });
+  for (const imageName of listImageNames(item)) {
+    copyFileSync(join(options.images, imageName), join(shotsFolder, imageName));
+    console.log(`  ${item.id}: ${imageName}`);
+  }
 }
 
 async function writeAdHocItems(options, pages) {
@@ -156,6 +211,7 @@ function recordShotItems(options) {
     mediaUrlBase: options['media-url'],
     commit: options.commit,
     capturedAt: new Date().toISOString(),
+    isReadyMade: Boolean(options.images),
   });
   console.log(
     `  ${recordManifestItems(Number(options['pull-request']), manifestItems)}`,
@@ -172,6 +228,7 @@ function listShots(folder) {
 const COMMANDS = {
   plan: (options) => writePlannedItems(options),
   'ad-hoc': (options, pages) => writeAdHocItems(options, pages),
+  'take-images': (options) => takeReadyMadeImages(options),
   manifest: (options) => recordShotItems(options),
 };
 
@@ -185,12 +242,13 @@ const OPTIONS = {
   history: { type: 'boolean' },
   items: { type: 'string' },
   shots: { type: 'string' },
+  images: { type: 'string' },
   'media-url': { type: 'string' },
   commit: { type: 'string' },
 };
 
 const USAGE =
-  'Usage: screenshot-items.mjs plan (--pull-request <pr> | --plan <file>) [--item <id>]... --out <items.json> | ad-hoc [--app <name>] [--after-only] [--history] --out <items.json> -- <page>... | manifest --items <items.json> --shots <folder> --media-url <url> --commit <sha> --pull-request <pr>';
+  'Usage: screenshot-items.mjs plan (--pull-request <pr> | --plan <file>) [--item <id>]... --out <items.json> | ad-hoc [--app <name>] [--after-only] [--history] --out <items.json> -- <page>... | take-images --items <items.json> --images <folder> --shots <folder> | manifest --items <items.json> --shots <folder> --media-url <url> --commit <sha> --pull-request <pr> [--images <folder>]';
 
 async function main() {
   const [command, ...rest] = process.argv.slice(2);

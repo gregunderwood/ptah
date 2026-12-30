@@ -24,6 +24,7 @@ export const REVIEW_ROUND_CAPS = {
 };
 export const CAPTURE_TIMINGS = ['pre-review', 'now'];
 export const SCREENSHOT_MODES = ['before-after', 'after-only'];
+export const COLOR_SCHEMES = ['light', 'dark'];
 export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 export const KINDS_TAKING_AN_APP = [
   'screenshots',
@@ -36,6 +37,9 @@ const STUBBED_STATE_TOOL = "The smoke test's stubbed API";
 
 const KEBAB_CASE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const LOOKS_LIKE_PATH = /^[\w./-]+\/[\w.-]+$/;
+// A clock with no UTC offset would mean another moment on each machine.
+const CLOCK =
+  /^(?<day>\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/;
 const VITEST_SPEC = /\.(?:spec|test)\.[cm]?[jt]sx?$/;
 const API_PATH_PREFIX = '/';
 const PLAN_FENCE = new RegExp(
@@ -59,7 +63,7 @@ const CAPTURE_TIMING_LABELS = {
 };
 
 const DETAILS_KEYS = {
-  screenshots: ['pages', 'mode', 'history'],
+  screenshots: ['pages', 'mode', 'history', 'clock', 'colorScheme'],
   walkthrough: ['script'],
   'api-examples': ['requests'],
   'red-green': ['specs'],
@@ -379,7 +383,34 @@ function checkScreenshotDetails(details) {
   if (typeof details.history !== 'boolean') {
     problems.push('details.history must be true or false');
   }
+  if (details.clock !== undefined && !isClock(details.clock)) {
+    problems.push(
+      'details.clock must be a date and time with its UTC offset, such as 2027-01-01T09:00:00-07:00',
+    );
+  }
+  if (
+    details.colorScheme !== undefined &&
+    !COLOR_SCHEMES.includes(details.colorScheme)
+  ) {
+    problems.push(
+      `details.colorScheme must be one of ${COLOR_SCHEMES.join(', ')} when given`,
+    );
+  }
   return problems;
+}
+
+function isClock(clock) {
+  if (!isFilledString(clock)) return false;
+  const day = CLOCK.exec(clock)?.groups.day;
+  return Boolean(day && !Number.isNaN(Date.parse(clock)) && isCalendarDay(day));
+}
+
+// Date.parse takes 30 February for 2 March.
+function isCalendarDay(day) {
+  const moment = new Date(`${day}T00:00:00Z`);
+  return (
+    !Number.isNaN(moment.getTime()) && moment.toISOString().startsWith(day)
+  );
 }
 
 function checkWalkthroughDetails(details) {
@@ -579,7 +610,11 @@ function describeScreenshots(details) {
   const mode =
     details.mode === 'after-only' ? 'after only' : 'before and after';
   const history = details.history ? ', with seeded history' : '';
-  return `${formatCodeList(details.pages)} at desktop and phone, ${mode}${history}`;
+  const clock = details.clock ? `, with the clock at ${details.clock}` : '';
+  const colorScheme = details.colorScheme
+    ? `, in the ${details.colorScheme} colour scheme`
+    : '';
+  return `${formatCodeList(details.pages)} at desktop and phone, ${mode}${history}${clock}${colorScheme}`;
 }
 
 function describeApiExamples(details) {

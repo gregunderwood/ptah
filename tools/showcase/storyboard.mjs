@@ -88,8 +88,14 @@ const SLIDE_ID_LENGTH_AT_MOST = 64;
 const RESERVED_SLIDE_IDS = ['cover'];
 const CHECK_WORDS_AT_MOST = 30;
 const CONVENTIONAL_PREFIX = /^\w+(\([^)]*\))?!?:\s*/;
-const CLOSING_KEYWORD =
-  /^\s*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#\d+\.?\s*$/i;
+const REFERENCE = String.raw`(?:#\d+|\[#\d+\]\(\S+\)|https:\/\/\S+\/(?:pull|issues)\/\d+)`;
+const LINK_TO_OTHER_WORK = new RegExp(
+  String.raw`(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of|stacked on)\s+${REFERENCE}(?:(?:,|,?\s+and)\s+${REFERENCE})*|merge (?:that|those) first`,
+  'gi',
+);
+const ONLY_PUNCTUATION = /^[\s>*_.,;]*$/;
+// Said wherever a ready-made image is shown, since nothing tells which commit it shows.
+export const MADE_ELSEWHERE = 'made elsewhere';
 // The home page has no name of its own, so its files are named -desktop-before and so on.
 const SCREENSHOT_KEY = /^(.*)-(desktop|phone)-(before|after)$/;
 const HOME_PAGE_ARGUMENT = '/';
@@ -217,6 +223,7 @@ export function buildStoryboard(inputs) {
     lesson: buildLesson(context),
     scenes,
     stale,
+    readyMade: listReadyMadeEvidence(context),
     recaptureCommands: [...new Set(stale.map((item) => item.command))],
     captured: (inputs.evidence ?? []).map((item) => item.id),
     leftOut: listLeftOutEvidence(context, scenes),
@@ -401,7 +408,8 @@ export function describeExchangeStatus(exchange) {
 // changedFilesSinceCapture maps each capture commit to `git diff --name-only <capture> <head>`, or to null when the commit cannot be found.
 export function findStaleReason(context, item) {
   if (isCapturedAt(item, context.headSha)) return null;
-  if (!item.commit) return 'no capture commit is recorded';
+  const occasion = item.isReadyMade ? 'posting' : 'capture';
+  if (!item.commit) return `no ${occasion} commit is recorded`;
   const capturedAt = shortenCommit(item.commit);
   const listDependencies = EVIDENCE_DEPENDENCIES[item.kind];
   if (!listDependencies) return `captured at ${capturedAt}, not at head`;
@@ -409,7 +417,7 @@ export function findStaleReason(context, item) {
   if (changedFiles === undefined)
     return `the changes since ${capturedAt} are unknown`;
   if (changedFiles === null)
-    return `capture commit ${capturedAt} cannot be found`;
+    return `${occasion} commit ${capturedAt} cannot be found`;
   const dependencies = listDependencies(context, item);
   const isSafetyProof = isRecordingUsedAsProof(context, item);
   const changedDependencies = changedFiles.filter(
@@ -532,11 +540,34 @@ function listStaleEvidence(context) {
         id: item.id,
         kind: item.kind,
         commit: item.commit ?? null,
-        reason,
+        ...(item.isReadyMade ? { isReadyMade: true } : {}),
+        reason: item.isReadyMade ? `${MADE_ELSEWHERE}, ${reason}` : reason,
         command: describeRecapture(context, item),
       },
     ];
   });
+}
+
+// Its commit is only what head was when it was posted, so a reader is never told it was captured there.
+function listReadyMadeEvidence(context) {
+  return context.evidence
+    .filter((item) => item.isReadyMade)
+    .map((item) => ({
+      id: item.id,
+      commit: item.commit ?? null,
+      isStale: isStale(context, item),
+    }));
+}
+
+export function listStaleCaptures(storyboard) {
+  return storyboard.stale.filter((item) => !item.isReadyMade);
+}
+
+export function describeReadyMadePosting({ commit, isStale: hasChanged }) {
+  const posted = `posted at ${commit ? shortenCommit(commit) : 'an unknown commit'}`;
+  return hasChanged
+    ? `${posted}, and what it shows may have changed since`
+    : posted;
 }
 
 function describeRecapture(context, item) {
@@ -549,7 +580,8 @@ function describeRecapture(context, item) {
 function describeScreenshotsRecapture(context, item) {
   const pullRequest = context.pullRequest.number;
   if (findSameIdPlanItem(context, item)) {
-    return `ptah screenshots ${describePlanOption(context)}--item ${item.id} ${pullRequest}`;
+    const imagesOption = item.isReadyMade ? '--images <folder> ' : '';
+    return `ptah screenshots ${describePlanOption(context)}${imagesOption}--item ${item.id} ${pullRequest}`;
   }
   return `ptah screenshots ${describeScreenshotOptions(context, item)}${pullRequest} ${listRecapturePages(context, item).join(' ')}`;
 }
@@ -823,6 +855,7 @@ function describeFreshness(context, item) {
     commit: item.commit ?? null,
     isStale: isStale(context, item),
     isCapturedAtHead: isCapturedAt(item, context.headSha),
+    ...(item.isReadyMade ? { isReadyMade: true } : {}),
   };
 }
 
@@ -899,10 +932,14 @@ function readWhyParagraph(body) {
   const firstProse = paragraphs.find(
     (paragraph) =>
       paragraph !== '' &&
-      !CLOSING_KEYWORD.test(paragraph) &&
+      !isOnlyLinksToOtherWork(paragraph) &&
       !paragraph.startsWith('#'),
   );
   return firstProse ? toPlainText(firstProse) : '';
+}
+
+function isOnlyLinksToOtherWork(paragraph) {
+  return ONLY_PUNCTUATION.test(paragraph.replace(LINK_TO_OTHER_WORK, ''));
 }
 
 function buildEvidenceScenes(context, kinds) {
@@ -939,23 +976,50 @@ function buildScreenshotScenes(context, item) {
       findPageArgument(context, item, group.page),
     );
     const proves =
-      planItem?.proves ??
-      `Screenshots of ${pagePath}, taken on this PR by ptah screenshots${context.plan ? ', though its showcase plan did not list them' : ''}.`;
-    const sides = hasBefore
-      ? 'Before is the merge-base and after is this PR'
-      : 'Taken at this PR’s head';
+      planItem?.proves ?? describeUnplannedShots(context, item, pagePath);
     return createScene({
       id: `${item.id}-${group.page}`,
       act: ACTS.seeIt,
       layout: 'screenshots',
       onScreen: planItem
         ? makeHeadline(planItem.proves, ON_SCREEN_WORDS_AT_MOST)
-        : `${pagePath}, ${hasBefore ? 'before and after' : 'as it is now'}`,
-      narration: `${proves} ${sides}, at desktop and phone width, on a throwaway local stack.`,
+        : `${pagePath}, ${describeShownSides(item, hasBefore)}`,
+      narration: `${proves} ${describeScreenshotSource(item, hasBefore)}`,
       evidence: [referToEvidence(context, item)],
-      content: { ...group, page: pagePath, hasBefore },
+      content: {
+        ...group,
+        page: pagePath,
+        hasBefore,
+        ...(item.isReadyMade ? { isReadyMade: true } : {}),
+      },
     });
   });
+}
+
+function describeUnplannedShots(context, item, pagePath) {
+  const source = item.isReadyMade
+    ? 'made elsewhere'
+    : 'taken on this PR by ptah screenshots';
+  const planNote = context.plan
+    ? ', though its showcase plan did not list them'
+    : '';
+  return `Screenshots of ${pagePath}, ${source}${planNote}.`;
+}
+
+function describeShownSides(item, hasBefore) {
+  if (item.isReadyMade) return 'in images made elsewhere';
+  return hasBefore ? 'before and after' : 'as it is now';
+}
+
+// Nothing tells which commit a ready-made image shows, so its narration claims none.
+function describeScreenshotSource(item, hasBefore) {
+  if (item.isReadyMade) {
+    return 'These images, at desktop and phone width, were made elsewhere, and are shown as they were given.';
+  }
+  const sides = hasBefore
+    ? 'Before is the merge-base and after is this PR'
+    : 'Taken at this PR’s head';
+  return `${sides}, at desktop and phone width, on a throwaway local stack.`;
 }
 
 // Said before the video plays, so it tells the viewer what to look for and leaves what happens to the video.

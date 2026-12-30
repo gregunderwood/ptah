@@ -472,6 +472,47 @@ describe('the proof below it', () => {
     assert.doesNotMatch(buildTerminalPage({}), /poster="[^"]+terminal\.png"/);
   });
 
+  it('says which images were made elsewhere, apart from what was captured', () => {
+    const madeElsewhere = renderEdited((edited) => {
+      const scene = findScene(edited, 'pr-screenshots-nodes-sample-node');
+      Object.assign(scene.evidence[0], {
+        isReadyMade: true,
+        isStale: true,
+        commit: '0ddc0de',
+      });
+    });
+    assert.match(
+      madeElsewhere,
+      /Made elsewhere, not captured by ptah: pr-screenshots \(posted at 0ddc0de, and what it shows may have changed since\)/,
+    );
+    assert.doesNotMatch(
+      madeElsewhere,
+      /Captured earlier[^.]*pr-screenshots|Everything here was captured/,
+    );
+  });
+
+  it('labels ready-made images as made elsewhere, whole, cropped or alone', () => {
+    const renderShots = (change) =>
+      findPart(
+        renderEdited((edited) => {
+          const { content } = findScene(
+            edited,
+            'pr-screenshots-nodes-sample-node',
+          );
+          Object.assign(content, { isReadyMade: true, ...change });
+        }),
+        'The node page shows each line with its cut-off level',
+      );
+    const whole = renderShots({});
+    assert.match(whole, />Before, made elsewhere</);
+    assert.match(whole, />After, made elsewhere, on a phone</);
+    const focus = { url: 'crops/a.png', alt: 'A card', label: 'After: a card' };
+    assert.match(renderShots({ focus }), />After: a card, made elsewhere</);
+    const alone = renderShots({ hasBefore: false });
+    assert.match(alone, />Made elsewhere</);
+    assert.doesNotMatch(alone, /As it is now/);
+  });
+
   it('escapes markup in what it shows', () => {
     assert.equal(escapeHtml('<b> & </b>'), '&lt;b&gt; &amp; &lt;/b&gt;');
     const page = renderEdited((edited) => {

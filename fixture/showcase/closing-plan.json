@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "issue": 1,
+  "audience": "developers and product owners",
+  "kindOfWork": "code",
+  "models": {
+    "builder": {
+      "model": "opus",
+      "reason": "A new command and a new page, each with its own spec, is more than a change in one place."
+    },
+    "reviewer": {
+      "model": "sonnet",
+      "reason": "Listing notes reaches no auth, infrastructure or safety path."
+    }
+  },
+  "noShowcase": false,
+  "story": {
+    "before": "Nobody was told when the notes close, or that they could not be read.",
+    "change": "A page says when the notes close, and the notes page says when it cannot be read.",
+    "why": "Nobody is surprised by an empty page."
+  },
+  "lesson": {
+    "whyNone": "A visitor only reads the closing notice, so there is nothing to teach."
+  },
+  "evidence": [
+    {
+      "id": "before-closing",
+      "kind": "screenshots",
+      "proves": "On the day before, the page says the notes will close.",
+      "setup": "",
+      "capture": "pre-review",
+      "details": {
+        "pages": ["closing"],
+        "mode": "after-only",
+        "history": false,
+        "clock": "2026-12-31T12:00:00Z"
+      }
+    },
+    {
+      "id": "after-closing-dark",
+      "kind": "screenshots",
+      "proves": "On the day itself, the page says the notes have closed, in the dark colour scheme too.",
+      "setup": "",
+      "capture": "pre-review",
+      "details": {
+        "pages": ["closing"],
+        "mode": "after-only",
+        "history": false,
+        "clock": "2027-01-01T12:00:00Z",
+        "colorScheme": "dark"
+      }
+    },
+    {
+      "id": "notes-unavailable",
+      "kind": "screenshots",
+      "proves": "When the notes cannot be read, the page says so.",
+      "setup": "Stub: the notes file cannot be read",
+      "capture": "pre-review",
+      "details": {
+        "pages": ["notes"],
+        "mode": "after-only",
+        "history": false
+      }
+    }
+  ],
+  "buildObligations": [
+    "A stubbed page for notes that cannot be read, at stubbed/notes.html."
+  ]
+}

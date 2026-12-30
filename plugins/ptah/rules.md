@@ -93,8 +93,8 @@ says how each step applies there: run `ptah config show` to read it.
    Round 3 is the last round, or round 2 for a docs-only change, and rounds after the first review
    only what changed since the round before.
 6. **Present** with the `ptah:present` skill: one page, a short lesson and then the proof, built from
-   the plan and the evidence. A
-   docs-only change has none, and is ready to merge once review ends.
+   the plan and the evidence. A change with no showcase has none, and is ready to merge once review
+   ends.
 7. **Hand off** with the `ptah:handoff` skill, then start a fresh session for the next piece of
    work.
 

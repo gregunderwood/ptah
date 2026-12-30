@@ -534,6 +534,38 @@ describe('two planned screenshot items over the same pages (#301)', () => {
     );
   });
 
+  it('says ready-made images were made elsewhere, never that they show the PR, and asks for them again when stale', () => {
+    const readyMadeStoryboard = buildStoryboard({
+      ...buildInputs({ plan, comments: [] }),
+      evidence: [
+        {
+          ...buildReportScreenshots('report-loading-state'),
+          commit: OLD_COMMIT,
+          isReadyMade: true,
+        },
+      ],
+    });
+    const [scene] = readyMadeStoryboard.scenes.filter(({ id }) =>
+      id.startsWith('report-loading-state-'),
+    );
+    assert.match(
+      scene.narration,
+      /were made elsewhere, and are shown as they were given\.$/,
+    );
+    assert.doesNotMatch(scene.narration, /merge-base|this PR|throwaway/);
+    assert.equal(scene.content.isReadyMade, true);
+    assert.equal(scene.evidence[0].isReadyMade, true);
+    assert.match(readyMadeStoryboard.stale[0].reason, /^made elsewhere, /);
+    assert.doesNotMatch(readyMadeStoryboard.stale[0].reason, /captured?\b/);
+    assert.deepEqual(readyMadeStoryboard.readyMade, [
+      { id: 'report-loading-state', commit: OLD_COMMIT, isStale: true },
+    ]);
+    assert.equal(
+      readyMadeStoryboard.stale[0].command,
+      'ptah screenshots --images <folder> --item report-loading-state 270',
+    );
+  });
+
   it('recaptures the loading state from its own plan item', () => {
     const staleStoryboard = buildStoryboard({
       ...buildInputs({ plan, comments: [] }),
@@ -639,7 +671,53 @@ describe('a story told from the description', () => {
       'Nodes were configured by hand.',
     );
   });
+
+  const WHY = 'Nodes were configured by hand.';
+  const OPENINGS_BEFORE_THE_WHY = {
+    'a stacked notice, then the issue it closes':
+      'Stacked on #240; merge that first.\n\nCloses #244.',
+    'a stacked notice on the line above the issue it closes':
+      'Stacked on #240; merge that first.\nCloses #244.',
+    'a stacked notice with Windows line ends':
+      'Stacked on #240; merge that first.\r\n\r\nCloses #244.',
+    'a stacked notice and the issue it closes on one line':
+      'Stacked on #240; merge that first. Closes #244.',
+    'a notice naming two PRs':
+      'Stacked on #240 and #241; merge those first.\n\nCloses #244.',
+    'a stacked notice in bold': '**Stacked on #240; merge that first.**',
+    'a stacked notice as a quote': '> Stacked on #240; merge that first.',
+    'a stacked notice that gives the PR by its address':
+      'Stacked on https://github.com/example/notes/pull/240; merge that first.',
+    'a stacked notice that links the PR':
+      'Stacked on [#240](https://github.com/example/notes/pull/240).',
+    'the issue it is part of': 'Part of #244.',
+  };
+  for (const [opening, text] of Object.entries(OPENINGS_BEFORE_THE_WHY)) {
+    it(`takes the reason from after ${opening}`, () => {
+      const problem = tellProblemFromBody(`${text}\n\n${WHY}\n`);
+      assert.equal(problem.narration, WHY);
+      assert.equal(problem.onScreen, 'Nodes were configured by hand');
+    });
+  }
+
+  for (const reason of [
+    'Stacked on #240, which adds the form, this saves what it holds.',
+    'Part of #244 was left out, so nodes were configured by hand.',
+  ]) {
+    it(`keeps a reason that only opens like a link: ${reason}`, () => {
+      assert.equal(
+        tellProblemFromBody(`Closes #244.\n\n${reason}\n`).narration,
+        reason,
+      );
+    });
+  }
 });
+
+function tellProblemFromBody(body) {
+  const inputs = buildInputs({ plan: null });
+  const pullRequest = { ...inputs.pullRequest, body };
+  return findScene(buildStoryboard({ ...inputs, pullRequest }), 'problem');
+}
 
 describe('a moved page', () => {
   it('is read back in pr-screenshots.sh’s before=after form', () => {

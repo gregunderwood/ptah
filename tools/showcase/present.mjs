@@ -46,6 +46,8 @@ import { readChangedFilesSinceCapture } from './capture-changes.mjs';
 import {
   WORDS_SPOKEN_PER_SECOND,
   buildStoryboard,
+  describeReadyMadePosting,
+  listStaleCaptures,
   shortenCommit,
 } from './storyboard.mjs';
 import { LESSON_KIND } from '../lesson/lesson-evidence.mjs';
@@ -230,10 +232,18 @@ export function renderPresentationSection(storyboard, deckUrl) {
     `**[Open the presentation](${deckUrl})**: ${describeContents(storyboard.lesson)}. Built at \`${shortenCommit(storyboard.head)}\` on ${describeBuildTime(storyboard.builtAt)}.`,
     ...describeLessonCheck(storyboard.lesson),
   ];
-  if (storyboard.stale.length > 0) {
+  const staleCaptures = listStaleCaptures(storyboard);
+  if (staleCaptures.length > 0) {
     lines.push(
       '',
-      `Changed since capture and not recaptured: ${storyboard.stale.map((item) => `\`${item.id}\` at \`${shortenCommit(item.commit ?? 'unknown')}\``).join(', ')}.`,
+      `Changed since capture and not recaptured: ${staleCaptures.map((item) => `\`${item.id}\` at \`${shortenCommit(item.commit ?? 'unknown')}\``).join(', ')}.`,
+    );
+  }
+  const readyMade = storyboard.readyMade ?? [];
+  if (readyMade.length > 0) {
+    lines.push(
+      '',
+      `Made elsewhere, not captured by ptah: ${readyMade.map((item) => `\`${item.id}\` (${describeReadyMadePosting(item)})`).join(', ')}.`,
     );
   }
   if (storyboard.leftOut.length > 0) {
@@ -711,11 +721,11 @@ export function describeEvidenceFreshness(storyboard) {
   }
   if (storyboard.stale.length === 0) {
     return [
-      'Every evidence item is current: nothing it shows has changed since its capture.',
+      'Every evidence item is current: nothing it shows has changed since it was captured or posted.',
     ];
   }
   return [
-    '\nStale: something it shows changed since its capture. Recapture, then run present again:',
+    '\nStale: something it shows changed since it was captured or posted. Recapture, then run present again:',
     ...storyboard.stale.map(
       (item) => `  ${item.id} (${item.kind}): ${item.reason}`,
     ),

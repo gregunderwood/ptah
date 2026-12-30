@@ -1,0 +1,12 @@
+{
+  "pullRequest": {
+    "number": 102,
+    "title": "feat(notes): count the notes left to do",
+    "body": "Stacked on #101; merge that first.\n\nCloses #2.\n\nNobody could tell how many notes were left without counting them.\n\n## What changed\n\n- **The list ends with a count.** It gives the notes left to do.\n\n## Verified locally\n\n- **The gate passed.** node --test.\n\n## After merge\n\n- Nothing to deploy.",
+    "headSha": "abc1234def5678abc1234def5678abc1234def56",
+    "headBranch": "2-count-notes",
+    "url": "https://github.com/owner/fixture-notes/pull/102"
+  },
+  "manifest": "stacked-manifest.json",
+  "comments": []
+}

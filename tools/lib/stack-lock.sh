@@ -1,10 +1,15 @@
 # Sourced by the capture tools, after console.sh and failure.sh: one run at a time on each throwaway stack.
 # The caller sets PROJECT_ROOT and TOOL_NAME, and PULL_REQUEST when it captures for a PR; locks are kept per project, by PTAH_PROJECT_NAME.
 
+readonly STACK_LOCK_TOOLS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 readonly DEFAULT_STACK_LOCK_WAIT_SECONDS=2700
 readonly STACK_LOCK_OWNER_POLL_SECONDS=0.2
 readonly STACK_HOLDER_NAME_RETRY_SECONDS=0.2
 readonly STACK_HOLDER_NAME_ATTEMPTS=10
+readonly EMPTY_LEFTOVER_FIELD="-"
+# The project, its app, the checkout and the command, before the variables.
+readonly STOP_COMMAND_FIELDS_AT_LEAST=4
+readonly APP_VARIABLE='^PTAH_[A-Z_]+='
 readonly PROCESS_GROUP_STOP_ATTEMPTS=20
 readonly PROCESS_GROUP_STOP_POLL_SECONDS=0.5
 
@@ -15,7 +20,7 @@ take_stack_lock() {
   fi
   local lock_file
   lock_file="$(stack_lock_dir)/$stack.lock"
-  mkdir -p "$(dirname "$lock_file")"
+  require_private_stack_dir
   local lock_descriptor
   exec {lock_descriptor}>>"$lock_file"
   wait_for_stack_lock "$stack" "$lock_file" "$lock_descriptor"
@@ -34,11 +39,29 @@ is_stack_lock_held_by_caller() {
 }
 
 stack_lock_dir() {
+  echo "$(private_runtime_dir)/${PTAH_PROJECT_NAME:-ptah}"
+}
+
+private_runtime_dir() {
   if [[ -n "${XDG_RUNTIME_DIR:-}" && -d "$XDG_RUNTIME_DIR" ]]; then
-    echo "$XDG_RUNTIME_DIR/${PTAH_PROJECT_NAME:-ptah}"
+    echo "$XDG_RUNTIME_DIR"
   else
-    echo "/tmp/${PTAH_PROJECT_NAME:-ptah}"
+    echo "/tmp/ptah-$UID"
   fi
+}
+
+# What a killed run left is cleared up from a file here, so nobody else may be able to write one.
+require_private_stack_dir() {
+  local dir
+  for dir in "$(private_runtime_dir)" "$(stack_lock_dir)"; do
+    mkdir -m 700 "$dir" 2>/dev/null || true
+    is_own_dir "$dir" || fail "$dir is not a folder of yours, so what it says a killed run left cannot be trusted. Remove it, or set XDG_RUNTIME_DIR to a folder of your own."
+    chmod 700 "$dir"
+  done
+}
+
+is_own_dir() {
+  [[ -d "$1" && ! -L "$1" && -O "$1" ]]
 }
 
 wait_for_stack_lock() {
@@ -88,6 +111,32 @@ remember_stack_database() {
   remember_stack_leftover database "$container" "$user" "$database"
 }
 
+# Kept as fields, never as a command line: the app's stop command itself is read again from the project's config.
+# The command is written down only so that one that cannot be run can be named.
+remember_stack_stop_command() {
+  local checkout=$1
+  local environment=("${@:2}")
+  local fields=() field
+  for field in "${PTAH_PROJECT_ROOT:-$checkout}" "${PTAH_APP_NAME:-}" "$checkout" "$PTAH_APP_STOP" "${environment[@]}"; do
+    fields+=("$(encode_leftover_field "$field")")
+  done
+  remember_stack_leftover stop-command "${fields[*]}"
+}
+
+encode_leftover_field() {
+  if [[ -n "$1" ]]; then printf '%s' "$1" | base64 -w0; else echo "$EMPTY_LEFTOVER_FIELD"; fi
+}
+
+decode_leftover_field() {
+  [[ "$1" == "$EMPTY_LEFTOVER_FIELD" ]] || base64 -d <<<"$1"
+}
+
+# Run by the tool itself, so nothing runs it again once the app has stopped.
+forget_stack_stop_command() {
+  [[ -n "${PTAH_STACK_LEFTOVERS:-}" ]] || return 0
+  sed -i '/^stop-command /d' "$PTAH_STACK_LEFTOVERS"
+}
+
 remember_stack_leftover() {
   [[ -n "${PTAH_STACK_LEFTOVERS:-}" ]] || return 0
   echo "$*" >>"$PTAH_STACK_LEFTOVERS"
@@ -117,15 +166,21 @@ hand_stack_lock_to_watcher() {
 }
 
 # Run by the watcher, and by the next holder in case the watcher was killed along with its run.
+# The watcher has nobody to tell of a stop command that failed, so it stays listed for the next holder to try and to name.
 clear_stack_leftovers() {
   local leftovers_file=$1
   [[ -s "$leftovers_file" ]] || return 0
+  if [[ -L "$leftovers_file" || ! -O "$leftovers_file" ]]; then
+    fail "$leftovers_file is not a file of yours, so what it says a killed run left cannot be trusted. Remove it."
+  fi
+  local failed_stop_commands=()
   stop_leftover_process_groups "$leftovers_file"
+  run_leftover_stop_commands "$leftovers_file"
   drop_leftover_databases "$leftovers_file"
-  : >"$leftovers_file"
+  printf '%s\n' "${failed_stop_commands[@]}" | sed '/^$/d' >"$leftovers_file"
 }
 
-# Servers before databases, so no connection holds a database open while it is dropped.
+# Servers before the rest, so no connection holds a database open while it is dropped.
 stop_leftover_process_groups() {
   local leftovers_file=$1
   local kind process_group
@@ -134,6 +189,66 @@ stop_leftover_process_groups() {
       stop_process_group "$process_group"
     fi
   done <"$leftovers_file"
+}
+
+run_leftover_stop_commands() {
+  local leftovers_file=$1
+  local kind fields
+  while read -r kind fields <&3; do
+    [[ "$kind" == stop-command ]] || continue
+    # shellcheck disable=SC2086
+    run_leftover_stop_command $fields </dev/null 3<&- || failed_stop_commands+=("$kind $fields")
+  done 3<"$leftovers_file"
+}
+
+run_leftover_stop_command() {
+  local decoded=() field decoded_field
+  for field in "$@"; do
+    decoded_field="$(decode_leftover_field "$field" 2>/dev/null)" || break
+    decoded+=("$decoded_field")
+  done
+  if [[ $# -lt $STOP_COMMAND_FIELDS_AT_LEAST || ${#decoded[@]} -ne $# ]]; then
+    echo "${TOOL_NAME:-ptah}: ignored a stop command left by a killed run, since it was not written by ptah" >&2
+    return 0
+  fi
+  local project_root="${decoded[0]}" app_name="${decoded[1]}" checkout="${decoded[2]}" recorded_command="${decoded[3]}"
+  local environment=("${decoded[@]:4}")
+  local stop_command
+  if stop_command="$(read_app_stop_command "$project_root" "$app_name")" &&
+    are_app_variables "${environment[@]}" &&
+    (cd "$checkout" && env "PTAH_PROJECT_ROOT=$project_root" "${environment[@]}" bash -c "$stop_command"); then
+    return 0
+  fi
+  echo "${TOOL_NAME:-ptah}: a run that was killed may have left something running. Its app's stop command could not be run in $checkout; run it by hand: $(describe_command_to_paste "$recorded_command" "${environment[@]}")" >&2
+  return 1
+}
+
+describe_command_to_paste() {
+  local command=$1
+  local assignment assignments=()
+  for assignment in "${@:2}"; do
+    ! are_app_variables "$assignment" || assignments+=("${assignment%%=*}=$(quote_for_shell "${assignment#*=}")")
+  done
+  echo "${assignments[*]}${assignments[*]:+ }bash -c $(quote_for_shell "$command")"
+}
+
+quote_for_shell() {
+  echo "${1@Q}"
+}
+
+read_app_stop_command() {
+  local project_root=$1 app_name=$2
+  local settings
+  settings="$(PTAH_PROJECT_ROOT="$project_root" node "$STACK_LOCK_TOOLS_ROOT/tools/config/config-command.mjs" shell ${app_name:+--app "$app_name"})" ||
+    return 1
+  (eval "$settings" && echo "$PTAH_APP_STOP")
+}
+
+are_app_variables() {
+  local assignment
+  for assignment in "$@"; do
+    [[ "$assignment" =~ $APP_VARIABLE ]] || return 1
+  done
 }
 
 drop_leftover_databases() {
