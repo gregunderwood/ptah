@@ -23,6 +23,7 @@
       "area": "plugin, skills and rules",
       "paths": [".claude-plugin/", "plugins/ptah/"]
     },
+    { "area": "container image", "paths": ["Dockerfile", "docker/"] },
     { "area": "fixture project", "paths": ["fixture/"] },
     { "area": "checks", "paths": ["scripts/", ".github/workflows/"] }
   ],

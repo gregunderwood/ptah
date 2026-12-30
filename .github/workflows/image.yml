@@ -1,0 +1,90 @@
+name: Image
+
+on:
+  pull_request:
+    paths:
+      - .dockerignore
+      - .github/workflows/image.yml
+      - Dockerfile
+      - bin/**
+      - docker/**
+      - package.json
+      - plugins/**
+      - tools/**
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  build:
+    name: image (${{ matrix.architecture }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: amd64
+            runner: ubuntu-24.04
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      BUILT_IMAGE: built-image:${{ matrix.architecture }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: The release tag names the package's version
+        if: github.event_name == 'push'
+        run: test "$GITHUB_REF_NAME" = "v$(jq --raw-output .version package.json)"
+
+      - run: docker build --tag "$BUILT_IMAGE" .
+
+      - run: docker/smoke-test.sh "$BUILT_IMAGE"
+
+      - name: Save the image that passed, so that is the one published
+        if: github.event_name == 'push'
+        run: docker save "$BUILT_IMAGE" | gzip > image.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: image-${{ matrix.architecture }}
+          path: image.tar.gz
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+
+      - name: Sign in to the registry
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$REGISTRY_TOKEN"
+
+      - name: Push each architecture, then the release tag that joins them
+        run: |
+          for architecture in amd64 arm64; do
+            docker load --input "image-$architecture/image.tar.gz"
+            docker tag "built-image:$architecture" "$IMAGE:$GITHUB_REF_NAME-$architecture"
+            docker push "$IMAGE:$GITHUB_REF_NAME-$architecture"
+          done
+          docker buildx imagetools create --tag "$IMAGE:$GITHUB_REF_NAME" \
+            "$IMAGE:$GITHUB_REF_NAME-amd64" "$IMAGE:$GITHUB_REF_NAME-arm64"

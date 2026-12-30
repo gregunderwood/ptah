@@ -1,0 +1,9 @@
+*
+!.claude-plugin
+!LICENSE.txt
+!README.md
+!bin
+!docker
+!package.json
+!plugins
+!tools

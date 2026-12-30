@@ -9,6 +9,8 @@ import { splitIntoSimpleCommands } from './shell-words.mjs';
 
 const PROTECTED_BRANCH = 'main';
 const GIT_WAIT_MILLISECONDS = 2000;
+const CONFIRM_OPTION = '--confirm';
+const NO_OBJECTION = '{}';
 
 const LINE_START = String.raw`(?:^|\\n)\s*`;
 const ATTRIBUTION_PATTERNS = [
@@ -371,6 +373,17 @@ function readHookInput() {
   return JSON.parse(readFileSync(0, 'utf8'));
 }
 
+function judgeHookInput(input) {
+  const command = input?.tool_input?.command;
+  if (input?.tool_name !== 'Bash' || typeof command !== 'string') return null;
+  return findRefusal(command, input.cwd ?? process.cwd());
+}
+
+// Tells a caller that the command was judged and allowed, which silence cannot.
+function confirmNoObjection() {
+  process.stdout.write(NO_OBJECTION);
+}
+
 function denyToolCall(reason) {
   process.stdout.write(
     JSON.stringify({
@@ -386,11 +399,9 @@ function denyToolCall(reason) {
 function main() {
   // Any fault lets the command run, so the guard can never stop a session.
   try {
-    const input = readHookInput();
-    const command = input?.tool_input?.command;
-    if (input?.tool_name !== 'Bash' || typeof command !== 'string') return;
-    const refusal = findRefusal(command, input.cwd ?? process.cwd());
+    const refusal = judgeHookInput(readHookInput());
     if (refusal) denyToolCall(refusal);
+    else if (process.argv.includes(CONFIRM_OPTION)) confirmNoObjection();
   } catch {
     return;
   }

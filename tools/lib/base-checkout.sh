@@ -1,4 +1,4 @@
-# Sourced by ptah screenshots and the showcase capture tools, after tools/lib/console.sh; the caller sets PROJECT_ROOT.
+# Sourced by ptah screenshots and the showcase capture tools, after tools/lib/console.sh and tools/lib/failure.sh; the caller sets PROJECT_ROOT.
 
 BASE_CHECKOUT=""
 BASE_WORKTREE=""
@@ -16,6 +16,11 @@ find_pull_request_merge_base() {
 find_local_merge_base() {
   local base_reference=$1
   git -C "$PROJECT_ROOT" merge-base HEAD "$base_reference"
+}
+
+# The Docker launcher sets the reason when its container cannot reach the folder beside the repo.
+require_base_worktree_allowed() {
+  [[ -z "${PTAH_BASE_WORKTREE_REFUSAL:-}" ]] || fail "$PTAH_BASE_WORKTREE_REFUSAL"
 }
 
 # Beside the repo, not in /tmp: node_modules is hard-linked, which needs the same filesystem.

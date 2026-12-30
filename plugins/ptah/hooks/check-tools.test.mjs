@@ -35,6 +35,7 @@ const HOOK_AND_PTAH_COMMANDS_BESIDES_TIMEOUT = [
   'readlink',
 ];
 const INSTALL_COMMAND = `npm install -g github:gregunderwood/ptah#v${PLUGIN_VERSION}`;
+const LAUNCHER_INSTALL_COMMAND = `mkdir -p ~/.local/bin && docker run --rm ghcr.io/gregunderwood/ptah:v${PLUGIN_VERSION} cat /ptah/launcher > ~/.local/bin/ptah.new && test -s ~/.local/bin/ptah.new && chmod +x ~/.local/bin/ptah.new && mv -f ~/.local/bin/ptah.new ~/.local/bin/ptah`;
 
 let pathFolder;
 
@@ -50,12 +51,29 @@ function runHookWithPathFolder() {
   });
 }
 
+function runHookWithOnlyTheCommandsItNeeds() {
+  for (const command of HOOK_AND_PTAH_COMMANDS_BESIDES_TIMEOUT) {
+    symlinkSync(
+      join(SYSTEM_COMMANDS_FOLDER, command),
+      join(pathFolder, command),
+    );
+  }
+  return spawnSync(join(SYSTEM_COMMANDS_FOLDER, 'bash'), [CHECK_TOOLS_HOOK], {
+    encoding: 'utf8',
+    env: { PATH: pathFolder },
+  });
+}
+
 function makePathFolder() {
   pathFolder = mkdtempSync(join(tmpdir(), 'ptah-check-tools-'));
 }
 
 function writeStandInPtah(script) {
-  const standIn = join(pathFolder, 'ptah');
+  writeStandIn('ptah', script);
+}
+
+function writeStandIn(name, script) {
+  const standIn = join(pathFolder, name);
   writeFileSync(standIn, `#!/usr/bin/env bash\n${script}\n`);
   chmodSync(standIn, EXECUTABLE_FILE_MODE);
 }
@@ -71,6 +89,7 @@ describe('the session start check of the ptah tools', () => {
 
   it('names the install command for the plugin tag when no ptah is on the PATH', () => {
     makePathFolder();
+    writeStandIn('npm', '');
     const outcome = runHookWithPathFolder();
     assert.equal(outcome.status, 0, outcome.stderr);
     assert.match(
@@ -86,6 +105,7 @@ describe('the session start check of the ptah tools', () => {
 
   it('names both versions and the install command when the tools are another version', () => {
     makePathFolder();
+    writeStandIn('npm', '');
     writeStandInPtah('echo 0.1.9');
     const outcome = runHookWithPathFolder();
     assert.equal(outcome.status, 0, outcome.stderr);
@@ -97,23 +117,26 @@ describe('the session start check of the ptah tools', () => {
     assert.ok(outcome.stdout.includes(`\`${INSTALL_COMMAND}\``));
   });
 
+  it('names the launcher install where there is no npm', () => {
+    makePathFolder();
+    const outcome = runHookWithOnlyTheCommandsItNeeds();
+    assert.equal(outcome.status, 0, outcome.stderr);
+    assert.ok(outcome.stdout.includes(`\`${LAUNCHER_INSTALL_COMMAND}\``));
+  });
+
+  it('names the launcher install where the ptah on the PATH is the launcher, npm or not', () => {
+    makePathFolder();
+    writeStandIn('npm', '');
+    writeStandInPtah('echo 0.1.9 # from ghcr.io/gregunderwood/ptah:v0.1.9');
+    const outcome = runHookWithPathFolder();
+    assert.equal(outcome.status, 0, outcome.stderr);
+    assert.ok(outcome.stdout.includes(`\`${LAUNCHER_INSTALL_COMMAND}\``));
+  });
+
   it('reads the version where coreutils timeout is missing, as on macOS', () => {
     makePathFolder();
     symlinkSync(PTAH_COMMAND, join(pathFolder, 'ptah'));
-    for (const command of HOOK_AND_PTAH_COMMANDS_BESIDES_TIMEOUT) {
-      symlinkSync(
-        join(SYSTEM_COMMANDS_FOLDER, command),
-        join(pathFolder, command),
-      );
-    }
-    const outcome = spawnSync(
-      join(SYSTEM_COMMANDS_FOLDER, 'bash'),
-      [CHECK_TOOLS_HOOK],
-      {
-        encoding: 'utf8',
-        env: { PATH: pathFolder },
-      },
-    );
+    const outcome = runHookWithOnlyTheCommandsItNeeds();
     assert.equal(outcome.status, 0, outcome.stderr);
     assert.equal(outcome.stdout, '');
   });

@@ -58,6 +58,7 @@ main() {
   trap remove_work_dir EXIT
   choose_items
   require_each_app_configured
+  require_base_worktree_if_needed
 
   shoot_each_app
   publish_screenshots
@@ -99,6 +100,13 @@ require_each_app_configured() {
   for app in $(list_item_apps); do
     use_app "$app"
     require_screenshots_configured
+  done
+}
+
+require_base_worktree_if_needed() {
+  local is_after_only
+  for is_after_only in "${ITEM_IS_AFTER_ONLY[@]}"; do
+    [[ "$is_after_only" == true ]] || require_base_worktree_allowed
   done
 }
 

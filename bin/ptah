@@ -13,6 +13,7 @@ declare -A NODE_COMMANDS=(
   [doctor]="tools/doctor/doctor.mjs"
   [typed-session]="tools/showcase/typed-session.mjs"
   [voice]="tools/showcase/voices/voice-command.mjs"
+  [guard-command]="plugins/ptah/hooks/guard-commands.mjs"
 )
 
 declare -A SHELL_COMMANDS=(
@@ -70,6 +71,7 @@ fail_with_usage() {
     echo "  demo [--local] <name>           a demo file's recorded clips as one narrated video"
     echo "  voice check | setup [--sample <wav>]  the narration's voices on this machine, and installing the local one"
     echo "  media-deploy                    create or update the PR media bucket"
+    echo "  guard-command                   the plugin's command guard, given a hook's input"
     echo "  --version                       the installed ptah's version"
   } >&2
   exit 2
