@@ -21,6 +21,8 @@ import { setTimeout as pause } from 'node:timers/promises';
 
 const SETTLE_CHECK_MILLISECONDS = 50;
 const SETTLE_AT_MOST_MILLISECONDS = 2000;
+// Playwright reads a timeout of 0 as no limit.
+const SHORTEST_TIMEOUT_MILLISECONDS = 1;
 
 function distanceBetween(from, to) {
   return Math.hypot(to.x - from.x, to.y - from.y);
@@ -188,11 +190,25 @@ export class Director {
 
   // The wait is watched where it happens, a time-lapse too, under the caption that says what is happening.
   async playWaitFor(step) {
-    const box = await this.bringIntoView(step.target(this.page));
-    const fromMilliseconds = this.elapsedMilliseconds();
-    await this.caption.keepClearOf(box);
-    await expect(step.target(this.page)).toContainText(step.text, {
+    const target = step.target(this.page);
+    const wasOnPage = await target.isVisible();
+    const lookedFromMilliseconds = this.elapsedMilliseconds();
+    await target.waitFor({
+      state: 'visible',
       timeout: step.timeoutMilliseconds,
+    });
+    const lookedForMilliseconds =
+      this.elapsedMilliseconds() - lookedFromMilliseconds;
+    const box = await this.bringIntoView(target);
+    const fromMilliseconds = wasOnPage
+      ? this.elapsedMilliseconds()
+      : lookedFromMilliseconds;
+    await this.caption.keepClearOf(box);
+    await expect(target).toContainText(step.text, {
+      timeout: Math.max(
+        step.timeoutMilliseconds - lookedForMilliseconds,
+        SHORTEST_TIMEOUT_MILLISECONDS,
+      ),
     });
     const toMilliseconds = this.elapsedMilliseconds();
     const timelapse = step.isTimelapse
