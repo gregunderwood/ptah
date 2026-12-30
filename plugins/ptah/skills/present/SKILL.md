@@ -13,8 +13,8 @@ never from anything made up. How the pieces fit is in [the showcase
 reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#presenting-a-pr). Follow these steps in order.
 
 A PR whose showcase plan says `"kindOfWork": "docs-only"` is never presented. `ptah present`
-refuses it, `--draft` and `stale` included, and says whether its review has ended, at round 2 at
-the latest. Tell the user it is ready to merge once it has, and stop.
+refuses it, as it does any plan with `"noShowcase": true`, `--draft` and `stale` included, and says
+whether its review has ended, at round 2 for docs-only at the latest. Tell the user it is ready to merge once it has, and stop.
 
 The page is built on the plan's `models.builder.model`, since presenting writes rather than
 reviews. With no plan, say which model and why when starting it.
@@ -58,9 +58,9 @@ as **stale** the evidence a commit since its capture changed a file of, with why
 files the adapter's `evidenceDependencies` name for each kind, any evidence it left out, and a
 warning for any picture or video the media folder does not answer for, or any crop that is not in
 `deck/crops/`. It also prints each Verified locally bullet that says something was not run, which
-the page never shows as verified, each one that may say so, for you to judge, each bench run that
-proves nothing, with why, each safety proof no capture shows, and each picture shrunk to fit the
-page, for step 3.
+the page never shows as verified, each one that may say so, for you to judge, each bench or scenario
+run that proves nothing, with why, each safety proof still planned, with why when the PR has evidence
+for it, and each picture shrunk to fit the page, for step 3.
 
 **If it says no newcomer has followed the lesson yet**, do the newcomer check now, as the
 `ptah:open-pr` skill's step 4 describes, then gather again with `--fresh`. A PR planned before
@@ -103,8 +103,9 @@ leads. A lead that names what a check guards against ("A spec that proves nothin
 say what was checked instead. Keep `onScreen` to 12 words; the render refuses more. Never add a claim
 the evidence does not show: a safety proof no capture shows reads as planned, and its rule as not proven yet. A bench proof counts only
 from a "Verified locally" bullet that opens `**Bench run on <host>: passed.**` for a proof naming
-that host, with no bench run on it that `failed` or has another form, and a spec proof only from
-the red-green spec at exactly its path; ask the author to write that form rather than reading a proof from prose.
+that host, with no bench run on it that `failed` or has another form, a scenario played by hand
+from `**Scenario run of <name>: passed.**` in the same way, and a spec proof only from the red-green
+spec at exactly its path; ask the author to write that form rather than reading a proof from prose.
 
 The lesson's words are not here: they are in its script, and changing one means recording it again.
 

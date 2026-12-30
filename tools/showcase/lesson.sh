@@ -21,6 +21,7 @@ readonly RENDER_LESSON="$TOOLS_ROOT/tools/lesson/render-lesson.mjs"
 source "$TOOLS_ROOT/tools/lib/console.sh"
 source "$TOOLS_ROOT/tools/lib/failure.sh"
 source "$TOOLS_ROOT/tools/lib/ffmpeg.sh"
+source "$TOOLS_ROOT/tools/lib/project-imports.sh"
 source "$TOOLS_ROOT/tools/lib/pull-request-media.sh"
 source "$TOOLS_ROOT/tools/lib/stack-lock.sh"
 
@@ -47,6 +48,7 @@ main() {
 record_lesson() {
   parse_arguments "$@"
   cd "$PROJECT_ROOT"
+  require_ptah_imports_supported
   require_publishing_ready
   local ffmpeg_path ffprobe_path
   ffmpeg_path="$(find_ffmpeg)"
@@ -121,7 +123,7 @@ shoot_lesson() {
   load_app_config "$APP_NAME"
   say "Photographing $LESSON_NAME$(describe_on_app)"
   PTAH_RECORDINGS_FOLDER="$WORK_DIR" \
-    bash -c "$PTAH_WALKTHROUGHS_RECORD"' "$@"' _ "$LESSON_SCRIPT" >"$WORK_DIR/stack.log" 2>&1 ||
+    run_with_ptah_imports bash -c "$PTAH_WALKTHROUGHS_RECORD"' "$@"' _ "$LESSON_SCRIPT" >"$WORK_DIR/stack.log" 2>&1 ||
     fail_with_log "the lesson could not be played on the app" stack.log
   grep -E "^$LESSON_NAME: " "$WORK_DIR/stack.log" || true
   [[ -d "$WORK_DIR/$LESSON_NAME" ]] ||
