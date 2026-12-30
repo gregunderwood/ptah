@@ -19,6 +19,7 @@ import { pathToFileURL } from 'node:url';
 import { SPOKEN_CAPTIONS_FILE, SPOKEN_VIDEO_NOTE } from './spoken-captions.mjs';
 import { readCapturePlan, selectEvidence } from './capture-plan.mjs';
 import { findApp, loadProjectConfig } from '../config/project-config.mjs';
+import { isLessonScript } from '../lesson/lesson-files.mjs';
 
 const PLAYER_PAGE = 'index.html';
 const PLAYER_DATA = 'videos.json';
@@ -194,7 +195,7 @@ export function buildManifestItems(
       mp4: `${mediaUrlBase}/${video.file}`,
       gif: `${mediaUrlBase}/${video.gif}`,
       player: `${mediaUrlBase}/${PLAYER_PAGE}`,
-      poster: `${mediaUrlBase}/${video.posters[video.posters.length - 1]}`,
+      poster: `${mediaUrlBase}/${video.posters[0]}`,
       chapters: `${mediaUrlBase}/${video.chapters}`,
       captions: `${mediaUrlBase}/${video.captions}`,
       stills: video.posters.map((poster) => `${mediaUrlBase}/${poster}`),
@@ -361,7 +362,10 @@ function listEveryWalkthrough(projectRoot, walkthroughApps) {
     walkthroughApps.requestedApp,
   );
   return readdirSync(join(projectRoot, layout.folder))
-    .filter((fileName) => fileName.endsWith(layout.suffix))
+    .filter(
+      (fileName) =>
+        fileName.endsWith(layout.suffix) && !isLessonScript(fileName, layout),
+    )
     .map((fileName) => basename(fileName, layout.suffix))
     .sort();
 }

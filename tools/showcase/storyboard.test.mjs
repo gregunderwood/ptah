@@ -1926,7 +1926,7 @@ describe('a screenshots item for the home page', () => {
 
 describe('a capture no slide can be made from', () => {
   const REASON =
-    'captured, but its picture, video or data could not be read, so it has no slide';
+    'captured, but its picture, video or data could not be read, so it is not on the page';
 
   it('is named as left out when the plan has it', () => {
     const storyboard = buildStoryboard(

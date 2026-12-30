@@ -76,7 +76,7 @@ of the bullet contradicts is **blocking**.
   red-green spec that could not load at the base**, needs the author's record under Verified locally
   that it failed with the behaviour broken on purpose, as the `ptah:open-pr` skill's step 4 says. Run
   it yourself if you doubt it. A missing record is **important**. So is a bug fix's red-green spec that
-  could not load at the base, whatever the record says. A deck that calls an ordinary spec or a CI job
+  could not load at the base, whatever the record says. A page that calls an ordinary spec or a CI job
   planned is not a finding.
 
 If the change needs evidence the plan lacks, add it to the plan, then rate its absence important.
@@ -86,12 +86,14 @@ are rendered from the JSON:
 ```bash
 mkdir -p dist/showcase/plans
 ptah plan read <issue> > dist/showcase/plans/<issue>.json
-# add the item, keeping every existing id
+# add the item, keeping every existing id, and a lesson if the plan has none
 ptah plan check dist/showcase/plans/<issue>.json
 ptah plan post <issue> dist/showcase/plans/<issue>.json
 ```
 
-`post` updates the issue's plan comment in place.
+`post` updates the issue's plan comment in place. A plan posted before lessons has no `lesson`, and
+`check` asks for one: when the PR's author planned none, add `{ "whyNone": "…" }` with the true reason,
+and rate a lesson the change plainly needs as a finding.
 
 If the issue has no plan, check instead for screenshots if the PR changes what a page shows, and a
 video if it is about interaction or adds or changes an end-to-end spec.
@@ -198,9 +200,9 @@ open until they decide:
 - **They want it fixed**: fix it and answer `**Fixed.**`.
 - **They want it left, or moved to an issue of its own**: open the issue if they want one, and
   answer `**Declined.**`, quoting their decision and naming the issue. `ptah present` never
-  runs past a declined finding, so this PR goes to merge without a deck.
+  runs past a declined finding, so this PR goes to merge without a presentation.
 
-When every blocking and important finding is answered fixed, the deck shows that review stopped
+When every blocking and important finding is answered fixed, the page shows that review stopped
 at the round-3 cap.
 
 ## Once a round finds only nits
@@ -221,11 +223,11 @@ A PR whose plan says `"noShowcase": true`, as every docs-only plan does, has no 
 its loop ends it is ready to merge.
 
 Once the loop has ended for any other PR, with a round that found nothing, a `Nits addressed`, or
-an answered round 3, build the deck with the `ptah:present` skill. One with a round-3 finding
-declined at the cap goes to merge without a deck. With no plan, the deck tells the story from the PR
-body. Either way it shows the checks and what review hardened. If `ptah present` says review has not
-ended, it names the round and why: fix the comment's format or finish the loop, never present around
-it. Then, if a reel is wanted, make it with `ptah reel`, as that skill's last step says.
+an answered round 3, build the presentation with the `ptah:present` skill. One with a round-3 finding
+declined at the cap goes to merge without a presentation. With no plan, the page tells the story from
+the PR body. Either way it shows the checks and what review hardened. If `ptah present` says review has
+not ended, it names the round and why: fix the comment's format or finish the loop, never present
+around it. Then, if a reel is wanted, make it with `ptah reel`, as that skill's last step says.
 
-The deck's link goes in the PR's description, under `## Presentation`. If a commit follows it, even a
+The page's link goes in the PR's description, under `## Presentation`. If a commit follows it, even a
 merge of the base branch, present again so the section names the current head.

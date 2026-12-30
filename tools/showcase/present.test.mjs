@@ -18,10 +18,12 @@ import {
   describeEvidenceFreshness,
   describeGateProblem,
   describeLeftOut,
+  describeLongStatements,
   describeNotRun,
   describePicturesToCrop,
   describePresentPaths,
   describeHeadProblem,
+  describeLessonProblem,
   describeStoryboardProblem,
   describeUnclearChecks,
   describeUncountedRuns,
@@ -195,20 +197,40 @@ describe('the Presentation section', () => {
   const deckUrl = 'https://media.example/pr/270/deck/index.html';
   const section = renderPresentationSection(storyboard, deckUrl);
 
-  it('links the deck, with its slides, the commit it covers and when it was built', () => {
-    const slides = storyboard.scenes.length + 1;
+  function renderSectionWith(lesson) {
+    return renderPresentationSection({ ...storyboard, lesson }, deckUrl);
+  }
+
+  it('links the page, with the commit it covers and when it was built', () => {
     assert.ok(
       section.startsWith(
-        `## Presentation\n\n**[Open the presentation](${deckUrl})**: ${slides} slides, built at \`abc1234\` on 2026-12-02 at 08:00 UTC.`,
+        `## Presentation\n\n**[Open the presentation](${deckUrl})**: what changed, and the proof for reviewers. Built at \`abc1234\` on 2026-12-02 at 08:00 UTC.`,
       ),
     );
-    assert.doesNotMatch(section, /private|Share menu|PowerPoint|claude\.ai/);
+    assert.doesNotMatch(section, /slide|Play all|speaker notes/);
   });
 
-  it('says how to hear the deck, move through it and see the notes', () => {
-    assert.match(section, /Play all reads it aloud/);
-    assert.match(section, /arrow keys or a swipe/);
-    assert.match(section, /N shows the speaker notes/);
+  it('says what the lesson is, and that a newcomer followed it', () => {
+    const taught = renderSectionWith({
+      video: 'lesson.mp4',
+      durationSeconds: 110,
+      newcomer: { note: 'A reader named all 2 steps, in order.' },
+    });
+    assert.match(
+      taught,
+      /: a two-minute lesson that shows how it works, with the proof for reviewers below it\./,
+    );
+    assert.match(
+      taught,
+      /\*\*Newcomer check:\*\* A reader named all 2 steps, in order\./,
+    );
+  });
+
+  it('gives the plan’s reason when there is no lesson', () => {
+    assert.match(
+      renderSectionWith({ whyNone: 'Nothing a person does changes.' }),
+      /\*\*No lesson:\*\* Nothing a person does changes\./,
+    );
   });
 
   it('says ready-made images were made elsewhere, never that they were captured at a commit', () => {
@@ -242,6 +264,45 @@ describe('the Presentation section', () => {
       section,
       /`send-walkthrough` \(planned, but nothing on the PR/,
     );
+  });
+});
+
+describe('whether a lesson may be published', () => {
+  const taught = { video: 'lesson.mp4', newcomer: { hasPassed: true } };
+
+  function findProblem(changes) {
+    return describeLessonProblem({
+      pullRequest: 270,
+      lesson: taught,
+      leftOut: [],
+      ...changes,
+    });
+  }
+
+  it('lets one through that a newcomer followed', () => {
+    assert.equal(findProblem(), null);
+  });
+
+  it('refuses one no newcomer has followed, naming what to run', () => {
+    assert.match(
+      findProblem({ lesson: { video: 'lesson.mp4', newcomer: null } }),
+      /no newcomer has followed the lesson yet\. Run ptah lesson packet 270/,
+    );
+  });
+
+  it('refuses a page whose planned lesson was never recorded', () => {
+    assert.match(
+      findProblem({
+        lesson: { whyNone: null },
+        leftOut: [{ id: 'lesson', kind: 'lesson' }],
+      }),
+      /the plan has a lesson, and none is on the PR/,
+    );
+  });
+
+  it('lets a pull request through that was planned before lessons', () => {
+    assert.equal(findProblem({ lesson: undefined }), null);
+    assert.equal(findProblem({ lesson: { whyNone: null } }), null);
   });
 });
 
@@ -672,15 +733,28 @@ describe('what the draft tells the presenter', () => {
     assert.equal(lines.length, 3);
     assert.match(
       lines[1],
-      /^ {2}pr-screenshots-nodes-sample-node: the desktop screenshot, drawn at 44% of its size at most\. Set content\.focus, from https:/,
+      /^ {2}pr-screenshots-nodes-sample-node: the desktop screenshot, shown at 43% of its size\. Set content\.focus, from https:/,
     );
     assert.match(
       lines[2],
-      /^ {2}agent-update: the terminal recording, drawn at 52% of its size at most\. Set content\.picture, from https:/,
+      /^ {2}agent-update: the terminal recording, shown at 58% of its size\. Set content\.picture, from https:/,
     );
   });
 
-  it('stops naming a picture once its slide points at a crop', () => {
+  it('warns of a part that shows only a title and speaks for over ten seconds', () => {
+    const say = (count) => 'word '.repeat(count).trim();
+    const scenes = [
+      { id: 'problem', layout: 'statement', narration: say(40) },
+      { id: 'change', layout: 'statement', narration: say(20) },
+      { id: 'agent-update', layout: 'terminal', narration: say(90) },
+    ];
+
+    assert.deepEqual(describeLongStatements({ scenes }), [
+      'warning: problem shows only a title, and speaks for about 16 s. Keep it to 10 s in narration.json',
+    ]);
+  });
+
+  it('stops naming a picture once the page points at a crop', () => {
     const storyboard = buildStoryboard(buildCropInputs());
     findSceneById(storyboard, SCREENSHOTS_SCENE).content.focus = {
       url: 'crops/card.png',

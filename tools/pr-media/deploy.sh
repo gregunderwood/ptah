@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ptah media-deploy
-# Creates or updates the S3 bucket that holds PR media, named by the project's ptah config, then prints where it is.
+# Creates or updates the S3 bucket that holds PR media and demos, named by the project's ptah config, then prints where it is.
 # When and how to use it: the ptah README.
 
 set -euo pipefail
@@ -28,7 +28,7 @@ deploy_stack() {
     --stack-name "$MEDIA_STACK_NAME" \
     --template-file "$TEMPLATE" \
     --capabilities CAPABILITY_IAM \
-    --parameter-overrides "RetentionDays=$MEDIA_RETENTION_DAYS" "MediaRoot=$(media_root)" \
+    --parameter-overrides "RetentionDays=$MEDIA_RETENTION_DAYS" "MediaRoot=$(media_root)" "DemoRoot=$(demo_root)" \
     --no-fail-on-empty-changeset
 }
 

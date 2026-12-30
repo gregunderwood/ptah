@@ -15,6 +15,7 @@ import {
   findProjectPlanWarnings,
 } from './project-plan-rules.mjs';
 import { describeBuildReadiness } from './design-check.mjs';
+import { findMissingLesson } from './plan-lesson.mjs';
 import { keepTrustedComments } from './trusted-comments.mjs';
 import { loadProjectConfig } from '../config/project-config.mjs';
 import { findProjectRoot } from '../config/project-root.mjs';
@@ -213,6 +214,15 @@ function readPlanFile(planFile) {
   return assertValidPlan(parsePlanFile(planFile));
 }
 
+function readNewPlanFile(planFile) {
+  const plan = readPlanFile(planFile);
+  const problems = findMissingLesson(plan);
+  if (problems.length === 0) return plan;
+  throw new Error(
+    `the showcase plan is not complete:\n- ${problems.join('\n- ')}`,
+  );
+}
+
 function parsePlanFile(planFile) {
   try {
     return JSON.parse(readFileSync(planFile, 'utf8'));
@@ -222,7 +232,7 @@ function parsePlanFile(planFile) {
 }
 
 async function checkPlanFile(planFile) {
-  const plan = readPlanFile(planFile);
+  const plan = readNewPlanFile(planFile);
   const config = await loadProjectConfig();
   for (const warning of findProjectPlanWarnings(plan, config)) {
     console.warn(`warning: ${warning}. Fine only if the issue adds it.`);
@@ -249,7 +259,7 @@ async function postPlanFile(issueArgument, planFile) {
   const issueNumber = parseIssueNumber(issueArgument);
   const outcome = await publishPlan(
     issueNumber,
-    readPlanFile(planFile),
+    readNewPlanFile(planFile),
     gitHubIssueComments,
   );
   console.log(

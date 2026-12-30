@@ -157,6 +157,8 @@ const STEP_PERFORMERS = {
   wait: (step, session) => session.waitFor(step.text),
   timelapse: (step, session) => session.waitFor(step.text),
   say: () => {},
+  start: () => {},
+  stop: () => {},
   key: pressKey,
   pause: (step, session, context) =>
     context.pause(step.seconds * MILLISECONDS_PER_SECOND),

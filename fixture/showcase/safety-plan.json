@@ -19,6 +19,9 @@
     "change": "The owner of a note can delete it, and anyone else is refused.",
     "why": "The list stays short without letting one person remove another's notes."
   },
+  "lesson": {
+    "whyNone": "The fixture app has no button to delete a note, so there is nothing to teach."
+  },
   "evidence": [
     {
       "id": "stranger-refused",

@@ -42,7 +42,7 @@ The tools need:
   `setsid`;
 - Chrome, for screenshots, terminal sessions, walkthroughs, the reel and demos;
 - `@playwright/test` in the project and Node 22.15 or later, for walkthroughs, which are Playwright
-  tests written with `ptah/walkthrough`, as
+  tests written with `ptah/walkthrough`, and lessons, written with `ptah/lesson`, as
   [Scripts that import ptah](#scripts-that-import-ptah) describes;
 - ffmpeg and ffprobe, for video;
 - the AWS CLI signed in with `aws login`, for uploads and narration by Amazon Polly;
@@ -179,7 +179,13 @@ ptah media-deploy
 
 It creates or updates the CloudFormation stack named in `media.stackName`. Several repos can share
 one bucket: each uploads under its own prefix, `pr/<repository>` by default, so their PR numbers
-never collide.
+never collide. What is there expires. The demos `ptah demo` publishes go beside it, under
+`demo/<repository>` by default, and last until `ptah demo --remove <name>`. A stack deployed before it
+had a demo folder has to be deployed again before a demo can be published.
+
+**Do not run `ptah media-deploy` from a ptah that has no `ptah demo --remove`** once a stack serves
+demos. Its older template takes the demo folder's access away, for every project that shares the
+stack: the files stay, but no published demo opens until a newer ptah deploys the stack again.
 
 ### 4. The doctor, in the local gate
 
@@ -288,7 +294,7 @@ in any section, and
 | `terminal`             | no                                   | `refusedHosts`, real hosts a recorded command or typed session may never name or open on, and a demo may never record on, even under `--local`. A whole address, loopback aside, is refused without an entry.                                                                                                                                                                                                                                                                                                                                                                    |
 | `doctor`               | no                                   | `allowedCopies`, the paths of copies of ptah skills or tools the project keeps on purpose, such as `tools/lib/console.sh`; `ptah doctor` passes them and names them.                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `evidenceDependencies` | no                                   | Per kind, the files and folders (ending in `/`) whose change makes its evidence stale, as `git diff` names them from the repository's root. A kind left out counts the whole checkout. An app under `apps` may give its own for `screenshots`, `walkthrough` and `api-examples`, which replace these for its captures.                                                                                                                                                                                                                                                           |
-| `media`                | yes                                  | `stackName`, `region`, `profile`; `prefix`, `pr/{repository}` by default; `retentionDays`, 180 by default.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `media`                | yes                                  | `stackName`, `region`, `profile`; `prefix`, `pr/{repository}` by default; `demoPrefix`, `demo/{repository}` by default, with another top folder; `retentionDays`, 180 by default, for PR media only.                                                                                                                                                                                                                                                                                                                                                                             |
 | `narration`            | no                                   | `provider`: `polly` (the default), `chatterbox` or `auto`, as the showcase reference's Voices describes; `polly`: `voiceId` (`Ruth`), `engine` (`neural`), `region` (the media region). The voice sample Chatterbox clones is kept per machine, never here.                                                                                                                                                                                                                                                                                                                      |
 
 ### Starting the app
@@ -357,9 +363,9 @@ under `apps` in place of `app`, `routes` and `walkthroughs`:
 
 ### Scripts that import ptah
 
-A project's walkthroughs, demos and their Playwright configs import `ptah/walkthrough` and
-`ptah/walkthrough/settings`, though no project installs ptah. `ptah walkthrough` makes `ptah/...`
-resolve to the install on the machine for the run it starts, from JavaScript and TypeScript, as ES
+A project's walkthroughs, demos, lessons and their Playwright configs import `ptah/walkthrough`,
+`ptah/lesson` and `ptah/walkthrough/settings`, though no project installs ptah. `ptah walkthrough` and
+`ptah lesson` make `ptah/...` resolve to the install on the machine for the run they start, from JavaScript and TypeScript, as ES
 modules or CommonJS. ptah's own import of `@playwright/test` resolves to the project's copy, so there
 is only ever one. Nothing is written to the project.
 
@@ -391,6 +397,7 @@ mkdir -p dist && cat >dist/tsconfig.ptah.json <<CONFIG
   "compilerOptions": {
     "noEmit": true,
     "paths": {
+      "ptah/lesson": ["$(npm root -g)/ptah/tools/lesson/lesson.d.mts"],
       "ptah/walkthrough": ["$(npm root -g)/ptah/tools/walkthrough/walkthrough.d.mts"],
       "ptah/walkthrough/settings": ["$(npm root -g)/ptah/tools/walkthrough/recording-settings.d.mts"]
     }
@@ -423,6 +430,8 @@ PATH="$PWD/bin:$PATH" bin/ptah terminal --local notes-listed -- ptah typed-sessi
 bin/ptah terminal --local --replace-steps notes-listed fixture/typed-sessions/notes-listed.steps
 PATH="$PWD/bin:$PATH" bin/ptah terminal --local menu-answered -- ptah typed-session typed-sessions/menu-answered.steps
 bin/ptah walkthrough --local --plan fixture/showcase/plan.json
+PTAH_NARRATION_PROVIDER=chatterbox bin/ptah lesson --local   # the notes app's lesson, spoken; needs a voice
+bin/ptah lesson packet --local                               # what a newcomer to it is given
 PTAH_NARRATION_PROVIDER=auto bin/ptah terminal --local --voiced --steps fixture/stand-ins/package-server.steps package-server \
   -- stand-ins/package-server.sh   # a long plain command, its lines spoken at marks in its output
 PTAH_NARRATION_PROVIDER=auto bin/ptah walkthrough --local --voiced notes-tour   # its captions spoken, by a free voice or not at all
@@ -438,7 +447,7 @@ bin/ptah present offline fixture/showcase/stub-pull-request.json
 
 `ptah present offline` builds `fixture/dist/showcase/101/deck/index.html` from the stub manifest in
 [fixture/showcase](fixture/showcase). `stacked-pull-request.json` there is a stub of a stacked PR
-whose issue has no plan, so its problem slide comes from its description. The step scripts in
+whose issue has no plan, so its story comes from its description. The step scripts in
 [fixture/typed-sessions](fixture/typed-sessions) type into a local shell, list the notes with `say`
 captions and a `timelapse` over a slow check, which `--replace-steps` places again on the recording
 without running it, answer a menu, sign in
@@ -478,9 +487,19 @@ AWS_PROFILE=<profile> bin/ptah demo --local getting-started   # muted without AW
 bin/ptah demo --local missing-clip
 ```
 
+With [fixture/stand-ins/demo-bucket](fixture/stand-ins/demo-bucket) ahead on the `PATH`, a demo is
+published to a folder and taken down again, with silence for its voice:
+
+```bash
+export PTAH_PROJECT_ROOT="$PWD/fixture" PATH="$PWD/fixture/stand-ins/demo-bucket:$PATH"
+bin/ptah demo getting-started           # into fixture/dist/stand-ins/demo-bucket/demo/fixture-notes
+bin/ptah demo --remove getting-started
+STAND_IN_DEMO_ROOT=None bin/ptah demo getting-started   # refused, as by a stack with no demo folder
+```
+
 A PR a stranger has commented on, with a plan, a round that found nothing, `Nits addressed` and a
 handoff, has its own stand-in for `gh`. The owner's plan and handoff are read, and the owner's open round
-still stops the deck:
+still stops the presentation:
 
 ```bash
 PATH="$PWD/fixture/stand-ins/stranger-comments:$PATH" bin/ptah plan read 1

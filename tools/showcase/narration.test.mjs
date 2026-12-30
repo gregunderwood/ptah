@@ -107,7 +107,7 @@ describe('applying narration.json to a storyboard', () => {
     );
     assert.match(
       describeOrphanedEdits(orphanedEdits),
-      /narration.json has edits for scenes the storyboard no longer has, so no slide shows them: old-walkthrough/,
+      /narration.json has edits for scenes the storyboard no longer has, so none of them is shown: old-walkthrough/,
     );
     assert.equal(describeOrphanedEdits([]), null);
   });

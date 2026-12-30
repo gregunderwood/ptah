@@ -99,6 +99,7 @@ tool.
 | `red-green`           | `ptah red-green <pr>`: every `red-green` item.                                                                                                               |
 | `scenario-comparison` | The adapter's `scenarios.capture` command, given `<pr>`. Slow: run it in the background, and keep the time each side took in the PR body.                    |
 | `safety`              | No tool. Its proof is the red-green spec it names, a `**Bench run on <host>: passed.**` bullet under Verified locally, or a scenario or recording, as below. |
+| the plan's `lesson`   | `ptah lesson <pr>`, then the newcomer check below. A plan with none, or that says why there is none, needs nothing.                                          |
 | `terminal`            | `ptah terminal <pr> <id> -- <command>`, once per item, with the command its `setup` names. A credential goes in as `env NAME=value` before the command.      |
 | `event-timeline`      | No tool yet. Name the item under Not captured, and put anything checked by hand under Verified locally.                                                      |
 
@@ -109,6 +110,12 @@ Capture walkthroughs again all together, since they share one comment and a run 
 - **A walkthrough or terminal recording speaks its captions in its video**, in the adapter's voice. If
   the run warns that the video is silent, do what it says: add lines, name a voice in
   `narration.provider`, or sign in. Then capture it again, or name it under Not captured as silent.
+- **A lesson is ready once a newcomer has followed it.** Watch the video first: every line must match what
+  is on screen. Then run `ptah lesson packet <pr>` and give the folder it prints, and nothing else, to
+  a fresh reader, such as an agent started with no other context, told only to follow
+  `read-me-first.md`. Record what they wrote, unchanged, with `ptah lesson answer <pr> <answer.json>`.
+  If it does not pass, change what the answer names, record the lesson again and ask somebody else.
+  Never write the answer yourself: you know the change.
 - **An item that names an `app` is captured by the same command.** Each tool starts that app's
   stack, with its own start command and ports, or runs that app's walkthrough recorder, one app
   after another, so a plan with items from two apps needs nothing more. Pages or walkthroughs
@@ -139,7 +146,7 @@ Capture walkthroughs again all together, since they share one comment and a run 
   environment or as `env NAME=value sh -c '... $NAME ...'`, never typed inside a script, which is
   refused.
 - **`present` does not count an ordinary spec or a CI job as proof of a safety item**, however green:
-  the deck calls the item planned. In a project that records terminal sessions, plan its command as a
+  the page calls the item planned. In a project that records terminal sessions, plan its command as a
   `terminal` item and give that item's id, alone, as the proof: the recording counts. Otherwise run the
   command by hand at the head and write the result under Verified locally. Either way, run it again
   with the invariant broken on purpose, and write there what you broke and that it failed.

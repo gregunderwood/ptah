@@ -27,6 +27,9 @@
     "change": "Every page and the command read the same notes.",
     "why": "What is left to do is the same wherever you look."
   },
+  "lesson": {
+    "whyNone": "A note is added and read the same way as before; only where it is kept changes."
+  },
   "evidence": [
     {
       "id": "same-notes-everywhere",

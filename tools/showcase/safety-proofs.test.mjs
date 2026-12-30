@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderDeck } from './deck.mjs';
+import { describeUnmatchedProofs, renderDeck } from './deck.mjs';
 import { readEvidenceFromComments } from './evidence-comments.mjs';
 import { describeSceneCard } from './reel-cards.mjs';
 import { SCENARIO_OUTCOMES } from './scenario-comparison.mjs';
@@ -108,7 +108,7 @@ describe('a safety proof that names a scenario', () => {
     [SCENARIO_OUTCOMES.failsAtHead, 'fails'],
     [SCENARIO_OUTCOMES.unplayedAtHead, 'did not play'],
   ]) {
-    it(`has failed, on the slide, aloud and in the reel, when it ${whatHappened} at head`, () => {
+    it(`has failed, on the page, aloud and in the reel, when it ${whatHappened} at head`, () => {
       const storyboard = buildWithScenario({
         capture: buildScenarioCapture({ outcome }),
         body: describeBody(
@@ -125,8 +125,10 @@ describe('a safety proof that names a scenario', () => {
       );
       assert.doesNotMatch(safety.narration, /Proven by|To be proven by/);
       const page = renderDeck(storyboard)['index.html'];
-      assert.match(page, /<h3 class="list-title">Proof failed<\/h3>/);
-      assert.ok(page.includes(`(failed: ${reason})`));
+      assert.match(page, /<strong class="unproven">Proof failed\.<\/strong>/);
+      assert.ok(page.includes(`failed: ${reason}<`));
+      assert.doesNotMatch(page, /Not proven yet|not proven at head/);
+      assert.deepEqual(describeUnmatchedProofs(storyboard), []);
       assert.deepEqual(describeSceneCard(storyboard, safety).details.slice(1), [
         `Failed: ${SCENARIO_PROOF}.`,
       ]);
@@ -412,11 +414,11 @@ describe('a safety proof that names a scenario', () => {
     assert.equal(readOnlyProof(storyboard).shownBy, null);
   });
 
-  it('says where the comparison is, since it has no slide of its own', () => {
+  it('says where the comparison is, since the page has no part for it', () => {
     const storyboard = buildWithScenario({ capture: buildScenarioCapture() });
     assert.equal(
       storyboard.leftOut.find((item) => item.id === SCENARIO_ITEM_ID).reason,
-      'captured, but this kind has no slide of its own; its comment is on the PR',
+      'captured, but the page has no part for this kind; its comment is on the PR',
     );
   });
 });

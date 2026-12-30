@@ -67,7 +67,8 @@ The plan decides how much cycle the change needs, in three fields:
 - **`kindOfWork`**: `docs-only` when only docs, plans or process text change, even a doc that
   cites code; otherwise `code`. A docs-only change has no showcase, no presentation and at most 2
   review rounds: once round 2's findings are fixed, the PR is ready to merge. Code has up to 3
-  rounds and a deck, though with no showcase it has no deck and is ready to merge once review ends.
+  rounds and a presentation, though with no showcase it has none and is ready to merge once review
+  ends.
 - **`size`**: `{ "rating": "small" | "normal" | "large", "reason": "…" }`, the reason one line naming
   what decided it. Rate how large the work is and what a mistake in it would cost, and take the
   worse of the two:
@@ -113,6 +114,21 @@ Three sentences in `story`, in plain words a product owner follows:
 - `before`: the pain today, as someone feels it.
 - `change`: what changes for them.
 - `why`: why it matters.
+
+### Then plan the lesson
+
+The presentation opens on a short spoken lesson that teaches the change to somebody who has never
+seen the project. Decide it now, in `lesson`, since the words decide what gets recorded:
+
+- `audience`: who it teaches, such as "somebody who keeps notes and has never opened the app".
+- `outcome`: what they will be able to do. One task, not everything the change adds.
+- `words`: up to three words to explain before the first step, or none.
+- `steps`: what they do, in order, each a short instruction. Three is plenty; six is the most.
+- `script`: `<walkthroughs.folder>/<name>.lesson<walkthroughs.suffix>` of the lesson's `app`.
+
+When a person does nothing differently, set `"lesson": { "whyNone": "one sentence" }` instead, and the
+page says so. A lesson never names an issue, a commit or a test: those belong in the proof. How the
+script is written is in [the reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#the-lesson).
 
 ## 7. List the evidence
 
@@ -172,7 +188,9 @@ These rules are not optional:
 ## 8. List the build obligations
 
 One sentence for each thing the implementation must add so the evidence can be captured: a stub,
-a seed, a refusal the app must answer, a walkthrough script.
+a seed, a refusal the app must answer, a walkthrough script, the lesson's script.
+Zoom each walkthrough step whose text has to be read, and put a `start` and a `stop` round the part of
+a long recording that matters.
 
 ## 9. Check, read, and post
 

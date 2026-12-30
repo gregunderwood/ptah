@@ -2,7 +2,14 @@ import type { Browser, Locator, Page, TestType } from '@playwright/test';
 
 export type Target = (page: Page) => Locator;
 
-export type Step =
+export type Zoom = boolean | Target;
+
+export interface StepOptions {
+  /** Moves the picture in on what the step acts on, or on the part given, until the step ends. */
+  zoom?: Zoom;
+}
+
+export type Step = { zoom?: Zoom } & (
   | { verb: 'caption'; text: string }
   | { verb: 'click'; target: Target; isNavigating: boolean }
   | { verb: 'type'; target: Target; text: string }
@@ -14,7 +21,8 @@ export type Step =
       isTimelapse: boolean;
       timeoutMilliseconds: number;
     }
-  | { verb: 'emphasis'; target: Target };
+  | { verb: 'emphasis'; target: Target }
+);
 
 export interface Scene {
   title: string;
@@ -28,11 +36,11 @@ export interface SceneOptions {
   fast?: boolean;
 }
 
-export interface ClickOptions {
+export interface ClickOptions extends StepOptions {
   navigates?: boolean;
 }
 
-export interface WaitOptions {
+export interface WaitOptions extends StepOptions {
   timelapse?: boolean;
   timeoutMilliseconds?: number;
 }
@@ -43,16 +51,20 @@ export function scene(
   steps: Step[],
   options?: SceneOptions,
 ): Scene;
-export function caption(text: string): Step;
+export function caption(text: string, options?: StepOptions): Step;
 export function click(target: Target, options?: ClickOptions): Step;
-export function type(target: Target, text: string): Step;
-export function choose(field: string, option: string): Step;
+export function type(target: Target, text: string, options?: StepOptions): Step;
+export function choose(
+  field: string,
+  option: string,
+  options?: StepOptions,
+): Step;
 export function waitFor(
   target: Target,
   text: string,
   options?: WaitOptions,
 ): Step;
-export function emphasis(target: Target): Step;
+export function emphasis(target: Target, options?: StepOptions): Step;
 
 export interface Point {
   x: number;

@@ -17,7 +17,14 @@ export const KEYS = {
   'Ctrl-D': '\u0004',
 };
 
-const COMMAND_LINE_KINDS = ['say', 'wait', 'timelapse', 'pause'];
+const COMMAND_LINE_KINDS = [
+  'say',
+  'wait',
+  'timelapse',
+  'start',
+  'stop',
+  'pause',
+];
 const COMMENT = /^\s*#/;
 const STEP_LINE = /^(\S+)(?:\s+(.*))?$/;
 const POSITIVE_NUMBER = /^\d+(?:\.\d+)?$/;
@@ -32,6 +39,8 @@ const STEP_READERS = {
   wait: readWait,
   timelapse: readTimelapse,
   say: readSay,
+  start: readStart,
+  stop: readStop,
   key: readKey,
   pause: readPause,
   timeout: readTimeout,
@@ -65,7 +74,23 @@ export function parseTypedSteps(text) {
     }
     host = step.name;
   });
+  requireOneCut(steps);
   return { host, steps };
+}
+
+// The video plays one stretch, so it has at most one start and one stop, in that order.
+function requireOneCut(steps) {
+  const [starts, stops] = ['start', 'stop'].map((kind) =>
+    steps.filter((step) => step.kind === kind),
+  );
+  for (const marks of [starts, stops]) {
+    if (marks.length > 1) {
+      failOnLine(marks[1].line, `a recording has one ${marks[1].kind}`);
+    }
+  }
+  if (starts[0]?.line > stops[0]?.line) {
+    failOnLine(stops[0].line, 'stop comes after start');
+  }
 }
 
 // Lines for a command that ran by itself: what to say and which output each line waits for, with nothing to type or press.
@@ -132,6 +157,24 @@ function readTimelapse(argument, lineNumber) {
 function readSay(argument, lineNumber) {
   requireArgument(argument, lineNumber, 'say needs the caption to show');
   return { kind: 'say', text: argument };
+}
+
+function readStart(argument, lineNumber) {
+  return readCutMark('start', argument, lineNumber);
+}
+
+function readStop(argument, lineNumber) {
+  return readCutMark('stop', argument, lineNumber);
+}
+
+function readCutMark(kind, argument, lineNumber) {
+  if (argument !== '') {
+    failOnLine(
+      lineNumber,
+      `${kind} takes nothing after it: put it on its own line, after the wait for what it follows`,
+    );
+  }
+  return { kind };
 }
 
 function readKey(argument, lineNumber) {
