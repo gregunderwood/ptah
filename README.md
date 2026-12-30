@@ -101,12 +101,17 @@ It installs the tools, sets your pin in `~/.claude/settings.json` and the projec
 project's tracked Markdown that name ptah. Then restart Claude Code, since a running session keeps
 the plugin it started with, and open the project's change as a PR. Each other project moves its own
 pin the same way. It refuses a tag that was never released, and a run that stops part way says what
-is left; running it again does only that.
+is left; running it again does only that. It leaves a changelog's lines as they are, and says when the
+release is older than the tools, which every project on the machine shares.
 
 Until everything matches, the session start check and `ptah doctor` name each release they found and
 the command that brings them together.
 
-Tools from before `ptah upgrade` move by hand:
+#### Moving by hand
+
+The first releases have no `ptah upgrade`: `ptah` on its own lists the commands a release has. To move
+from one of them, take step 1, then run `ptah upgrade <tag> --apply` for the rest. To move to one of
+them, take every step:
 
 1. Install the tools at the new tag, which replaces the old ones:
 
@@ -114,7 +119,23 @@ Tools from before `ptah upgrade` move by hand:
    npm install -g github:gregunderwood/ptah#<tag>
    ```
 
-2. Run `ptah upgrade <tag> --apply`, which moves the rest.
+2. In `~/.claude/settings.json`, set `extraKnownMarketplaces.ptah.source.ref` to the same tag. Do
+   this before step 3, which refuses a tag the settings do not name.
+3. Fetch the plugin at that tag, then restart Claude Code:
+
+   ```bash
+   claude plugin marketplace add gregunderwood/ptah#<tag>
+   claude plugin update ptah@ptah --scope user
+   ```
+
+   In a project where the plugin was also installed with `--scope project`, run the second command
+   there again with `--scope project`.
+
+4. Change `ref` in each project's `.claude/settings.json`, in a PR of its own.
+
+`claude plugin install` does not move a plugin that is already installed, and `claude plugin
+marketplace update ptah` says `Marketplace 'ptah' not found` while the settings name one tag and the
+fetched copy is at another; step 3 brings them together.
 
 ## Adopt it in a project
 

@@ -80,7 +80,7 @@ describe_command() {
   if can_upgrade; then
     echo "\`ptah upgrade v$version --apply\` (without \`--apply\` it only shows what would move)"
   else
-    echo "\`$(describe_install "$version")\` and the other steps under \"Moving to a new release\" in ptah's README"
+    echo "\`$(describe_install "$version")\` and the other steps under \"Moving by hand\" in ptah's README"
   fi
 }
 

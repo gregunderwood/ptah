@@ -462,6 +462,24 @@ describe('one release of ptah, in every place that names one', () => {
     }
   });
 
+  it('says to move a pin that takes ptah from elsewhere by hand, since ptah upgrade refuses it', () => {
+    const projectRoot = writePinnedProject(INSTALLED_TAG);
+    const claudeFolder = makeScratchFolder();
+    writeFiles(claudeFolder, {
+      'settings.json': JSON.stringify({
+        extraKnownMarketplaces: {
+          ptah: { source: { source: 'directory', path: '/srv/ptah' } },
+        },
+      }),
+    });
+    const [{ remedy }] = examineProject({ projectRoot, claudeFolder }).problems;
+    assert.match(
+      remedy,
+      /ptah upgrade leaves your pin in .* alone, since it takes ptah from a directory source\. Point it at gregunderwood\/ptah and a release by hand/,
+    );
+    assert.doesNotMatch(remedy, /[Rr]un ptah upgrade/);
+  });
+
   it('moves the machine up to a project pinned to a newer release', () => {
     const { problems } = examineProject({
       projectRoot: writePinnedProject(NEWER_TAG),

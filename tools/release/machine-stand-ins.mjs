@@ -3,11 +3,12 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 
 const EXECUTABLE_FILE_MODE = 0o755;
+const RELEASE_WITHOUT_UPGRADE = '0.8.1';
 const REPOSITORY = 'gregunderwood/ptah';
 
 // Answers as npm does for a global install, for the package in this machine's own folder.
 const NPM_STAND_IN = `#!/usr/bin/env node
-const { mkdirSync, writeFileSync, appendFileSync } = require('node:fs');
+const { mkdirSync, rmSync, writeFileSync, appendFileSync } = require('node:fs');
 const machine = process.env.PTAH_TEST_MACHINE;
 const commandArguments = process.argv.slice(2);
 if (commandArguments[0] === 'root') {
@@ -20,7 +21,9 @@ if (process.env.PTAH_TEST_NPM_FAILS) {
   process.exit(1);
 }
 const version = commandArguments.at(-1).split('#v')[1];
-mkdirSync(machine + '/npm/ptah', { recursive: true });
+rmSync(machine + '/npm/ptah', { recursive: true, force: true });
+mkdirSync(machine + '/npm/ptah/tools/release', { recursive: true });
+if (version !== '${RELEASE_WITHOUT_UPGRADE}') writeFileSync(machine + '/npm/ptah/tools/release/upgrade.mjs', '');
 writeFileSync(machine + '/npm/ptah/package.json', JSON.stringify({ version }));
 `;
 
@@ -32,6 +35,11 @@ const [, action, ...rest] = process.argv.slice(2);
 const read = (path) => JSON.parse(readFileSync(claudeFolder + '/' + path, 'utf8'));
 const write = (path, content) => writeFileSync(claudeFolder + '/' + path, JSON.stringify(content));
 appendFileSync(process.env.PTAH_TEST_MACHINE + '/commands.log', 'claude plugin ' + [action, ...rest].join(' ') + '\\n');
+if (process.env.PTAH_TEST_CLAUDE === 'does nothing') process.exit(0);
+if (process.env.PTAH_TEST_CLAUDE === 'fails') {
+  console.error('claude: could not fetch');
+  process.exit(1);
+}
 const fetched = read('plugins/known_marketplaces.json');
 if (action === 'marketplace') {
   const ref = rest[1].split('#')[1];

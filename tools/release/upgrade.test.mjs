@@ -2,7 +2,9 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -30,6 +32,8 @@ const PTAH = fileURLToPath(new URL('../../bin/ptah', import.meta.url));
 const OLD_TAG = 'v0.8.1';
 const NEW_TAG = 'v0.10.0';
 const EXIT_USAGE = 2;
+const READ_ONLY_FOLDER_MODE = 0o555;
+const WRITABLE_FOLDER_MODE = 0o755;
 const PROJECT_SETTINGS = `{
   "extraKnownMarketplaces": {
     "other": { "source": { "source": "github", "repo": "notes/other", "ref": "${OLD_TAG}" } },
@@ -198,6 +202,90 @@ describe('ptah upgrade --apply', () => {
     assert.deepEqual(readTags(), everythingAt(OLD_TAG));
   });
 
+  it('finishes a run that stopped at a docs line, whose tag only the pin still names', () => {
+    const lockedFolder = join(projectRoot, 'docs');
+    mkdirSync(lockedFolder);
+    writeFileSync(join(lockedFolder, 'setup.md'), `We use ptah ${OLD_TAG}.\n`);
+    commitAll(projectRoot);
+    chmodSync(lockedFolder, READ_ONLY_FOLDER_MODE);
+    const stopped = runUpgrade([NEW_TAG, '--apply']);
+    chmodSync(lockedFolder, WRITABLE_FOLDER_MODE);
+    assert.equal(stopped.status, 1, stopped.stdout);
+    assert.match(stopped.stderr, /stopped at this project's docs, .*setup\.md/);
+    assert.match(stopped.stderr, /run ptah upgrade v0\.10\.0 --apply again/);
+    assert.deepEqual(readTags(), {
+      ...everythingAt(OLD_TAG),
+      tools: NEW_TAG,
+      userPin: NEW_TAG,
+    });
+
+    const finished = runUpgrade([NEW_TAG, '--apply']);
+    assert.equal(finished.status, 0, finished.stderr);
+    assert.deepEqual(readTags(), everythingAt(NEW_TAG));
+    assert.equal(
+      readFileSync(join(lockedFolder, 'setup.md'), 'utf8'),
+      `We use ptah ${NEW_TAG}.\n`,
+    );
+  });
+
+  it('finishes a run that stopped at Claude Code', () => {
+    const stopped = runUpgrade([NEW_TAG, '--apply'], {
+      environment: { PTAH_TEST_CLAUDE: 'fails' },
+    });
+    assert.equal(stopped.status, 1);
+    assert.match(stopped.stderr, /claude: could not fetch/);
+    assert.deepEqual(readTags(), {
+      ...everythingAt(NEW_TAG),
+      plugin: OLD_TAG,
+    });
+    const finished = runUpgrade([NEW_TAG, '--apply']);
+    assert.equal(finished.status, 0, finished.stderr);
+    assert.deepEqual(readTags(), everythingAt(NEW_TAG));
+  });
+
+  it('says what is left to do by hand once the tools are a release without ptah upgrade', () => {
+    runUpgrade([NEW_TAG, '--apply']);
+    const outcome = runUpgrade([OLD_TAG, '--apply'], {
+      environment: { PTAH_TEST_CLAUDE: 'fails' },
+    });
+    assert.equal(outcome.status, 1);
+    assert.match(
+      outcome.stdout,
+      /^v0\.8\.1 is older than the tools here, v0\.10\.0/,
+    );
+    assert.doesNotMatch(outcome.stderr, /run ptah upgrade/);
+    assert.match(
+      outcome.stderr,
+      /The tools are now at v0\.8\.1, which has no ptah upgrade\. .*finish by hand, as https:\/\/github\.com\/gregunderwood\/ptah#moving-by-hand shows\. What is left:\n {2}Claude Code's copy, .*\n {2}the plugin at user scope, .*claude plugin update ptah@ptah --scope user/,
+    );
+  });
+
+  it('reads the machine again before it says everything moved', () => {
+    const outcome = runUpgrade([NEW_TAG, '--apply'], {
+      environment: { PTAH_TEST_CLAUDE: 'does nothing' },
+    });
+    assert.equal(outcome.status, 1);
+    assert.doesNotMatch(outcome.stdout, /Everything found here/);
+    assert.match(
+      outcome.stderr,
+      /still has these to move to v0\.10\.0:\n.*\n {2}the plugin at user scope/,
+    );
+  });
+
+  it("names the project's changed files, and leaves its changelog alone", () => {
+    const changelog = `- adopted ptah ${OLD_TAG}\n`;
+    writeFileSync(join(projectRoot, 'CHANGELOG.md'), changelog);
+    commitAll(projectRoot);
+    assert.match(
+      runUpgrade([NEW_TAG, '--apply']).stdout,
+      /changes are not committed: GUIDE\.md, \.claude\/settings\.json\. Open them as a PR\./,
+    );
+    assert.equal(
+      readFileSync(join(projectRoot, 'CHANGELOG.md'), 'utf8'),
+      changelog,
+    );
+  });
+
   it('moves only the machine outside a project', () => {
     const outcome = runUpgrade([NEW_TAG, '--apply'], { folder: machine });
     assert.equal(outcome.status, 0, outcome.stderr);
@@ -254,6 +342,20 @@ describe('moving a pin', () => {
       moveRefInText(JSON.stringify(marketplaceAt(undefined)), NEW_TAG),
     );
     assert.equal(extraKnownMarketplaces.ptah.source.ref, NEW_TAG);
+  });
+
+  it('keeps the formatting of settings it adds a ref to', () => {
+    const settings = PROJECT_SETTINGS.replace(
+      `"repo": "gregunderwood/ptah", "ref": "${OLD_TAG}"`,
+      '"repo": "gregunderwood/ptah"',
+    );
+    assert.equal(
+      moveRefInText(settings, NEW_TAG),
+      PROJECT_SETTINGS.replace(
+        `"repo": "gregunderwood/ptah", "ref": "${OLD_TAG}"`,
+        `"repo": "gregunderwood/ptah", "ref": "${NEW_TAG}"`,
+      ),
+    );
   });
 
   it('compares releases by number, not by text', () => {

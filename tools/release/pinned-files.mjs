@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { replaceFile } from '../lib/replace-file.mjs';
 
 const JSON_INDENT = 2;
 const MARKETPLACE_NAME = 'ptah';
+const PAST_RELEASES_FILE = /^(?:change-?log|changes|history|release-?notes)\b/i;
 const NAMES_PTAH = /\bptah\b/i;
 
 export function movePin(settingsPath, tag) {
@@ -19,17 +20,10 @@ export function moveRefInText(text, tag) {
   const source = settings.extraKnownMarketplaces[MARKETPLACE_NAME].source;
   const previousTag = source.ref;
   source.ref = tag;
-  const candidates = [...text.matchAll(/"ref"\s*:\s*"([^"]*)"/g)]
-    .filter(([, ref]) => ref === previousTag)
-    .map((match) => {
-      const pair = match[0];
-      const movedPair = pair.replace(`"${previousTag}"`, () => `"${tag}"`);
-      return (
-        text.slice(0, match.index) +
-        movedPair +
-        text.slice(match.index + pair.length)
-      );
-    });
+  const candidates =
+    previousTag === undefined
+      ? addRefAfterEachRepository(text, tag)
+      : replaceEachRef(text, previousTag, tag);
   return (
     candidates.find((candidate) =>
       isDeepStrictEqual(JSON.parse(candidate), settings),
@@ -37,7 +31,33 @@ export function moveRefInText(text, tag) {
   );
 }
 
-// Lines of the project's tracked Markdown that name ptah and the tag it is pinned to.
+function replaceEachRef(text, previousTag, tag) {
+  return [...text.matchAll(/"ref"\s*:\s*"([^"]*)"/g)]
+    .filter(([, ref]) => ref === previousTag)
+    .map((match) =>
+      replaceMatch(
+        text,
+        match,
+        match[0].replace(`"${previousTag}"`, () => `"${tag}"`),
+      ),
+    );
+}
+
+function addRefAfterEachRepository(text, tag) {
+  return [...text.matchAll(/(\s*)"repo"\s*:\s*"[^"]*"/g)].map((match) =>
+    replaceMatch(text, match, `${match[0]},${match[1]}"ref": "${tag}"`),
+  );
+}
+
+function replaceMatch(text, match, replacement) {
+  return (
+    text.slice(0, match.index) +
+    replacement +
+    text.slice(match.index + match[0].length)
+  );
+}
+
+// Lines of the project's tracked Markdown, its changelog aside, that name ptah and the tag it is pinned to.
 export function findDocLines(projectRoot, pinnedTag) {
   return listTrackedMarkdown(projectRoot).flatMap((path) =>
     readFileSync(join(projectRoot, path), 'utf8')
@@ -77,7 +97,12 @@ function listTrackedMarkdown(projectRoot) {
     encoding: 'utf8',
   })
     .split('\0')
-    .filter((path) => path && isFileOfItsOwn(join(projectRoot, path)));
+    .filter(
+      (path) =>
+        path &&
+        !PAST_RELEASES_FILE.test(basename(path)) &&
+        isFileOfItsOwn(join(projectRoot, path)),
+    );
 }
 
 // A tracked file can be deleted, or a link to another tracked one.

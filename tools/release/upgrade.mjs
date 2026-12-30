@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findProjectRoot } from '../config/project-root.mjs';
 import {
@@ -24,7 +24,9 @@ const USAGE = `Usage:
   ptah upgrade <tag>           shows what moving ptah to that release would change, and changes nothing
   ptah upgrade <tag> --apply   moves the tools, your pin, the plugin and this project's pin and docs`;
 const APPLY_OPTION = '--apply';
+const UPGRADE_TOOL = 'tools/release/upgrade.mjs';
 const REPOSITORY_URL = `https://github.com/${PTAH_REPOSITORY}`;
+const MOVE_BY_HAND_GUIDE = `${REPOSITORY_URL}#moving-by-hand`;
 const EXIT_USAGE = 2;
 
 class UsageError extends Error {}
@@ -70,9 +72,12 @@ function findProjectRootIfAny() {
   }
 }
 
+function findInstalledToolsFolder() {
+  return join(readOutput('npm', ['root', '--global']), 'ptah');
+}
+
 function readInstalledToolsTag() {
-  const globalFolder = readOutput('npm', ['root', '--global']);
-  const packageFile = join(globalFolder, 'ptah/package.json');
+  const packageFile = join(findInstalledToolsFolder(), 'package.json');
   if (!existsSync(packageFile)) return null;
   return tagOfVersion(JSON.parse(readFileSync(packageFile, 'utf8')).version);
 }
@@ -141,6 +146,7 @@ function planUserPin({ userSource, userSettingsPath }, tag) {
   ];
 }
 
+// The docs go before the pin, since a second run finds them by the tag the pin still names.
 function planProject({ projectRoot, projectSource, projectSettingsPath }, tag) {
   if (!projectSource || projectSource.ref === tag) return [];
   const pinnedTag = projectSource.ref;
@@ -148,14 +154,16 @@ function planProject({ projectRoot, projectSource, projectSettingsPath }, tag) {
     ? findDocLines(projectRoot, pinnedTag)
     : [];
   return [
-    {
-      description: `this project's pin, ${describeMove(pinnedTag, tag)}, in ${projectSettingsPath}`,
-      run: () => movePin(projectSettingsPath, tag),
-    },
     ...docLines.map((docLine) => ({
       description: `this project's docs, ${describeMove(pinnedTag, tag)}, on line ${docLine.lineNumber} of ${docLine.path}: ${docLine.line.trim()}`,
+      projectFile: docLine.path,
       run: () => moveDocLines(projectRoot, [docLine], pinnedTag, tag),
     })),
+    {
+      description: `this project's pin, ${describeMove(pinnedTag, tag)}, in ${projectSettingsPath}`,
+      projectFile: relative(projectRoot, projectSettingsPath),
+      run: () => movePin(projectSettingsPath, tag),
+    },
   ];
 }
 
@@ -233,11 +241,43 @@ function applySteps(steps, tag) {
       run();
     } catch (error) {
       throw new Error(
-        `stopped at ${description}\n${error.message}\n${index} of ${steps.length} steps are done. Once that is put right, run ptah upgrade ${tag} ${APPLY_OPTION} again, which does only what is left.`,
+        `stopped at ${description}\n${error.message}\n${index} of ${steps.length} steps are done. ${describeHowToFinish(steps.slice(index), tag)}`,
       );
     }
     console.log(`  moved ${description}`);
   }
+}
+
+// The tools this machine now has can be an older release, from before ptah upgrade.
+function describeHowToFinish(stepsLeft, tag) {
+  if (existsSync(join(findInstalledToolsFolder(), UPGRADE_TOOL))) {
+    return `Once that is put right, run ptah upgrade ${tag} ${APPLY_OPTION} again, which does only what is left.`;
+  }
+  return [
+    `The tools are now at ${readInstalledToolsTag()}, which has no ptah upgrade. Once that is put right, finish by hand, as ${MOVE_BY_HAND_GUIDE} shows. What is left:`,
+    ...stepsLeft.map(({ description }) => `  ${description}`),
+  ].join('\n');
+}
+
+function requireEverythingMoved(tag) {
+  const stepsLeft = planSteps(readMachine(), tag);
+  if (stepsLeft.length === 0) return;
+  throw new Error(
+    [
+      `every step ran without an error, but this machine still has these to move to ${tag}:`,
+      ...stepsLeft.map(({ description }) => `  ${description}`),
+    ].join('\n'),
+  );
+}
+
+function describeProjectChanges(steps) {
+  const changedFiles = new Set(
+    steps.map(({ projectFile }) => projectFile).filter(Boolean),
+  );
+  if (changedFiles.size === 0) return [];
+  return [
+    `This project's changes are not committed: ${[...changedFiles].join(', ')}. Open them as a PR.`,
+  ];
 }
 
 function warnAboutOlderTag({ toolsTag }, tag) {
@@ -265,10 +305,13 @@ function main() {
   if (steps.length === 0) {
     console.log(`Everything found here is already at ${tag}.`);
   } else if (shouldApply) {
+    warnAboutOlderTag(machine, tag);
     applySteps(steps, tag);
+    requireEverythingMoved(tag);
     console.log(
       `Everything found here is at ${tag}. Restart Claude Code, since a running session keeps the plugin it started with.`,
     );
+    describeProjectChanges(steps).forEach((line) => console.log(line));
   } else {
     showSteps(steps, machine, tag);
   }
