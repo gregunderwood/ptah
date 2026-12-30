@@ -17,6 +17,7 @@ const ANSWER_FORM = {
   steps: ['what you would do first, in your own words', 'and next'],
   wordsNotUnderstood: [],
   partsNotFollowed: [],
+  wouldHaveHelped: [],
 };
 
 // Each button as it is pressed, or the middle of a line that presses none, and the line's end, when what it did shows.
@@ -64,7 +65,8 @@ export function renderPacketInstructions(lesson) {
     '- `canDoIt`: whether you could now do this yourself, without asking anybody.',
     '- `steps`: every step, in order, in your own words. The lesson numbers its steps in the dark bar: write one entry for each number, holding everything you would do in it.',
     '- `wordsNotUnderstood`: every word the lesson used and did not explain, that you did not know.',
-    '- `partsNotFollowed`: every place where you lost the thread, with its time and what was missing.',
+    '- `partsNotFollowed`: every place where you lost the thread and could not tell what to do, with its time and what was missing.',
+    '- `wouldHaveHelped`: anything else you missed or wondered about, though you could do the task without it. These do not count against the lesson.',
     '',
   ].join('\n');
 }
@@ -147,6 +149,14 @@ function listTellingWords(text) {
     .map(({ word }) => word.toLowerCase())
     .filter((word) => word.length >= SHORTEST_TELLING_WORD)
     .map((word) => word.slice(0, STEM_LENGTH));
+}
+
+export function describeSuggestions({ wouldHaveHelped = [] }) {
+  if (wouldHaveHelped.length === 0) return '';
+  return [
+    'What would have helped them, though they managed without it:',
+    ...wouldHaveHelped.map((suggestion) => `- ${suggestion}`),
+  ].join('\n');
 }
 
 export function describeNewcomerCheck(newcomer) {
