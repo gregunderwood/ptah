@@ -172,11 +172,22 @@ describe('the tools on a PR a stranger commented on', () => {
   });
 
   it('read the owner’s handoff, not the stranger’s later one', () => {
-    for (const address of ['1', 'example/fixture-notes#1']) {
-      const reading = run(`${REPOSITORY_ROOT}bin/ptah`, 'handoff', address);
+    const reading = run(`${REPOSITORY_ROOT}bin/ptah`, 'handoff', '1');
+    assert.equal(reading.status, 0, reading.stderr);
+    assert.match(reading.stdout, /Fix the note with no title/);
+    assert.match(reading.stderr, /ignored a handoff by stranger/);
+  });
+
+  it('read the handoff of the repository named, from another’s checkout or none', () => {
+    const { PTAH_PROJECT_ROOT, ...outsideAnyProject } = environment;
+    for (const env of [environment, outsideAnyProject]) {
+      const reading = spawnSync(
+        `${REPOSITORY_ROOT}bin/ptah`,
+        ['handoff', 'example/other-notes#1'],
+        { encoding: 'utf8', cwd: tmpdir(), env },
+      );
       assert.equal(reading.status, 0, reading.stderr);
-      assert.match(reading.stdout, /Fix the note with no title/);
-      assert.match(reading.stderr, /ignored a handoff by stranger/);
+      assert.match(reading.stdout, /Sort the other notes/);
     }
   });
 
