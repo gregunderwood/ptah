@@ -464,7 +464,8 @@ function describeRecapture(context, item) {
 function describeScreenshotsRecapture(context, item) {
   const pullRequest = context.pullRequest.number;
   if (findSameIdPlanItem(context, item)) {
-    return `ptah screenshots ${describePlanOption(context)}--item ${item.id} ${pullRequest}`;
+    const imagesOption = item.isReadyMade ? '--images <folder> ' : '';
+    return `ptah screenshots ${describePlanOption(context)}${imagesOption}--item ${item.id} ${pullRequest}`;
   }
   return `ptah screenshots ${describeScreenshotOptions(context, item)}${pullRequest} ${listRecapturePages(context, item).join(' ')}`;
 }
@@ -836,11 +837,17 @@ function buildScreenshotScenes(context, item) {
       onScreen: planItem
         ? makeHeadline(planItem.proves, ON_SCREEN_WORDS_AT_MOST)
         : `${pagePath}, ${hasBefore ? 'before and after' : 'as it is now'}`,
-      narration: `${proves} ${sides}, at desktop and phone width, on a throwaway local stack.`,
+      narration: `${proves} ${sides}, at desktop and phone width, ${describeScreenshotSource(item)}.`,
       evidence: [referToEvidence(context, item)],
       content: { ...group, page: pagePath, hasBefore },
     });
   });
+}
+
+function describeScreenshotSource(item) {
+  return item.isReadyMade
+    ? 'in images made for this PR'
+    : 'on a throwaway local stack';
 }
 
 // Said before the video plays, so it tells the viewer what to look for and leaves what happens to the video.

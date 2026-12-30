@@ -3,13 +3,14 @@
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 
 export const FORM_FACTORS = {
   desktop: { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false },
   phone: { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
 };
 
-const USAGE = `Usage: node tools/lib/full-page-screenshot.mjs <${Object.keys(FORM_FACTORS).join('|')}> <url> <png file> <chrome profile folder>`;
+const USAGE = `Usage: node tools/lib/full-page-screenshot.mjs <${Object.keys(FORM_FACTORS).join('|')}> [--clock <time>] [--color-scheme light|dark] <url> <png file> <chrome profile folder>`;
 const PAGE_SETTLE_MILLISECONDS = 8000;
 const RELAYOUT_SETTLE_MILLISECONDS = 1000;
 const GIVE_UP_AFTER_MILLISECONDS = 120_000;
@@ -17,12 +18,44 @@ const CHROME_EXIT_GRACE_MILLISECONDS = 5000;
 const DEVTOOLS_LISTENING_PATTERN = /DevTools listening on (ws:\/\/\S+)/;
 
 export function parseArguments(commandLine) {
-  const [formFactorName, url, pngFile, profileFolder] = commandLine;
+  const { values, positionals } = parseArgs({
+    args: commandLine,
+    options: {
+      clock: { type: 'string' },
+      'color-scheme': { type: 'string' },
+    },
+    allowPositionals: true,
+  });
+  const [formFactorName, url, pngFile, profileFolder] = positionals;
   const formFactor = FORM_FACTORS[formFactorName];
   if (!formFactor || !url || !pngFile || !profileFolder) {
     throw new Error(USAGE);
   }
-  return { formFactor, url, pngFile, profileFolder };
+  return {
+    formFactor,
+    url,
+    pngFile,
+    profileFolder,
+    clock: values.clock ?? null,
+    colorScheme: values['color-scheme'] ?? null,
+  };
+}
+
+// The page's own clock keeps running, from the moment given, so its timers and waits still end.
+export function buildClockScript(clock) {
+  return `{
+    const millisecondsAhead = ${Date.parse(clock)} - Date.now();
+    const RealDate = Date;
+    globalThis.Date = class Date extends RealDate {
+      constructor(...parts) {
+        if (parts.length === 0) super(RealDate.now() + millisecondsAhead);
+        else super(...parts);
+      }
+      static now() {
+        return RealDate.now() + millisecondsAhead;
+      }
+    };
+  }`;
 }
 
 export function buildChromeArguments(formFactor, profileFolder) {
@@ -113,9 +146,8 @@ class DevToolsSession {
 }
 
 async function main() {
-  const { formFactor, url, pngFile, profileFolder } = parseArguments(
-    process.argv.slice(2),
-  );
+  const shot = parseArguments(process.argv.slice(2));
+  const { formFactor, url, pngFile, profileFolder } = shot;
   const chrome = spawn(
     'google-chrome',
     buildChromeArguments(formFactor, profileFolder),
@@ -123,7 +155,7 @@ async function main() {
   );
   try {
     const screenshot = await withTimeout(
-      captureFullPage(chrome, formFactor, url),
+      captureFullPage(chrome, shot),
       GIVE_UP_AFTER_MILLISECONDS,
       `no screenshot of ${url} within ${GIVE_UP_AFTER_MILLISECONDS / 1000} s`,
     );
@@ -133,7 +165,8 @@ async function main() {
   }
 }
 
-async function captureFullPage(chrome, formFactor, url) {
+async function captureFullPage(chrome, shot) {
+  const { formFactor, url } = shot;
   const devToolsUrl = await waitForDevToolsUrl(chrome);
   const session = await DevToolsSession.connect(
     await findPageSocketUrl(devToolsUrl),
@@ -141,6 +174,7 @@ async function captureFullPage(chrome, formFactor, url) {
   try {
     await session.send('Page.enable');
     await session.send('Emulation.setDeviceMetricsOverride', formFactor);
+    await setClockAndColorScheme(session, shot);
     await loadAndSettle(session, url);
     const fullPage = fitViewportToContent(
       formFactor,
@@ -155,6 +189,19 @@ async function captureFullPage(chrome, formFactor, url) {
     return Buffer.from(pngBase64, 'base64');
   } finally {
     session.close();
+  }
+}
+
+async function setClockAndColorScheme(session, { clock, colorScheme }) {
+  if (clock) {
+    await session.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: buildClockScript(clock),
+    });
+  }
+  if (colorScheme) {
+    await session.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-color-scheme', value: colorScheme }],
+    });
   }
 }
 

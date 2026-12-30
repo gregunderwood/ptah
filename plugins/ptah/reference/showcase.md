@@ -93,10 +93,13 @@ holding:
 | `event-timeline`      | `{}` for now, described in `proves` and `setup`                                                                                   |
 | `terminal`            | `{}` for a typed session, or `{ "steps": ["say …", "timelapse …"] }` for a plain command's lines; `setup` names the command       |
 
-Two conventions the format leaves to prose:
+Three conventions the format leaves to prose:
 
 - **A `setup` starting with `Stub:`** is a state the app cannot reach by itself, such as a
   refusal. It is shot from stubbed responses, and the plan lists the stub as a build obligation.
+  `ptah screenshots --images` posts the images.
+- **A `screenshots` item can add `clock` and `colorScheme`** to its `details`, when its page changes
+  on a date or is shown in the dark. [Screenshots](#screenshots) says how each is written.
 - **A path segment in braces**, such as `/api/users/{ada}/settings`, is a value the capture tool
   looks up: here, the id of the entity in `/api/users` whose slug, name or id is `ada`.
 
@@ -204,6 +207,7 @@ ptah screenshots --after-only 138 reports/new      # a page that did not exist b
 ptah screenshots --history 139 reports/monthly     # with seeded history
 ptah screenshots 192 reports=reports/monthly       # a page that moved: <before>=<after>
 ptah screenshots --app admin 138 people            # pages of a second app, given by hand
+ptah screenshots --images dist/refused --item users-refused 138   # images shot elsewhere, as an item's evidence
 ```
 
 - **With no pages, it shoots the plan's `screenshots` items**, each item's `pages`, with only the
@@ -215,10 +219,30 @@ ptah screenshots --app admin 138 people            # pages of a second app, give
   `readyPath` and its `ports.screenshots`, under the lock on those ports. With one app, `app` below
   is that app; with several, it is the item's app under `apps`, and `PTAH_APP` names it.
 
+- **A `Stub:` item is left out**, since its page shot from the app would show another state. The run
+  names it, with the command that posts its images. `--item <id>` alone shoots it all the same, for an
+  app whose start command answers with the stub.
+- **`--images <folder> --item <id>` posts ready-made images** as that item's evidence, and starts no
+  app. The folder holds a PNG for each page, width and side, named as the tool names its own:
+  `<page>-<desktop|phone>-<before|after>.png`, with the page's slashes as dashes, such as
+  `users-ada-phone-after.png`. An `after-only` item needs no `before`. A missing image, one that is
+  not a PNG or a picture the item does not have is refused by name, and nothing is posted. The
+  comment, the manifest and the deck say the images were made outside the tool.
+- **`details.clock` sets the time an item is shot at**, a date and time with its UTC offset, such as
+  `2027-01-01T09:00:00-07:00`. The page's own clock starts there and keeps running. The start command
+  gets it as `PTAH_CLOCK`, empty for an item with none, and the project's app has to read that for
+  what its server decides by the date. Each clock gets an app of its own.
+- **`details.colorScheme` is `light` or `dark`**, what the browser says its user prefers. An item with
+  neither is shot as before.
+- **A run that is stopped part way clears up after its app**, however it ends: a watcher stops the
+  app's processes and runs `app.stop`, so a start command that starts containers has `app.stop`
+  remove them.
+
 - **Each side runs the adapter's `app.start`** in its own checkout: the merge-base in a temporary
   worktree for "before", then head. It is started in its own process group with `PTAH_SIDE`
   (`before` or `after`), `PTAH_CHECKOUT`, `PTAH_PULL_REQUEST`, `PTAH_SERVER_PORT`, `PTAH_WEB_PORT`
-  (from `app.ports.screenshots`), `PTAH_WORK_DIR` and `PTAH_SEED_HISTORY` (`1` with `--history`),
+  (from `app.ports.screenshots`), `PTAH_WORK_DIR`, `PTAH_SEED_HISTORY` (`1` with `--history`) and
+  `PTAH_CLOCK`,
   and is ready when `http://localhost:<web port><app.readyPath>` answers. After the shots its
   process group is stopped, and `app.stop`, if set, runs with the same variables before the next
   app starts. Items with seeded history and items without each get an app of their own.
@@ -607,7 +631,7 @@ agents reach capture together, the tools queue instead of refusing.
   held with `flock` for the whole run.
 - **A run that has to wait says once who it waits for**: the PR and the worktree.
 - **A run that dies frees the stack, however it ends**, even killed: a small watcher stops the
-  process groups the run started, then lets the lock go.
+  process groups the run started and runs its app's stop command, then lets the lock go.
 - **It gives up after 45 minutes**, or `SHOWCASE_LOCK_WAIT` seconds, naming the holder.
 - **The port check still follows the lock**, for anything outside the tools holding a port.
 - **A tool started by another** runs in its caller's turn: `PTAH_HELD_STACK_LOCKS` names the stacks

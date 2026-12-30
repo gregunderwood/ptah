@@ -27,7 +27,7 @@
     }
   },
   "routes": {
-    "pages": ["", "notes", "settings"]
+    "pages": ["", "notes", "settings", "closing"]
   },
   "walkthroughs": {
     "folder": "walkthroughs",

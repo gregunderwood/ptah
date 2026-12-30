@@ -259,7 +259,7 @@ describe('validatePlan', () => {
       },
     });
     assert.deepEqual(validatePlan(buildPlan({ evidence: [misspelt] })), [
-      'evidence[0] (configuration-card): details has histroy, but takes only pages, mode, history',
+      'evidence[0] (configuration-card): details has histroy, but takes only pages, mode, history, clock, colorScheme',
     ]);
   });
 
@@ -326,6 +326,51 @@ describe('validatePlan', () => {
     assert.match(
       validatePlan(buildPlan({ evidence: [apiExamples] })).join('\n'),
       /requests\[0\] has headers/,
+    );
+  });
+
+  function checkScreenshotConditions(conditions) {
+    return validatePlan(
+      buildPlan({
+        evidence: [
+          buildScreenshots({
+            details: {
+              pages: ['nodes/sample-node'],
+              mode: 'after-only',
+              history: false,
+              ...conditions,
+            },
+          }),
+        ],
+      }),
+    ).join('\n');
+  }
+
+  it('takes a screenshots item’s clock and colour scheme', () => {
+    for (const clock of ['2027-01-01T09:00:00-07:00', '2027-01-01T16:00Z']) {
+      assert.equal(
+        checkScreenshotConditions({ clock, colorScheme: 'dark' }),
+        '',
+      );
+    }
+  });
+
+  it('refuses a clock with no UTC offset or no such date, and an unknown colour scheme', () => {
+    for (const clock of [
+      '2027-01-01',
+      '2027-01-01T09:00:00',
+      '2027-13-01T09:00:00Z',
+      'tomorrow',
+      1767225600,
+    ]) {
+      assert.match(
+        checkScreenshotConditions({ clock }),
+        /details\.clock must be a date and time with its UTC offset/,
+      );
+    }
+    assert.match(
+      checkScreenshotConditions({ colorScheme: 'sepia' }),
+      /details\.colorScheme must be one of light, dark/,
     );
   });
 

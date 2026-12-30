@@ -88,6 +88,17 @@ remember_stack_database() {
   remember_stack_leftover database "$container" "$user" "$database"
 }
 
+# The app's stop command, which clears what its start command made, such as its containers.
+remember_stack_stop_command() {
+  remember_stack_leftover stop-command "$(printf '%q ' "$@")"
+}
+
+# Run by the tool itself, so nothing runs it again once the app has stopped.
+forget_stack_stop_command() {
+  [[ -n "${PTAH_STACK_LEFTOVERS:-}" ]] || return 0
+  sed -i '/^stop-command /d' "$PTAH_STACK_LEFTOVERS"
+}
+
 remember_stack_leftover() {
   [[ -n "${PTAH_STACK_LEFTOVERS:-}" ]] || return 0
   echo "$*" >>"$PTAH_STACK_LEFTOVERS"
@@ -121,11 +132,12 @@ clear_stack_leftovers() {
   local leftovers_file=$1
   [[ -s "$leftovers_file" ]] || return 0
   stop_leftover_process_groups "$leftovers_file"
+  run_leftover_stop_commands "$leftovers_file"
   drop_leftover_databases "$leftovers_file"
   : >"$leftovers_file"
 }
 
-# Servers before databases, so no connection holds a database open while it is dropped.
+# Servers before the rest, so no connection holds a database open while it is dropped.
 stop_leftover_process_groups() {
   local leftovers_file=$1
   local kind process_group
@@ -134,6 +146,16 @@ stop_leftover_process_groups() {
       stop_process_group "$process_group"
     fi
   done <"$leftovers_file"
+}
+
+run_leftover_stop_commands() {
+  local leftovers_file=$1
+  local kind command
+  while read -r kind command <&3; do
+    if [[ "$kind" == stop-command ]]; then
+      bash -c "$command" </dev/null 3<&- || true
+    fi
+  done 3<"$leftovers_file"
 }
 
 drop_leftover_databases() {

@@ -111,7 +111,10 @@ Capture walkthroughs again all together, since they share one comment and a run 
   given by hand, outside the plan, take `--app <name>` for an app other than the default.
 
 - **A screenshot `setup` that starts with `Stub:`** is a state the app cannot reach by itself.
-  Shoot it from the project's stubbed responses, as its own docs describe.
+  Shoot it from the project's stubbed responses, as its own docs describe, then post the images
+  with `ptah screenshots --images <folder> --item <id> <pr>`. The folder holds each page's PNGs under
+  the names the tool gives its own, such as `users-ada-desktop-after.png` and
+  `users-ada-phone-after.png`. `ptah screenshots <pr>` leaves such an item out, and says so.
 - **Each stack takes one run at a time, and the tools queue for it.** The screenshots and the API
   examples start the item's app on the ports in its `ports`; the walkthroughs and the video run
   the adapter's recorders. A tool whose stack is busy prints once which PR and worktree hold it

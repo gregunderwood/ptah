@@ -25,6 +25,7 @@ export const WALKTHROUGH_KIND = 'walkthrough';
 
 const AFTER_COMMIT = /after is this PR, `([0-9a-f]{7,40})`/;
 const TAKEN_AT_COMMIT = /Taken at `([0-9a-f]{7,40})`/;
+const READY_MADE_NOTE = /posted the images as they were given/;
 const HEAD_COMMIT = /this PR's head, `([0-9a-f]{7,40})`/;
 const RECORDED_AT_COMMIT = /Recorded at `([0-9a-f]{7,40})`/;
 const IMAGE_SOURCE = /<img src="([^"]+)"/g;
@@ -174,6 +175,7 @@ function readScreenshotsComment(body) {
       commentMarker: describeScreenshotsMarker(id),
       pages: readPageArguments(body),
       files,
+      ...(READY_MADE_NOTE.test(body) ? { isReadyMade: true } : {}),
       summary: `${Object.keys(files).length} screenshots`,
     },
   ];

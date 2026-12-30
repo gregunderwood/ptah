@@ -529,6 +529,27 @@ describe('two planned screenshot items over the same pages (#301)', () => {
     );
   });
 
+  it('says ready-made images were made for the PR, and asks for them again when stale', () => {
+    const readyMadeStoryboard = buildStoryboard({
+      ...buildInputs({ plan, comments: [] }),
+      evidence: [
+        {
+          ...buildReportScreenshots('report-loading-state'),
+          commit: OLD_COMMIT,
+          isReadyMade: true,
+        },
+      ],
+    });
+    const [scene] = readyMadeStoryboard.scenes.filter(({ id }) =>
+      id.startsWith('report-loading-state-'),
+    );
+    assert.match(scene.narration, /in images made for this PR\.$/);
+    assert.equal(
+      readyMadeStoryboard.stale[0].command,
+      'ptah screenshots --images <folder> --item report-loading-state 270',
+    );
+  });
+
   it('recaptures the loading state from its own plan item', () => {
     const staleStoryboard = buildStoryboard({
       ...buildInputs({ plan, comments: [] }),
