@@ -4,7 +4,7 @@ import { isIPv6 } from 'node:net';
 import {
   isGivenByNumber,
   normalizeHostname,
-} from '../config/project-config.mjs';
+} from '../config/given-by-number.mjs';
 
 const NUMBER = String.raw`(?:0x[\da-f]+|\d+)`;
 const ONE_TO_THREE_NUMBERS = String.raw`${NUMBER}(?:\.${NUMBER}){0,2}`;
