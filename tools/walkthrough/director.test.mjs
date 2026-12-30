@@ -142,7 +142,7 @@ describe(
         waitForSites('North site', {
           timeoutMilliseconds: TOO_SHORT_MILLISECONDS,
         }),
-        new RegExp(`Timeout ${TOO_SHORT_MILLISECONDS}ms exceeded`),
+        new RegExp(`Timeout:? ${TOO_SHORT_MILLISECONDS}ms`),
       );
       assert.ok(waited < TOO_SHORT_MILLISECONDS + SLACK_MILLISECONDS);
     });
@@ -153,11 +153,45 @@ describe(
         waitForSites('North site', {
           timeoutMilliseconds: TIMEOUT_AFTER_APPEARING_MILLISECONDS,
         }),
-        /toContainText/,
+        new RegExp(
+          `toContainText[^]*Timeout: +${TIMEOUT_AFTER_APPEARING_MILLISECONDS}ms`,
+        ),
       );
       assert.ok(
         waited < TIMEOUT_AFTER_APPEARING_MILLISECONDS + SLACK_MILLISECONDS,
       );
+    });
+
+    it('waits for the text without limit when its timeout is 0', async () => {
+      await page.setContent('<ul><li>Loading</li></ul>');
+      await page.evaluate((milliseconds) => {
+        setTimeout(() => {
+          document.querySelector('ul').textContent = 'North site';
+        }, milliseconds);
+      }, APPEARS_AFTER_MILLISECONDS);
+      await director.playStep(
+        waitForSites('North site', { timeoutMilliseconds: 0 }),
+      );
+      assert.equal(await findSites(page).textContent(), 'North site');
+    });
+
+    it('gives up in time when the target goes while it is brought into view', async () => {
+      page.setDefaultTimeout(LONG_ENOUGH_MILLISECONDS);
+      await page.setContent(
+        '<div style="height: 3000px"></div><ul><li>South site</li></ul>',
+      );
+      await page.evaluate(() => {
+        addEventListener('scroll', () =>
+          document.querySelector('ul')?.remove(),
+        );
+      });
+      const waited = await measureFailure(
+        waitForSites('North site', {
+          timeoutMilliseconds: TOO_SHORT_MILLISECONDS,
+        }),
+        new RegExp(`Timeout: +${TOO_SHORT_MILLISECONDS}ms`),
+      );
+      assert.ok(waited < TOO_SHORT_MILLISECONDS + SLACK_MILLISECONDS);
     });
 
     it('speeds up the wait for the target too', async () => {
