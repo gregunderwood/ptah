@@ -59,6 +59,8 @@ propose adding it to ptah's `plugins/ptah/rules.md`.
   - `## Verified locally`
   - `## After merge`
 - Run the project's gate before opening the PR.
+- In a worktree, clear `NX_WORKSPACE_ROOT_PATH` before running nx (`unset NX_WORKSPACE_ROOT_PATH`), or
+  nx builds and tests the checkout it names instead of the branch. `ptah doctor` refuses it.
 - Merging is the user's call. Never push to `main`.
 
 The plugin's hook refuses a command that adds AI attribution, pushes to `main`, merges a PR or runs

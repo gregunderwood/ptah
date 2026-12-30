@@ -159,8 +159,12 @@ It exits non-zero, naming each path and what to do, when the project:
   `ref` must be the tag of the installed tools, `v` and `ptah --version`;
 - **lists ptah in its `package.json`**, in any dependency field, by name or by a specifier that
   names ptah;
-- **names ptah in CI**: on any line of a file under `.github/workflows/` or `.github/actions/`
-  other than a comment.
+- **uses ptah in CI**: a line of a file under `.github/workflows/` or `.github/actions/` that
+  installs it, fetches it or runs one of its commands. Its bare name, as in a list of projects, a
+  comment or a step's `name`, is not a use;
+- **would build another checkout with nx**: `NX_WORKSPACE_ROOT_PATH` is set to a folder outside the
+  checkout, or to another worktree kept inside it. nx then builds and tests that folder without
+  saying so. `unset NX_WORKSPACE_ROOT_PATH` clears it.
 
 Both lists are read from the installed package each run, so a skill or tool ptah adds is covered
 without a change in the project. A clean project gets one line saying so. A copy kept on purpose,

@@ -15,12 +15,14 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describeExamination, examineProject } from './doctor.mjs';
+import { readPtahCommands } from './ptah-uses.mjs';
 
 const PACKAGE_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const PTAH = join(PACKAGE_ROOT, 'bin/ptah');
 const FIXTURES = join(PACKAGE_ROOT, 'tools/doctor/fixtures');
 const PROJECT_SETTINGS_FILE = '.claude/settings.json';
 
+const NX_ROOT_VARIABLE = 'NX_WORKSPACE_ROOT_PATH';
 const INSTALLED_TAG = `v${JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')).version}`;
 
 let scratchFolders = [];
@@ -32,10 +34,12 @@ afterEach(() => {
   scratchFolders = [];
 });
 
-function runDoctorIn(projectRoot) {
+function runDoctorIn(projectRoot, environment = {}) {
+  const inherited = { ...process.env };
+  delete inherited[NX_ROOT_VARIABLE];
   return spawnSync(PTAH, ['doctor'], {
     encoding: 'utf8',
-    env: { ...process.env, PTAH_PROJECT_ROOT: projectRoot },
+    env: { ...inherited, PTAH_PROJECT_ROOT: projectRoot, ...environment },
   });
 }
 
@@ -213,6 +217,72 @@ describe('ptah doctor', () => {
   });
 });
 
+describe('nx in the checkout doctor runs in', () => {
+  function findProblemsWithNxAt(projectRoot, nxRoot) {
+    return examineProject({
+      projectRoot,
+      environment: { [NX_ROOT_VARIABLE]: nxRoot },
+    }).problems;
+  }
+
+  it('fails while the variable points at another checkout, saying how to clear it', () => {
+    const projectRoot = copyPinnedFixtureToScratch(join(FIXTURES, 'clean'));
+    const mainCheckout = makeScratchFolder();
+    const outcome = runDoctorIn(projectRoot, {
+      [NX_ROOT_VARIABLE]: mainCheckout,
+    });
+    assert.equal(outcome.status, 1);
+    assert.ok(
+      outcome.stderr.includes(
+        `NX_WORKSPACE_ROOT_PATH: is ${mainCheckout}, outside this checkout, so nx here builds and tests that folder`,
+      ),
+      outcome.stderr,
+    );
+    assert.match(outcome.stderr, /with unset NX_WORKSPACE_ROOT_PATH,/);
+  });
+
+  it('fails on a checkout whose path only starts like this one', () => {
+    const projectRoot = copyPinnedFixtureToScratch(join(FIXTURES, 'clean'));
+    assert.equal(
+      findProblemsWithNxAt(projectRoot, `${projectRoot}-main`).length,
+      1,
+    );
+  });
+
+  it('fails on another worktree kept inside this checkout', () => {
+    const projectRoot = copyPinnedFixtureToScratch(join(FIXTURES, 'clean'));
+    const nestedWorktree = '.claude/worktrees/other-branch';
+    writeFiles(projectRoot, {
+      [`${nestedWorktree}/.git`]: 'gitdir: elsewhere',
+      [`${nestedWorktree}/web/nx.json`]: '{}',
+    });
+    for (const nxRoot of [nestedWorktree, `${nestedWorktree}/web`]) {
+      assert.equal(
+        findProblemsWithNxAt(projectRoot, join(projectRoot, nxRoot)).length,
+        1,
+        nxRoot,
+      );
+    }
+  });
+
+  it('passes when it is unset, or names this checkout or a workspace inside it', () => {
+    const projectRoot = copyPinnedFixtureToScratch(join(FIXTURES, 'clean'));
+    writeFiles(projectRoot, { '.git': 'gitdir: main', 'web/nx.json': '{}' });
+    const linkToProject = join(makeScratchFolder(), 'linked-checkout');
+    symlinkSync(projectRoot, linkToProject);
+    for (const nxRoot of [
+      undefined,
+      '',
+      projectRoot,
+      `${projectRoot}/`,
+      linkToProject,
+      join(projectRoot, 'web'),
+    ]) {
+      assert.deepEqual(findProblemsWithNxAt(projectRoot, nxRoot), [], nxRoot);
+    }
+  });
+});
+
 describe('what doctor counts as ptah in CI', () => {
   const KEEP_PER_MACHINE =
     /ptah is installed once per machine and runs only in the project's local gate, never in CI/;
@@ -228,7 +298,7 @@ describe('what doctor counts as ptah in CI', () => {
     );
     assert.match(
       outcome.stderr,
-      /  \.github\/workflows\/gate\.yml: names ptah on line 14\. Take it out: /,
+      /  \.github\/workflows\/gate\.yml: uses ptah on line 14\. Take it out: /,
     );
     assert.match(outcome.stderr, KEEP_PER_MACHINE);
   });
@@ -264,7 +334,7 @@ describe('what doctor counts as ptah in CI', () => {
         path,
         remedy.split('.')[0],
       ]),
-      [['.github/actions/install/action.yaml', 'names ptah on line 4']],
+      [['.github/actions/install/action.yaml', 'uses ptah on line 4']],
     );
   });
 
@@ -277,11 +347,11 @@ describe('what doctor counts as ptah in CI', () => {
     });
     assert.match(
       examineProject({ projectRoot }).problems[0].remedy,
-      /^names ptah on line 2\./,
+      /^uses ptah on line 2\./,
     );
   });
 
-  it('names every line of a workflow that names ptah', () => {
+  it('names every line of a workflow that uses ptah', () => {
     const projectRoot = makeScratchFolder();
     copyPinnedFixture(join(FIXTURES, 'clean'), projectRoot);
     writeFiles(projectRoot, {
@@ -290,7 +360,62 @@ describe('what doctor counts as ptah in CI', () => {
     });
     assert.match(
       examineProject({ projectRoot }).problems[0].remedy,
-      /^names ptah on lines 2, 3\./,
+      /^uses ptah on lines 2, 3\./,
+    );
+  });
+
+  it('passes a workflow that only names ptah among other projects', () => {
+    assert.deepEqual(
+      [
+        'for project in notes-app ptah; do gh repo view "$project"; done',
+        'for project in ptah notes-app; do gh repo view "$project"; done',
+        'projects: [notes-app, ptah]',
+        '- ptah',
+        "repository: ['gregunderwood/notes-app', 'gregunderwood/ptah']",
+        'npm ci && echo "the ptah project"',
+        '- name: Check that ptah doctor stays local',
+        'run: npx ptah-notes video',
+        'run: gh issue list --repo gregunderwood/ptah',
+      ].filter(isRefusedInWorkflow),
+      [],
+    );
+  });
+
+  it('fails each way a workflow installs, fetches or runs ptah', () => {
+    assert.deepEqual(
+      [
+        'run: ptah doctor',
+        'run: npm test && ptah plan check plan.json',
+        'run: "$HOME/bin/ptah" --version',
+        "- run: bash -c 'ptah present stale 12'",
+        'run: npx ptah',
+        'run: npx --yes ptah@latest doctor',
+        'run: npm install -g ptah',
+        'run: npm --silent i ptah@1.2.3',
+        'run: pnpm dlx ptah',
+        'PTAH_SOURCE: github:gregunderwood/ptah#v0.9.0',
+        'run: npm i git+https://github.com/gregunderwood/ptah.git',
+        'run: git clone https://github.com/gregunderwood/ptah',
+        'run: claude plugin marketplace add gregunderwood/ptah',
+        '- uses: gregunderwood/ptah/.github/workflows/gate.yml@v0.9.0',
+        "- { uses: actions/checkout@v5, with: { repository: 'gregunderwood/ptah' } }",
+        'repository: gregunderwood/ptah',
+      ].filter((line) => !isRefusedInWorkflow(line)),
+      [],
+    );
+  });
+
+  it("knows every command the package's own list has", () => {
+    const usage = spawnSync(PTAH, [], { encoding: 'utf8' }).stderr;
+    const listedCommands = new Set(
+      [...usage.matchAll(/^ {2}([a-z][a-z-]*) /gm)].map(([, name]) => name),
+    );
+    assert.ok(listedCommands.has('doctor'));
+    assert.deepEqual(
+      [...listedCommands].filter(
+        (command) => !readPtahCommands(PACKAGE_ROOT).includes(command),
+      ),
+      [],
     );
   });
 
@@ -302,6 +427,12 @@ describe('what doctor counts as ptah in CI', () => {
   });
 });
 
+function isRefusedInWorkflow(line) {
+  const projectRoot = copyPinnedFixtureToScratch(join(FIXTURES, 'clean'));
+  writeFiles(projectRoot, { '.github/workflows/gate.yml': `${line}\n` });
+  return examineProject({ projectRoot }).problems.length > 0;
+}
+
 describe('what doctor counts as a copy', () => {
   it('reads the skills and tools from the package it runs from, so new ones are covered without a change', () => {
     const packageFolder = makeScratchFolder();
@@ -310,6 +441,9 @@ describe('what doctor counts as a copy', () => {
       join(PACKAGE_ROOT, 'package.json'),
       join(packageRoot, 'package.json'),
     );
+    cpSync(join(PACKAGE_ROOT, 'bin'), join(packageRoot, 'bin'), {
+      recursive: true,
+    });
     cpSync(
       join(PACKAGE_ROOT, '.claude-plugin'),
       join(packageRoot, '.claude-plugin'),
