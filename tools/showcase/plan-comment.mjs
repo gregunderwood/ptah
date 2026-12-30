@@ -12,10 +12,13 @@ import {
   findProjectPlanProblems,
   findProjectPlanWarnings,
 } from './project-plan-rules.mjs';
+import { keepTrustedComments } from './trusted-comments.mjs';
 import { loadProjectConfig } from '../config/project-config.mjs';
 import { findProjectRoot } from '../config/project-root.mjs';
 
 const MAXIMUM_GH_OUTPUT_BYTES = 64 * 1024 * 1024;
+const NOT_A_USER = /is not a user \(HTTP 404\)/;
+const NEEDS_PUSH_ACCESS = /Must have push access/;
 const REPAIR_HINT =
   'Copy the JSON block from that comment into a file, fix or add what is named, then run ptah plan check and ptah plan post on it.';
 
@@ -87,13 +90,10 @@ export async function fetchPlanIfAny(
 
 export const gitHubIssueComments = {
   list: async (issueNumber) =>
-    readGitHubLines([
-      'api',
-      '--paginate',
-      `repos/{owner}/{repo}/issues/${issueNumber}/comments`,
-      '--jq',
-      '.[] | {id, body} | @json',
-    ]),
+    keepTrustedComments(listEveryonesComments(issueNumber), {
+      readPermission,
+      warn: (message) => console.error(`warning: ${message}`),
+    }),
   create: async (issueNumber, body) =>
     callGitHub(
       [
@@ -119,6 +119,40 @@ export const gitHubIssueComments = {
       { body },
     ),
 };
+
+function listEveryonesComments(issueNumber) {
+  return readGitHubLines([
+    'api',
+    '--paginate',
+    `repos/{owner}/{repo}/issues/${issueNumber}/comments`,
+    '--jq',
+    '.[] | {id, body, url: .html_url, author: (.user.login // "ghost"), authorAssociation: .author_association} | @json',
+  ]);
+}
+
+// GitHub answers "none" for an app's bot, whatever the app may do, and tells only people who can write to the repository.
+function readPermission(login) {
+  try {
+    return runGitHub(
+      [
+        'api',
+        `repos/{owner}/{repo}/collaborators/${encodeURIComponent(login)}/permission`,
+        '--jq',
+        '.permission',
+      ],
+      undefined,
+      'pipe',
+    ).trim();
+  } catch (error) {
+    const reason = (error.stderr ?? '').trim() || error.message;
+    if (NOT_A_USER.test(reason)) return 'none';
+    throw new Error(
+      NEEDS_PUSH_ACCESS.test(reason)
+        ? `${reason}. Sign gh in as somebody who can write to it`
+        : reason,
+    );
+  }
+}
 
 // gh pr edit fails in a repo that still has classic Projects, so the REST API reads and writes the description.
 export const gitHubDescriptions = {
@@ -150,13 +184,13 @@ function readGitHubLines(ghArguments) {
     .map((line) => JSON.parse(line));
 }
 
-function runGitHub(ghArguments, requestBody) {
+function runGitHub(ghArguments, requestBody, errorOutput = 'inherit') {
   return execFileSync('gh', ghArguments, {
     cwd: findProjectRoot(),
     encoding: 'utf8',
     input: requestBody === undefined ? undefined : JSON.stringify(requestBody),
     maxBuffer: MAXIMUM_GH_OUTPUT_BYTES,
-    stdio: ['pipe', 'pipe', 'inherit'],
+    stdio: ['pipe', 'pipe', errorOutput],
   });
 }
 
