@@ -1,4 +1,4 @@
-// Places a step script's say and timelapse steps on a recorded terminal session, by lining its type, wait and key steps up with what the recording printed.
+// Places a step script's say, timelapse, start and stop steps on a recorded terminal session, by lining its type, wait and key steps up with what the recording printed.
 // Usage, from ptah terminal:
 //   terminal-marks.mjs place --session-dir <dir> --steps <steps file>     refuse a steps file the recording does not match
 //   terminal-marks.mjs check-lines --steps <steps file> -- <command>...     refuse lines a plain command cannot take, before it runs
@@ -59,7 +59,11 @@ const STEP_PLACERS = {
   key: placeKey,
   pause: addPause,
   say: placeCaption,
+  start: placeStart,
+  stop: placeStop,
 };
+
+const MARK_STEPS = ['say', 'timelapse', 'start', 'stop'];
 
 const USAGE = `Usage, from ptah terminal:
   terminal-marks.mjs place --session-dir <dir> --steps <steps file>
@@ -67,7 +71,7 @@ const USAGE = `Usage, from ptah terminal:
   terminal-marks.mjs place-recorded --session-dir <dir> [--steps <steps file>] -- <command>...`;
 
 export function hasMarkSteps(steps) {
-  return steps.some((step) => step.kind === 'say' || step.kind === 'timelapse');
+  return steps.some((step) => MARK_STEPS.includes(step.kind));
 }
 
 // The text the session printed, colour codes and line redrawing aside, with the output event each character came from.
@@ -111,6 +115,7 @@ export function placeSteps(session, steps) {
     pausedSeconds: 0,
     captions: [],
     timelapses: [],
+    cut: {},
     outputDelays: [],
     delayedMilliseconds: 0,
     previousCaptionSeenAt: null,
@@ -118,8 +123,13 @@ export function placeSteps(session, steps) {
   for (const step of steps) {
     STEP_PLACERS[step.kind]?.(step, placing);
   }
-  const { captions, timelapses, outputDelays } = placing;
-  return { captions, timelapses, outputDelays };
+  const { captions, timelapses, outputDelays, cut } = placing;
+  return {
+    captions,
+    timelapses,
+    outputDelays,
+    ...(Object.keys(cut).length > 0 ? { cut } : {}),
+  };
 }
 
 // A plain command is shown above its output, and a word of it is not a mark in what it printed.
@@ -267,12 +277,31 @@ function addPause(step, placing) {
   placing.pausedSeconds += step.seconds;
 }
 
-function placeCaption(step, placing) {
-  const seconds = Math.max(
-    placing.cursor.seconds +
-      Math.min(placing.pausedSeconds, PAUSE_SECONDS_AT_MOST),
+function placeStart(step, placing) {
+  placing.cut.startMilliseconds = toDelayedMilliseconds(
+    findMarkSeconds(placing),
+    placing,
+  );
+  placing.cut.startLine = step.line;
+}
+
+function placeStop(step, placing) {
+  placing.cut.stopMilliseconds = toDelayedMilliseconds(
+    findMarkSeconds(placing),
+    placing,
+  );
+  placing.cut.stopLine = step.line;
+}
+
+function findMarkSeconds(placing) {
+  return Math.max(
+    findActionSeconds(placing),
     placing.printed.outputEvents[0]?.seconds ?? 0,
   );
+}
+
+function placeCaption(step, placing) {
+  const seconds = findMarkSeconds(placing);
   delayOutputForPreviousCaption(
     toDelayedMilliseconds(seconds, placing),
     placing,
@@ -401,16 +430,54 @@ export function describeMarks(marks, steps) {
   return [
     ...marks.captions.map((caption) => ({
       line: caption.line,
-      description: `say at ${formatMilliseconds(caption.fromMilliseconds)}  ${shortenText(caption.text)}`,
+      description: `say at ${formatMilliseconds(caption.fromMilliseconds)}  ${shortenText(caption.text)}${isCutAway(caption, marks) ? ', cut away, so never seen or heard' : ''}`,
     })),
     ...marks.timelapses.map((timelapse) => ({
       line: timelapse.line,
       description: `timelapse from ${formatMilliseconds(timelapse.fromMilliseconds)} to ${formatMilliseconds(timelapse.toMilliseconds)}, squeezed with "${timelapse.label}"`,
     })),
     ...unsqueezed,
+    ...describeCutMarks(marks.cut),
   ]
     .sort((first, second) => first.line - second.line)
     .map((mark) => `  line ${mark.line}: ${mark.description}`);
+}
+
+// A line is seen from the start only when no later one had replaced it by then.
+function isCutAway(caption, { captions, cut = {} }) {
+  const { startMilliseconds = 0, stopMilliseconds = Infinity } = cut;
+  if (caption.fromMilliseconds >= stopMilliseconds) return true;
+  const nextCaption = captions[captions.indexOf(caption) + 1];
+  return (
+    nextCaption !== undefined &&
+    nextCaption.fromMilliseconds <= startMilliseconds
+  );
+}
+
+function describeCutMarks({
+  startMilliseconds,
+  startLine,
+  stopMilliseconds,
+  stopLine,
+} = {}) {
+  return [
+    ...(startLine === undefined
+      ? []
+      : [
+          {
+            line: startLine,
+            description: `the video starts at ${formatMilliseconds(startMilliseconds)}`,
+          },
+        ]),
+    ...(stopLine === undefined
+      ? []
+      : [
+          {
+            line: stopLine,
+            description: `the video stops at ${formatMilliseconds(stopMilliseconds)}`,
+          },
+        ]),
+  ];
 }
 
 function formatMilliseconds(milliseconds) {
@@ -441,11 +508,11 @@ function markSession(sessionDir, steps) {
   console.log(
     described.length > 0
       ? described.join('\n')
-      : '  no say or timelapse steps: the recording plays plain',
+      : '  no say, timelapse, start or stop steps: the recording plays plain',
   );
 }
 
-// A steps file with no say or timelapse steps still has to match, and leaves the recording plain.
+// A steps file that marks nothing still has to match, and leaves the recording plain.
 function placeStepsFile(options) {
   const { steps } = parseTypedSteps(readFileSync(options.steps, 'utf8'));
   markSession(options['session-dir'], steps);

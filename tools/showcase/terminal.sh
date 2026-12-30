@@ -25,6 +25,7 @@ readonly TERMINAL_TYPE="xterm-256color"
 readonly KEBAB_CASE='^[a-z0-9]+(-[a-z0-9]+)*$'
 readonly UPLOADED_FILES=(terminal.json terminal.cast terminal.mp4 terminal.gif terminal.png index.html videos.json)
 readonly CAPTION_FILES=(captions.vtt spoken-captions.json)
+readonly WHOLE_RECORDING_FILE="terminal.whole.mp4"
 
 source "$TOOLS_ROOT/tools/lib/console.sh"
 source "$TOOLS_ROOT/tools/lib/failure.sh"
@@ -230,7 +231,9 @@ publish_session() {
     --pull-request "$PULL_REQUEST" --commit "$HEAD_SHA" --media-url "$(media_url_base)"
   local caption_files
   mapfile -t caption_files < <(list_caption_files)
-  publish_media "${UPLOADED_FILES[@]/#/$SESSION_DIR/}" "${caption_files[@]}"
+  local whole_recording=()
+  if [[ -f "$SESSION_DIR/$WHOLE_RECORDING_FILE" ]]; then whole_recording=("$SESSION_DIR/$WHOLE_RECORDING_FILE"); fi
+  publish_media "${UPLOADED_FILES[@]/#/$SESSION_DIR/}" "${caption_files[@]}" "${whole_recording[@]}"
   say "Posting on PR #$PULL_REQUEST"
   post_marked_comment "<!-- showcase-terminal:$ITEM_ID -->" "$SESSION_DIR/comment.md"
   say "Recording it in the showcase manifest"

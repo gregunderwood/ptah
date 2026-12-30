@@ -16,6 +16,7 @@ import { chromium } from 'playwright-core';
 import { listPlayedTimelapses } from '../showcase/fast-scenes.mjs';
 import { findTempo } from '../showcase/pacing.mjs';
 import { REALTIME_VIDEO_SUFFIX } from '../showcase/video-encoding.mjs';
+import { hasCloseUps } from './close-ups.mjs';
 import { finishWalkthrough } from './finishing.mjs';
 import {
   RECORDING_FILES,
@@ -57,7 +58,7 @@ function quoteEach(titles) {
   return titles.map((title) => `"${title}"`).join(', ');
 }
 
-// A recording with nothing sped up has only its final video, which is then the real-time one.
+// A recording with nothing sped up and no close-up has only its final video, which is then the real-time one.
 export function findRecordedVideo(folder, name, timeline) {
   const realtimeVideo = findRealtimeVideo(folder, name);
   if (existsSync(realtimeVideo)) return realtimeVideo;
@@ -67,11 +68,12 @@ export function findRecordedVideo(folder, name, timeline) {
       `there is no recording in ${folder}: it has no ${name}.mp4`,
     );
   }
-  const isSpedUp =
-    listPlayedTimelapses(timeline, findTempo(timeline.tempo)).length > 0;
-  if (isSpedUp) {
+  const isChanged =
+    listPlayedTimelapses(timeline, findTempo(timeline.tempo)).length > 0 ||
+    hasCloseUps(timeline);
+  if (isChanged) {
     throw new Error(
-      `${folder} has lost its real-time video, ${name}${REALTIME_VIDEO_SUFFIX}, and its final one is already sped up, so record it again`,
+      `${folder} has lost its real-time video, ${name}${REALTIME_VIDEO_SUFFIX}, and its final one is already sped up or zoomed, so record it again`,
     );
   }
   return finalVideo;

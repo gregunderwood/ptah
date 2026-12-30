@@ -13,7 +13,11 @@ import {
   namesHost,
   readBenchRun,
 } from './bench-runs.mjs';
-import { listMaskedCredentials } from './terminal-session.mjs';
+import {
+  countShownSeconds,
+  isCutToMarks,
+  listMaskedCredentials,
+} from './terminal-session.mjs';
 import {
   capitalize,
   countWords,
@@ -910,7 +914,7 @@ function buildWalkthroughScenes(context, item) {
   const files = item.files ?? {};
   const chapters = context.evidenceData[files.chapters] ?? item.chapters ?? [];
   const stills = files.stills ?? [];
-  const picture = files.poster ?? stills.at(-1) ?? files.gif ?? null;
+  const picture = stills[0] ?? files.poster ?? files.gif ?? null;
   if (!files.mp4 && !picture) return [];
   const proves = planItem?.proves ?? item.summary ?? 'The walkthrough.';
   const chapterList = chapters
@@ -1066,6 +1070,15 @@ function buildTerminalScenes(context, item) {
         picture,
         player: files.player ?? null,
         ...(item.isSpoken ? { isSpoken: true } : {}),
+        ...(files.whole && isCutToMarks(session)
+          ? {
+              whole: files.whole,
+              shownSeconds: countShownSeconds(session),
+            }
+          : {}),
+        ...(files.mp4 && picture && !session?.isStillFromStart
+          ? { isPictureTheEnd: true }
+          : {}),
         exitCode: session?.exitCode ?? null,
         seconds: session?.seconds ?? null,
         maskedCredentials: session ? listMaskedCredentials(session) : [],

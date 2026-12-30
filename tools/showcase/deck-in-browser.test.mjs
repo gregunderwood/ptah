@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
+import { addChangedAreas } from './changed-area.mjs';
 import { renderDeck } from './deck.mjs';
 import { canPlayInChrome, removeFolder } from './spoken-recording-fixtures.mjs';
 import { buildStoryboard } from './storyboard.mjs';
@@ -32,6 +33,7 @@ const MEDIA_FILES = {
   terminal: 'terminal.mp4',
   picture: 'picture.png',
 };
+const CHANGED_PART = { x: 500, y: 1400, width: 300, height: 120 };
 const REMOTE_MEDIA = /"https:\/\/media\.example\/[^"]*\.(mp4|png|gif)"/g;
 
 function makeVideo(file, seconds) {
@@ -49,6 +51,32 @@ function makePicture(file) {
     ...['-v', 'error', '-y', '-f', 'lavfi'],
     ...['-i', 'testsrc2=size=1280x2400', '-frames:v', '1', file],
   ]);
+}
+
+// The changed part is green before and red after, so what each side shows can be read from its colour.
+function makeChangedPage(file, colour) {
+  const { x, y, width, height } = CHANGED_PART;
+  execFileSync('ffmpeg', [
+    ...['-v', 'error', '-y', '-f', 'lavfi', '-i'],
+    `color=c=white:size=1280x2400,drawbox=x=${x}:y=${y}:w=${width}:h=${height}:color=${colour}:t=fill`,
+    ...['-frames:v', '1', file],
+  ]);
+}
+
+async function writeCroppedPage(folder) {
+  mkdirSync(folder, { recursive: true });
+  makeChangedPage(join(folder, 'before.png'), 'lime');
+  makeChangedPage(join(folder, 'after.png'), 'red');
+  const storyboard = buildPageStoryboard({ hasLesson: false });
+  const scene = storyboard.scenes.find(
+    ({ layout }) => layout === 'screenshots',
+  );
+  scene.content.desktop = { before: 'before.png', after: 'after.png' };
+  scene.content.phone = { before: null, after: null };
+  writePage(
+    folder,
+    await addChangedAreas({ ...storyboard, scenes: [scene] }, folder),
+  );
 }
 
 function buildPageStoryboard({ hasLesson }) {
@@ -114,6 +142,7 @@ describe('the presentation in a browser', { skip: !canPlayInChrome() }, () => {
       join(workFolder, 'untaught'),
       buildPageStoryboard({ hasLesson: false }),
     );
+    await writeCroppedPage(join(workFolder, 'cropped'));
     browser = await chromium.launch({
       channel: 'chrome',
       args: ['--autoplay-policy=document-user-activation-required'],
@@ -224,6 +253,45 @@ describe('the presentation in a browser', { skip: !canPlayInChrome() }, () => {
     assert.ok(first.width > 340);
     await page.close();
   });
+
+  for (const [screen, viewport] of [
+    ['a laptop', LAPTOP],
+    ['a phone', PHONE],
+  ]) {
+    it(`shows the same changed part of both pages, large enough to read, on ${screen}`, async () => {
+      const page = await openPage('cropped', viewport);
+      const crops = page.locator('.crop');
+      assert.equal(await crops.count(), 2);
+      const [before, after] = await crops.evaluateAll((windows) =>
+        windows.map((shownWindow) => {
+          const frame = shownWindow.getBoundingClientRect();
+          const picture = shownWindow
+            .querySelector('img')
+            .getBoundingClientRect();
+          return {
+            width: frame.width,
+            height: frame.height,
+            pictureScale: picture.width / 1280,
+            leftShown: frame.x - picture.x,
+            topShown: frame.y - picture.y,
+          };
+        }),
+      );
+      assert.deepEqual(before, after);
+      assert.ok(before.pictureScale > 0.9, `${before.pictureScale}`);
+      const centre = {
+        x: CHANGED_PART.x + CHANGED_PART.width / 2,
+        y: CHANGED_PART.y + CHANGED_PART.height / 2,
+      };
+      const shownAt = {
+        x: centre.x * before.pictureScale - before.leftShown,
+        y: centre.y * before.pictureScale - before.topShown,
+      };
+      assert.ok(shownAt.x > 0 && shownAt.x < before.width);
+      assert.ok(shownAt.y > 0 && shownAt.y < before.height);
+      await page.close();
+    });
+  }
 
   it('opens an older pull request on its proof, saying there is no lesson', async () => {
     const page = await openPage('untaught', LAPTOP);

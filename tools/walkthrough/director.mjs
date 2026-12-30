@@ -50,12 +50,15 @@ export class Director {
     captions: [],
     captionPlacements: [],
     timelapses: [],
+    zooms: [],
+    drawnLaterCaptions: [],
     actions: [],
     scenes: [],
     endMilliseconds: 0,
   };
   cursorPoint;
   cursorOverlay = null;
+  viewChangedAtMilliseconds = null;
   caption;
   players = {
     caption: (step, nextStep) => this.playCaption(step, nextStep),
@@ -90,11 +93,13 @@ export class Director {
     this.timeline.endMilliseconds = this.elapsedMilliseconds();
     this.timeline.captions = this.caption.listCaptions();
     this.timeline.captionPlacements = this.caption.listPlacements();
+    this.timeline.drawnLaterCaptions = this.caption.listDrawnLater();
     return this.timeline;
   }
 
   async playScene(scene) {
     const fromMilliseconds = this.elapsedMilliseconds();
+    this.caption.isDrawnLater = scene.steps.some((step) => step.zoom);
     await this.showChapter(scene);
     for (const [index, step] of scene.steps.entries()) {
       await this.playStep(step, scene.steps[index + 1]);
@@ -123,12 +128,41 @@ export class Director {
   async playStep(step, nextStep) {
     const startedAtMilliseconds = this.elapsedMilliseconds();
     const player = this.players[step.verb];
+    const zoom = step.zoom ? await this.startZoom(step, nextStep) : null;
     const plannedMilliseconds = await player(step, nextStep);
+    if (zoom) this.endZoom(zoom);
     this.timeline.actions.push({
       verb: step.verb,
       startedAtMilliseconds,
       endedAtMilliseconds: this.elapsedMilliseconds(),
       plannedMilliseconds,
+    });
+  }
+
+  // The page is scrolled first, so the picture moves in on where the part will stay.
+  async startZoom(step, nextStep) {
+    const box = await this.bringIntoView(
+      await this.findZoomTarget(step, nextStep),
+    );
+    await this.waitForPageToSettle();
+    this.viewChangedAtMilliseconds = null;
+    return { box, fromMilliseconds: this.elapsedMilliseconds() };
+  }
+
+  findZoomTarget(step, nextStep) {
+    if (typeof step.zoom === 'function') return step.zoom(this.page);
+    const subject = step.verb === 'caption' ? nextStep : step;
+    return subject.target
+      ? subject.target(this.page)
+      : this.pageParts.findSelect(this.page, subject.field);
+  }
+
+  // A press that opens another page or a dialog ends its close-up there, since what it showed has gone.
+  endZoom(zoom) {
+    this.timeline.zooms.push({
+      ...zoom,
+      toMilliseconds:
+        this.viewChangedAtMilliseconds ?? this.elapsedMilliseconds(),
     });
   }
 
@@ -238,9 +272,10 @@ export class Director {
     });
     await pause(hover);
     const viewBefore = await this.readView();
+    const actedAtMilliseconds = this.elapsedMilliseconds();
     await act();
     if (isNavigating) await this.waitForUrlToChange(viewBefore.url);
-    await this.hideCaptionIfViewChanged(viewBefore);
+    await this.leaveChangedView(viewBefore, actedAtMilliseconds);
     return { glide, hover };
   }
 
@@ -287,9 +322,10 @@ export class Director {
   }
 
   // A caption describes what was on screen, so it goes when a click moves to another page or closes a dialog.
-  async hideCaptionIfViewChanged(viewBefore) {
+  async leaveChangedView(viewBefore, actedAtMilliseconds) {
     await this.waitForPageToSettle();
     if (hasViewChanged(viewBefore, await this.readView())) {
+      this.viewChangedAtMilliseconds = actedAtMilliseconds;
       await this.caption.hide();
     }
   }

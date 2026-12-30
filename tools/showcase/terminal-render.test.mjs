@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   LAST_FRAME_HOLD_SECONDS,
   buildFrameList,
+  cutToMarks,
   describeRunStyle,
+  findStillIndex,
   placeMarksOnFrames,
   planFrames,
   renderFrameHtml,
@@ -143,6 +145,82 @@ describe('placing captions and timelapses on the frames', () => {
         '',
       ].join('\n'),
     );
+  });
+});
+
+describe('cutting a clip to its marks', () => {
+  const recorded = planFrames(buildSession(SLOW_SESSION_EVENTS));
+
+  function cutBetween(cut, marks = MARKS) {
+    return cutToMarks(recorded, { ...marks, cut });
+  }
+
+  it('starts at the first mark with what was on the screen by then, and rests on the second', () => {
+    const { frames } = cutBetween({
+      startMilliseconds: 500,
+      stopMilliseconds: 5000,
+    });
+
+    assert.deepEqual(
+      frames.map((frame) => [
+        frame.seconds,
+        frame.duration,
+        readFrameText(frame),
+      ]),
+      [
+        [0, 0.5, '$ x||'],
+        [0.5, 4 + LAST_FRAME_HOLD_SECONDS, '$ x|a|'],
+      ],
+    );
+  });
+
+  it('keeps the line in force as it starts, and drops the ones never seen', () => {
+    const captions = [
+      { fromMilliseconds: 0, text: 'It is prepared.', line: 1 },
+      { fromMilliseconds: 500, text: 'It builds.', line: 2 },
+      { fromMilliseconds: 9000, text: 'It is built.', line: 5 },
+      { fromMilliseconds: 9500, text: 'It is packed.', line: 6 },
+    ];
+
+    const { marks } = cutBetween(
+      { startMilliseconds: 8000, stopMilliseconds: 9200 },
+      { captions, timelapses: MARKS.timelapses },
+    );
+
+    assert.deepEqual(
+      marks.captions.map(({ text, fromMilliseconds }) => [
+        text,
+        fromMilliseconds,
+      ]),
+      [
+        ['It builds.', 0],
+        ['It is built.', 1000],
+      ],
+    );
+  });
+
+  it('plays to the end with only a start, and leaves a clip with no marks alone', () => {
+    const { frames } = cutBetween({ startMilliseconds: 9000 });
+
+    assert.deepEqual(
+      frames.map((frame) => [frame.seconds, frame.duration]),
+      [[0, LAST_FRAME_HOLD_SECONDS]],
+    );
+    assert.equal(cutToMarks(recorded, MARKS).frames, recorded);
+  });
+
+  it('is announced by the first picture with something printed, not by the last', () => {
+    const frames = planFrames(
+      buildSession([
+        { seconds: 0, type: 'o', text: '$ x\r\n' },
+        { seconds: 1, type: 'o', text: 'a\r\n' },
+        { seconds: 2, type: 'o', text: 'b' },
+        { seconds: 3, type: 'o', text: 'c' },
+      ]),
+    );
+
+    assert.equal(findStillIndex(frames), 2);
+    assert.equal(findStillIndex(frames.slice(0, 1)), 0);
   });
 });
 

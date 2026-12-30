@@ -12,6 +12,7 @@ import {
   shortenCommit,
 } from './storyboard.mjs';
 import { FRAME_SIZE } from './video-encoding.mjs';
+import { formatSeconds } from './terminal-session.mjs';
 import { formatClock } from './walkthrough-media.mjs';
 import { FORM_FACTORS } from '../lib/full-page-screenshot.mjs';
 
@@ -252,9 +253,22 @@ function renderScreenshots({ content }) {
         url: content[formFactor][side],
         caption: formFactor === 'phone' ? `${label}, on a phone` : label,
         alt: `${content.page} at ${formFactor} width, ${side}`,
+        crop: describeCrop(content, formFactor, side),
       })),
     ),
   );
+}
+
+// The presenter's area wins over the one found by comparing the two pictures, and null there shows the whole page.
+export function findShownArea({ crop, ...content }, formFactor) {
+  if (crop && formFactor in crop) return crop[formFactor];
+  return content[formFactor].changedArea ?? null;
+}
+
+function describeCrop(content, formFactor, side) {
+  const area = findShownArea(content, formFactor);
+  const size = content[formFactor].sizes?.[side];
+  return area && size ? { area, size } : null;
 }
 
 function renderFocusedScreenshots({ focus, phone, page }) {
@@ -276,14 +290,35 @@ function renderFigures(formFactor, figures) {
   const shownFigures = figures.filter(({ url }) => url);
   if (shownFigures.length === 0) return [];
   const isPair = shownFigures.length > 1;
+  const isCropped = shownFigures.some(({ crop }) => crop);
+  const isWide = shownFigures.some(
+    ({ crop }) => crop?.area.width > WIDTHS_ON_PAGE.pair,
+  );
   return [
-    `<div class="shots ${formFactor}${isPair ? ' pair' : ''}">`,
+    `<div class="shots ${formFactor}${isPair ? ' pair' : ''}${isWide ? ' wide' : ''}${isCropped ? ' cropped' : ''}">`,
     ...shownFigures.map(renderFigure),
     '</div>',
   ];
 }
 
-function renderFigure({ url, caption, alt }) {
+// The whole picture, moved under a window the size of the area, so both sides show exactly the same part.
+function renderCroppedFigure({ url, caption, alt, crop: { area, size } }) {
+  const frameStyle = `aspect-ratio:${area.width}/${area.height};max-width:${area.width}px`;
+  const pictureStyle = [
+    `width:${describeShare(size.width, area.width)}`,
+    `left:${describeShare(-area.x, area.width)}`,
+    `top:${describeShare(-area.y, area.height)}`,
+  ].join(';');
+  return `<figure><figcaption>${escapeHtml(caption)}, the part that changed</figcaption><a class="crop" style="${frameStyle}" href="${escapeAttribute(url)}"><img style="${pictureStyle}" src="${escapeAttribute(url)}" alt="${escapeAttribute(alt)}" loading="lazy"></a></figure>`;
+}
+
+function describeShare(length, whole) {
+  return `${((length / whole) * 100).toFixed(3)}%`;
+}
+
+function renderFigure(figure) {
+  if (figure.crop) return renderCroppedFigure(figure);
+  const { url, caption, alt } = figure;
   return `<figure><figcaption>${escapeHtml(caption)}</figcaption><a href="${escapeAttribute(url)}"><img src="${escapeAttribute(url)}" alt="${escapeAttribute(alt)}" loading="lazy"></a></figure>`;
 }
 
@@ -305,7 +340,7 @@ function renderRecording(scene) {
   const { content } = scene;
   const media = content.video
     ? [
-        `<video controls muted playsinline preload="metadata"${content.picture ? ` poster="${escapeAttribute(content.picture)}"` : ''} src="${escapeAttribute(content.video)}" aria-label="${escapeAttribute(scene.onScreen)}"></video>`,
+        `<video controls muted playsinline preload="metadata"${isStillShown(content) ? ` poster="${escapeAttribute(content.picture)}"` : ''} src="${escapeAttribute(content.video)}" aria-label="${escapeAttribute(scene.onScreen)}"></video>`,
       ]
     : renderFigures('desktop', [
         { url: content.picture, caption: 'A still', alt: scene.onScreen },
@@ -316,13 +351,42 @@ function renderRecording(scene) {
       ? [`<pre>${escapeHtml(content.transcript)}</pre>`]
       : []),
     ...renderRecordingFacts(content),
+    ...renderChapters(content),
   ];
+}
+
+// An older recording's picture is how it ends, which a video must not open on.
+function isStillShown({ picture, isPictureTheEnd }) {
+  return Boolean(picture) && (!isPictureTheEnd || isPresentersCrop(picture));
+}
+
+function isPresentersCrop(picture) {
+  return picture.startsWith(`${CROPS_FOLDER}/`);
+}
+
+function renderChapters({ video, chapters = [] }) {
+  if (!video || chapters.length === 0) return [];
+  return [
+    '<details><summary>Chapters</summary>',
+    '<ol>',
+    ...chapters.map(
+      ({ title, seconds }) =>
+        `<li>${formatClock(seconds)} ${escapeHtml(title)}</li>`,
+    ),
+    '</ol></details>',
+  ];
+}
+
+function describeCutRecording({ whole, shownSeconds, seconds }) {
+  if (!whole) return '';
+  return `Shows ${formatSeconds(shownSeconds)} of a ${formatSeconds(seconds)} recording. <a href="${escapeAttribute(whole)}">Watch all of it</a>`;
 }
 
 function renderRecordingFacts(content) {
   const masked = content.maskedCredentials ?? [];
   const facts = [
     content.video ? 'Plays without sound' : '',
+    describeCutRecording(content),
     content.command ? `<code>$ ${escapeHtml(content.command)}</code>` : '',
     Number.isInteger(content.exitCode) ? `Exited ${content.exitCode}` : '',
     masked.length > 0 ? `${escapeHtml(masked.join(', '))} masked` : '',
@@ -552,7 +616,7 @@ export function listPicturesToCrop(storyboard) {
 }
 
 function findScreenshotToCrop(content) {
-  if (content.focus) return null;
+  if (content.focus || findShownArea(content, 'desktop')) return null;
   const shownWidth = content.hasBefore
     ? WIDTHS_ON_PAGE.pair
     : WIDTHS_ON_PAGE.alone;
@@ -565,7 +629,7 @@ function findScreenshotToCrop(content) {
 }
 
 function findRecordingToCrop(content) {
-  if (!content.picture || content.picture.startsWith(`${CROPS_FOLDER}/`)) {
+  if (!content.picture || isPresentersCrop(content.picture)) {
     return null;
   }
   return {

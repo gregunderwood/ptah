@@ -165,7 +165,7 @@ describe('buildManifestItems', () => {
       mp4: `${MEDIA}/node-configuration.mp4`,
       gif: `${MEDIA}/node-configuration.gif`,
       player: `${MEDIA}/index.html`,
-      poster: `${MEDIA}/node-configuration.poster-2.png`,
+      poster: `${MEDIA}/node-configuration.poster-1.png`,
       chapters: `${MEDIA}/node-configuration.chapters.json`,
       captions: `${MEDIA}/node-configuration.captions.vtt`,
       stills: [
