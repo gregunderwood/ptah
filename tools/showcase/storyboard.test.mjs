@@ -634,7 +634,39 @@ describe('a story told from the description', () => {
       'Nodes were configured by hand.',
     );
   });
+
+  const WHY = 'Nodes were configured by hand.';
+  const OPENINGS_BEFORE_THE_WHY = {
+    'a stacked notice, then the issue it closes':
+      'Stacked on #240; merge that first.\n\nCloses #244.',
+    'a stacked notice on the line above the issue it closes':
+      'Stacked on #240; merge that first.\nCloses #244.',
+    'a stacked notice with Windows line ends':
+      'Stacked on #240; merge that first.\r\n\r\nCloses #244.',
+  };
+  for (const [opening, text] of Object.entries(OPENINGS_BEFORE_THE_WHY)) {
+    it(`takes the reason from after ${opening}`, () => {
+      const problem = tellProblemFromBody(`${text}\n\n${WHY}\n`);
+      assert.equal(problem.narration, WHY);
+      assert.equal(problem.onScreen, 'Nodes were configured by hand');
+    });
+  }
+
+  it('keeps a reason that only opens by naming the PR it is stacked on', () => {
+    const reason =
+      'Stacked on #240, which adds the form, this saves what it holds.';
+    assert.equal(
+      tellProblemFromBody(`Closes #244.\n\n${reason}\n`).narration,
+      reason,
+    );
+  });
 });
+
+function tellProblemFromBody(body) {
+  const inputs = buildInputs({ plan: null });
+  const pullRequest = { ...inputs.pullRequest, body };
+  return findScene(buildStoryboard({ ...inputs, pullRequest }), 'problem');
+}
 
 describe('a moved page', () => {
   it('is read back in pr-screenshots.sh’s before=after form', () => {

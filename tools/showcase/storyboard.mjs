@@ -63,6 +63,8 @@ const CHECK_WORDS_AT_MOST = 30;
 const CONVENTIONAL_PREFIX = /^\w+(\([^)]*\))?!?:\s*/;
 const CLOSING_KEYWORD =
   /^\s*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#\d+\.?\s*$/i;
+const STACKED_NOTICE =
+  /^\s*stacked on #\d+(?:[;,.]\s*merge that first)?\.?\s*$/i;
 // The home page has no name of its own, so its files are named -desktop-before and so on.
 const SCREENSHOT_KEY = /^(.*)-(desktop|phone)-(before|after)$/;
 const HOME_PAGE_ARGUMENT = '/';
@@ -784,10 +786,16 @@ function readWhyParagraph(body) {
   const firstProse = paragraphs.find(
     (paragraph) =>
       paragraph !== '' &&
-      !CLOSING_KEYWORD.test(paragraph) &&
+      !isOnlyPullRequestLinks(paragraph) &&
       !paragraph.startsWith('#'),
   );
   return firstProse ? toPlainText(firstProse) : '';
+}
+
+function isOnlyPullRequestLinks(paragraph) {
+  return paragraph
+    .split('\n')
+    .every((line) => CLOSING_KEYWORD.test(line) || STACKED_NOTICE.test(line));
 }
 
 function buildEvidenceScenes(context, kinds) {
