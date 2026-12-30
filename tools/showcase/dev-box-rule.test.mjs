@@ -189,7 +189,7 @@ describe('the box rule read from the adapter', () => {
 
 const PTAH_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
-// Copied to where npm install -g puts it, outside the project, since Playwright loads a package under node_modules as it is and rewrites any other file.
+// Copied under a node_modules folder, as npm install -g does, since Playwright loads a package there as it is and rewrites any other file.
 function installPackagesGlobally() {
   const globalPackages = join(projectRoot, 'global/node_modules');
   const installedPtah = join(globalPackages, 'ptah');
@@ -219,7 +219,7 @@ import { requireDevBoxSync } from 'ptah/showcase/dev-box-rule.mjs';
 
 export default defineConfig({
   testMatch: '**/*.demo.ts',
-  use: { baseURL: requireDevBoxSync(process.env.PTAH_BOX_URL ?? '', __dirname) },
+  use: { baseURL: requireDevBoxSync(process.env.PTAH_BOX_URL, __dirname) },
 });
 `,
     );
@@ -288,8 +288,9 @@ describe('the types of the box rule', () => {
   it('typechecks the import in a strict CommonJS project', () => {
     const run = typecheck(
       `import { requireDevBox, requireDevBoxSync } from 'ptah/showcase/dev-box-rule.mjs';
-export const boxAddress: string = requireDevBoxSync('http://bench-box');
-export const awaited: Promise<string> = requireDevBox('http://bench-box');
+declare const givenAddress: string | undefined;
+export const boxAddress: string = requireDevBoxSync(givenAddress);
+export const awaited: Promise<string> = requireDevBox(givenAddress);
 `,
     );
     assert.equal(run.status, 0, run.stdout);
@@ -302,6 +303,6 @@ requireDevBoxSync(8080);
 `,
     );
     assert.notEqual(run.status, 0);
-    assert.match(run.stdout, /'number' is not assignable to .*'string'/);
+    assert.match(run.stdout, /'number' is not assignable to .*'string/);
   });
 });

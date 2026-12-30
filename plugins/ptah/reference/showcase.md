@@ -326,8 +326,14 @@ config>` with the app started by the config's `webServer` or by the project's ow
   number. The demo's Playwright config can check again before a browser opens:
   `await requireDevBox(process.env.PTAH_BOX_URL)` from `ptah/showcase/dev-box-rule.mjs` returns
   the address or throws the refusal. A config Playwright loads as CommonJS, as it does a `.ts` one
-  in a project without `"type": "module"`, cannot await, so it calls `requireDevBoxSync` instead,
-  which needs Node 22.12 or later.
+  in a project without `"type": "module"`, cannot await, so it calls `requireDevBoxSync` instead.
+  That needs Node 22.12 or later; an earlier one fails with `ERR_REQUIRE_ESM`, and upgrading Node
+  is the fix, not the `import()` the error suggests. ptah must resolve to a path under a
+  `node_modules` folder, as an installed copy or a link to one does. A link to a checkout fails
+  with `Cannot use 'import.meta' outside a module`, since Playwright rewrites files outside
+  `node_modules`, unless `NODE_OPTIONS=--preserve-symlinks` is set. The adapter may be a
+  `ptah.config.mjs`, but not one with a top-level `await` or `import.meta`, which it refuses to
+  load.
   The fixture's
   [demos](https://github.com/gregunderwood/ptah/tree/main/fixture/demos) record against
   `localhost`, a dev box it lists beside `bench-box`, with the fixture app started by hand.
