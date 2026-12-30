@@ -81,6 +81,7 @@ const OPTIONS_TAKING_A_DECIMAL = {
     '--data-binary',
     '--data-raw',
     '--data-urlencode',
+    '--json',
     '--max-time',
     '--retry-delay',
     '--retry-max-time',
@@ -176,12 +177,13 @@ function readOwn(table, name) {
   return Object.hasOwn(table, name) ? table[name] : undefined;
 }
 
+// dig writes its own as +short.
 function isOption(word) {
-  return word.startsWith('-');
+  return /^[-+]/.test(word);
 }
 
 function isShortOption(word) {
-  return isOption(word) && !word.startsWith('--');
+  return word.startsWith('-') && !word.startsWith('--');
 }
 
 function readShortAddresses(value) {

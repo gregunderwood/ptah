@@ -77,6 +77,7 @@ const HOSTS_FOUND = [
   ['rsync 192.2:notes.txt .', '192.2'],
   ['rsync -a ops@192.2:notes.txt .', '192.2'],
   ['dig @192.2 notes.example', '192.2'],
+  ['dig +short @192.2 notes.example', '192.2'],
   ['socat - TCP:192.2:80', '192.2'],
   ['curl http://[dead::beef]/', 'dead::beef'],
 ];
@@ -128,6 +129,7 @@ const TEXTS_NAMING_NO_HOST = [
   'curl -m 2.5 localhost:8610',
   'curl -d amount=12.50 localhost:8610',
   'curl -d 12.50 localhost:8610',
+  'curl --json 21.5 localhost:8610',
   "psql -c 'select 1.5'",
   'redis-cli set price 9.99',
   'ping -i 1.5 bench-box',

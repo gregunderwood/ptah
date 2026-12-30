@@ -430,13 +430,15 @@ ptah terminal --local --replace-steps <id> <steps file>    # the captions placed
     `::ffff:10.0.0.50`. A version such as `1.2.3.4` reads the same, so it is refused too;
   - **one to three numbers, such as `10.50` or `167772210`, only where a host stands**: after
     `://`; after `user@` when it is a single number or a colon follows; in `/dev/tcp/` and
-    `/dev/udp/`; in a `socat` address such as `TCP:10.50:80`; as the value of `--host`, `--hostname`, `--proxy`, `--preproxy`, a `--socks`
-    option, `-connect`, `HostName` or `ProxyJump`; as the value of the one-letter host or proxy
-    option of a client the rule lists, such as `ssh -J`, `curl -x` or `psql -h`; or as the first
-    operand of a listed client that takes a host there, such as `ssh`, `scp`, `rsync`, `ping`,
-    `curl` or `nc`. `tools/showcase/short-addresses.mjs` has the list. A number after an option
-    counts as that operand too, unless the option is one listed there as taking a decimal, such as
-    `curl -m`, so `curl --silent 10.50` is refused, and so is a decimal after an option not listed.
+    `/dev/udp/`; in a `socat` address such as `TCP:10.50:80`; as the value of `--host`,
+    `--hostname`, `--proxy`, `--preproxy`, a `--socks` option, `-connect`, `HostName` or
+    `ProxyJump`; as the value of the one-letter host or proxy option of a client the rule lists,
+    such as `ssh -J`, `curl -x` or `psql -h`; or as the first operand of a listed client that takes
+    a host there, such as `ssh`, `scp`, `rsync`, `ping`, `curl` or `nc`.
+    `tools/showcase/short-addresses.mjs` has the list. A number after an option counts as that
+    operand too, unless the option is one listed there as taking a decimal, such as `curl -m`, so
+    `curl --silent 10.50` is refused, and so is a decimal after an option not listed or after
+    joined ones, such as `curl -sm 2.5`.
 - **What still records:** a loopback address, such as `127.0.0.1` or `::1`; `0.0.0.0` and `::`, by
   which a server listens on its own machine; and a decimal anywhere else, such as
   `mosquitto_pub -m 21.5` or `ssh bench-box sleep 1.5`.
