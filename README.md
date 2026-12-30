@@ -374,6 +374,14 @@ AWS_PROFILE=<profile> bin/ptah demo --local getting-started   # muted without AW
 bin/ptah demo --local missing-clip
 ```
 
+A PR a stranger has commented on, with a plan, a round that found nothing and `Nits addressed`, has its
+own stand-in for `gh`. The owner's plan is read, and the owner's open round still stops the deck:
+
+```bash
+PATH="$PWD/fixture/stand-ins/stranger-comments:$PATH" bin/ptah plan read 1
+PATH="$PWD/fixture/stand-ins/stranger-comments:$PATH" bin/ptah present 1
+```
+
 A tool that posts on a PR runs on the fixture too, from a clean checkout, with
 [fixture/stand-ins](fixture/stand-ins) ahead on the `PATH` in place of `gh` and the AWS CLI. They
 answer as if the checkout's HEAD were the PR's head, and keep each comment and upload in
