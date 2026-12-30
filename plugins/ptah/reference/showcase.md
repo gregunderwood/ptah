@@ -88,7 +88,7 @@ holding:
 | `walkthrough`         | `{ "script": "<walkthroughs.folder>/<name><walkthroughs.suffix>" }`, from the item's app                                          |
 | `api-examples`        | `{ "requests": [{ "name": "…", "method": "GET\|POST\|PUT\|PATCH\|DELETE", "path": "/api/…", "body": {}, "expectStatus": 200 }] }` |
 | `red-green`           | `{ "specs": ["packages/api/src/…/x.spec.ts"] }`, Vitest specs run by their project                                                |
-| `safety`              | `{ "invariant": "…", "provenBy": ["spec or bench run"] }`                                                                         |
+| `safety`              | `{ "invariant": "…", "provenBy": ["spec, scenario, terminal item or bench run"] }`                                                |
 | `scenario-comparison` | `{ "scenarios": ["cold-start"] }`, names of files in the adapter's `scenarios.folder`                                             |
 | `event-timeline`      | `{}` for now, described in `proves` and `setup`                                                                                   |
 | `terminal`            | `{}` for a typed session, or `{ "steps": ["say …", "timelapse …"] }` for a plain command's lines; `setup` names the command       |
@@ -100,11 +100,11 @@ Two conventions the format leaves to prose:
 - **A path segment in braces**, such as `/api/users/{ada}/settings`, is a value the capture tool
   looks up: here, the id of the entity in `/api/users` whose slug, name or id is `ada`.
 
-`kindOfWork` sizes the cycle: a `docs-only` plan has `"noShowcase": true`, no presentation and at
-most 2 review rounds; `code` has up to 3 rounds and a deck. `models` names the model the builder
-and the reviewers run on, chosen as the `ptah:plan-showcase` skill's step 5 says. The comment's
-Cycle section reads, for a docs-only plan, "No presentation, at most 2 review rounds, reviewers on
-Sonnet", then each role's model with its reason.
+`kindOfWork` sizes the cycle: a `docs-only` plan has `"noShowcase": true` and at most 2 review
+rounds; `code` has up to 3. `ptah present` refuses any plan with `"noShowcase": true`. `models`
+names the model the builder and the reviewers run on, chosen as the `ptah:plan-showcase` skill's
+step 5 says. The comment's Cycle section reads, for a docs-only plan, "No presentation, at most 2
+review rounds, reviewers on Sonnet", then each role's model with its reason.
 
 ### Evidence from a second app
 
@@ -262,6 +262,12 @@ ptah video 164 [spec...]                  # the end-to-end specs at test speed
   makes it a test that records a paced screencast with chapter cards, captions placed clear of
   their subject, a drawn cursor, spotlights and time-lapses. Every pause comes from the pacing
   module, so a script never writes a wait.
+- **A `waitFor` has one timeout for its target and its text**, 30 s unless the step gives
+  `timeoutMilliseconds`, so a target that appears only later, such as a list shown after signing
+  in, needs no longer `actionTimeout` for the whole script. The two waits share that timeout, so a
+  step that gives a short one must leave room for the target to appear and its text to arrive.
+  Scrolling to the target and waiting for the page to settle use it up too. `0` waits without
+  limit. `timelapse: true` squeezes the wait for the target too.
 - **A scene that repeats an earlier one can play fast**: `scene(title, description, steps,
 { fast: true })`. Its title card keeps its full length; the steps after it play sped up, under a
   badge with the speed, so the whole scene takes about 8 s at the review tempo. The speed stops at
@@ -297,6 +303,9 @@ ptah video 164 [spec...]                  # the end-to-end specs at test speed
 - **A walkthrough whose setup needs the project's own fixtures** passes its own `test`, or calls
   `recordWalkthrough(page, browser, script)` from one. `PTAH_WALKTHROUGH_TEMPO=present` records
   at the slower presenting tempo.
+- **`ptah/...` resolves to this machine's install in what `ptah walkthrough` runs**, and in any other
+  command run as `ptah exec -- <command>`. It needs Node 22.15 or later. The ptah README's "Scripts
+  that import ptah" says how to keep these files out of a CI typecheck.
 - **The adapter's `walkthroughs.record` runs them.** It gets the script paths as arguments, with
   `FFMPEG` and `PTAH_RECORDINGS_FOLDER` set, and is usually `npx playwright test --config <its
 config>` with the app started by the config's `webServer` or by the project's own stack script.
@@ -409,6 +418,21 @@ number, and keeps the comparison's report in the project, since what a scenario 
 to it. ptah checks the plan's scenario names against `scenarios.folder` and lists the
 `scenarios.safetySet` the planner must include.
 
+`present` reads the comparison back from the manifest or from a comment, as it does other
+evidence, so the project's tool writes:
+
+- **A manifest item for each plan item**, of kind `scenario-comparison`, with its `commit` and
+  `files.data`, the URL of a `scenarios.json`.
+- **One comment opening `<!-- showcase-scenarios -->`** that says `` this PR's head, `<commit>` ``,
+  links `[scenarios.json](<url>)` and has a `` ### `<id>` `` heading for each plan item.
+- **`scenarios.json`** with `items`, each with its plan item's `id` and its `scenarios`, each of
+  those with its name as `scenario` and its `outcome`. An outcome of `passes-on-both-sides`, `passes-only-at-head` or
+  `passes-at-head-unplayed-at-base` has passed at head; `fails-at-head` and `unplayed-at-head` have
+  failed. Any other proves nothing.
+
+A comparison is stale once a file under `evidenceDependencies.scenario-comparison` changes, or
+anything in the checkout when the adapter names none, and `scenarios.capture` plays it again.
+
 ### Terminal sessions
 
 ```bash
@@ -431,6 +455,33 @@ ptah terminal --local --replace-steps <id> <steps file>    # the captions placed
   `sh -c` script is refused, since it could not be masked.
 - **A command that names a host in the adapter's `terminal.refusedHosts` is refused**, in any case
   and inside an address, even under `--local`.
+- **A command that gives a host by number is refused**, even under `--local`, since it could be any
+  box. The rule catches an accident, such as recording `ssh 10.0.0.50`, not somebody hiding an
+  address. A typed session's text is held to it too. It refuses:
+  - **a whole address anywhere in the text**, inside quotes and scripts too: four numbers with
+    dots, in decimal, octal or hexadecimal, or an IPv6 address, such as `[fe80::1]` or
+    `::ffff:10.0.0.50`. A version such as `1.2.3.4` reads the same, so it is refused too;
+  - **one to three numbers, such as `10.50` or `167772210`, only where a host stands**: after
+    `://`; after `user@` when it is a single number or a colon follows; in `/dev/tcp/` and
+    `/dev/udp/`; in a `socat` address such as `TCP:10.50:80`; as the value of `--host`,
+    `--hostname`, `--proxy`, `--preproxy`, a `--socks` option, `-connect`, `HostName` or
+    `ProxyJump`; as the value of the one-letter host or proxy option of a client the rule lists,
+    such as `ssh -J`, `curl -x` or `psql -h`; or as the first operand of a listed client that takes
+    a host there, such as `ssh`, `scp`, `rsync`, `ping`, `curl` or `nc`.
+    `tools/showcase/short-addresses.mjs` has the list. A number after an option counts as that
+    operand too, unless the option is one listed there as taking a decimal, such as `curl -m`, so
+    `curl --silent 10.50` is refused, and so is a decimal after an option not listed or after
+    joined ones, such as `curl -sm 2.5`.
+- **What still records:** a loopback address, such as `127.0.0.1` or `::1`; `0.0.0.0` and `::`, by
+  which a server listens on its own machine; and a decimal anywhere else, such as
+  `mosquitto_pub -m 21.5` or `ssh bench-box sleep 1.5`.
+- **What the rule does not see:** one to three numbers held in a variable, in a here-document,
+  inside a forwarding such as `-L`, after a first operand, as in `scp notes.txt 10.50:` or
+  `dig notes.example @10.50`, or given to a client it does not list, such as
+  `git clone 167772210:notes`; an address a script builds from parts or breaks up with quotes; an
+  IPv6 address with no digit in it outside a URL, which reads as a name such as `db::add`; and what
+  a script file the command runs does. For a number that is no host but is refused, put the command
+  in a script and record that.
 - **A dev box, one the adapter lists in `demos.devBoxes`, is reached only under `--local`**, which
   uploads and posts nothing. A PR recording that names one is refused. A loopback name such as
   `localhost` is this machine, never a dev box for this rule, so a PR recording against the local
@@ -624,12 +675,42 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
   test on hardware". It is printed instead. A bullet whose check ran stays, even if it goes on to
   mention one that did not. One that could be either, such as "A cancelled job was not run", stays
   and is named for the presenter to judge.
-- **A bench run proves a safety item only from one exact form**, under "Verified locally":
-  `**Bench run on <host>: passed.**`, followed by what was seen. The only results are `passed` and
-  `failed`, and no other word in the bullet is read. A host proves an item only when every bullet
-  that opens `Bench run on <host>` is a stated `passed`: one that says `failed`, or that has another
-  form, such as the older `**Bench run on <host>:**`, stops them all. The draft names each of those,
-  with the form to write when it has another one.
+- **A safety proof stays planned until the PR shows it ran.** Each of the plan's `provenBy` counts
+  only through one of these, never from other prose:
+  - **A spec**, at exactly the path it names, green at head in the red-green proof.
+  - **A scenario**, named by the adapter's command for playing it, `<scenarios.runCommand> <name>`,
+    and passing at head in a current comparison, or played by hand and written in the form below.
+  - **A terminal item of the same plan**, whose recording is current and whose command exited 0.
+    Since the command may run specs, a changed spec makes a recording used as a proof stale.
+    The proof is the item's id, `<id>: <what it shows>`, has `(<id>)` in it, or is exactly the
+    command recorded.
+  - **A bench run**, on the host it names, written in the form below.
+- **A proof that ran and failed is shown as failed**, never planned or proven: a scenario that fails
+  or does not play at head, a current recording whose command exited with anything but 0, or a run by
+  hand that states `failed`. The slide is headed "Proof failed" and the narration says why.
+- **Everything a proof names must have passed.** That is every host, scenario, recording and spec that
+  the PR has evidence for or the adapter lists, wherever the proof says its name, after the colon
+  and beside a recording's id included. One that failed fails the proof. Separate several runs with
+  "and" or a comma, and put what they show after a colon. A part ptah cannot find on the PR, or a
+  spec, check or hyphenated name after the colon that it does not know, keeps the proof planned.
+- **Write one proof for each host.** ptah hears a one-word host beside another only when the adapter
+  lists it (`demos.devBoxes`, `terminal.refusedHosts`), the PR has a bullet that opens
+  `Bench run on <host>`, or the proof says "on `<host>`" and the PR reports a bench run there. Any other
+  host goes unheard, and the proof can read proven without it, or even beside its failure:
+  `the mistral bench run as well as the valley bench run` with nothing on the PR for valley, or
+  `bench run on mistral: holds; valley too` when valley's failure opens `Second bench run on valley:`.
+- **A proof still planned though the PR has evidence for something it names is named in the draft**,
+  with why. A spec counts only as a proof of its own, with nothing but its path, or beside a scenario
+  or a recording.
+- **A run by hand proves a safety item only from one exact form**, under "Verified locally":
+  `**Bench run on <host>: passed.**` or `**Scenario run of <name>: passed.**`, followed by what was
+  seen. The only results are `passed` and `failed`, and no other word in the bullet is read. A host
+  or a scenario proves an item only when everything there that seems to report a run of it is a
+  stated `passed`, in a bullet of its own: a `failed`, or any other form or place, such as
+  `**Bench run on <host>:**`, `Scenario run for <name>` or a nested or numbered item, stops them
+  all, a pass in the comparison included. The draft names each of those, with the form to write.
+  Below a fence, `<pre>`, `<details>` or comment that is never closed, a failed run is still heard and
+  a pass never counts.
 - **Every full-page screenshot and terminal recording is listed as too small to read** until
   `narration.json` points its slide at a crop in the deck's `crops/` folder: `content.focus` for a
   screenshot, `content.picture` for a recording.

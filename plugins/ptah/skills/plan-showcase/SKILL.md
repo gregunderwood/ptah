@@ -53,8 +53,8 @@ read that doc first.
 Docs-only, refactor-only and CI-only work has **no showcase**: there is nothing to see beyond the
 diff and the checks. CI-only means a change to workflows or test tooling that nobody using the product
 would notice; its PR links the CI run that proves it under Verified locally. A refactor or CI change
-that touches anything in the adapter's `safety.triggers` is neither, since it needs a safety item. A refactor that
-changes what a page shows or what an endpoint answers is not refactor-only.
+that touches anything in the adapter's `safety.triggers` is neither, since it needs a safety item. A
+refactor that changes what a page shows or what an endpoint answers is not refactor-only.
 
 When there is no showcase, set `"noShowcase": true` with an empty `evidence` list, size the cycle in
 step 5, write the story in step 6, and go to step 9.
@@ -66,7 +66,7 @@ The plan decides how much cycle the change needs, in two fields `ptah plan check
 - **`kindOfWork`**: `docs-only` when only docs, plans or process text change, even a doc that
   cites code; otherwise `code`. A docs-only change has no showcase, no presentation and at most 2
   review rounds: once round 2's findings are fixed, the PR is ready to merge. Code has up to 3
-  rounds, and a deck unless step 4 found no showcase.
+  rounds and a deck, though with no showcase it has no deck and is ready to merge once review ends.
 - **`models`**: a `builder` and a `reviewer`, each `{ "model": "sonnet" | "opus", "reason": "…" }`,
   the reason one line naming what decided it. Choose by how deep into code the work must dig:
   - **Sonnet** for docs, plans and process text, and for small changes contained in one place.
@@ -107,6 +107,14 @@ These rules are not optional:
 
 - **A safety item is mandatory** when the change touches anything in the adapter's
   `safety.triggers`. State the invariant and name the specs or bench run that prove it.
+- **A safety proof can also be a scenario or a recording.** Name each scenario as its own
+  command, `<scenarios.runCommand> <name>`, when the adapter sets one, and a check run as a
+  `terminal` item of this plan by that item's id. The command must exit 0 only when the check passes.
+  Give each run a proof of its own.
+- **Write one proof for each host**, such as `Bench run on mistral` and `Bench run on valley`. A second
+  host in the same proof can go unheard, and the item then reads proven without it. It is heard only
+  when the adapter lists it, the PR has a `Bench run on <host>` bullet for it, or the proof says
+  "on `<host>`" and the PR reports a bench run there.
 - **A rule or control change gets a scenario comparison** when the adapter has `scenarios`: the
   same scenarios run on the base and the branch, named in `details.scenarios` from its
   `scenarios.folder`.

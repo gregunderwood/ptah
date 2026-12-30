@@ -61,6 +61,10 @@ for that host that says `failed`, or has any other form, outweighs every pass on
 that result, so check that what the bullet says was seen agrees with it: a `passed` that the rest
 of the bullet contradicts is **blocking**.
 
+- **A safety item can also be proven** by the scenario it names passing at head in the Scenarios
+  comment, by a bullet that opens `**Scenario run of <name>: passed.**`, read as a bench run's is,
+  or by the plan's `terminal` item it names, recorded at head and exited 0. A proof that fails at
+  head, or a scenario that did not play there, is **blocking**.
 - **Planned evidence that is missing**, with no sound reason under Not captured, is **important**.
 - **Evidence that shows wrong behaviour** is **blocking**, as the behaviour itself would be.
 - **Stale evidence** is a **nit** if capturing it again would show the same thing, and **important**
@@ -69,7 +73,8 @@ of the bullet contradicts is **blocking**.
   red-green spec that could not load at the base**, needs the author's record under Verified locally
   that it failed with the behaviour broken on purpose, as the `ptah:open-pr` skill's step 4 says. Run
   it yourself if you doubt it. A missing record is **important**. So is a bug fix's red-green spec that
-  could not load at the base, whatever the record says. A deck that calls an ordinary spec or a CI job planned is not a finding.
+  could not load at the base, whatever the record says. A deck that calls an ordinary spec or a CI job
+  planned is not a finding.
 
 If the change needs evidence the plan lacks, add it to the plan, then rate its absence important.
 Change the plan through its file, never by editing the comment, since both halves of the comment
@@ -207,9 +212,9 @@ its loop ends it is ready to merge.
 Once the loop has ended for any other PR, with a round that found nothing, a `Nits addressed`, or
 an answered round 3, build the deck with the `ptah:present` skill. One with a round-3 finding
 declined at the cap goes to merge without a deck. With no plan, the deck tells the story from the PR
-body. If `ptah present` says review has not ended, it names the round and why: fix the
-comment's format or finish the loop, never present around it. Then, if a reel is wanted, make it
-with `ptah reel`, as that skill's last step says.
+body. Either way it shows the checks and what review hardened. If `ptah present` says review has not
+ended, it names the round and why: fix the comment's format or finish the loop, never present around
+it. Then, if a reel is wanted, make it with `ptah reel`, as that skill's last step says.
 
 The deck's link goes in the PR's description, under `## Presentation`. If a commit follows it, even a
 merge of the base branch, present again so the section names the current head.

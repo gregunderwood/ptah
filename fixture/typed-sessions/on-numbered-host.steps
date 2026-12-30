@@ -1,0 +1,5 @@
+# Opens on a box given by number, which could be any box, so it is refused for every recording.
+host 10.0.0.50
+wait $
+type uptime
+type exit
