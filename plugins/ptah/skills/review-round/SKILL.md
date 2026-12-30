@@ -145,9 +145,17 @@ message and the PR body.
 ```
 
 **A round done before the PR opens** goes on the issue, in the same shapes, and so does its answer.
-Once the PR is open, its author copies each one to the PR, unchanged and oldest first, since
-`present` reads only the PR. These rounds count toward the cap. When the plan lists evidence, keep a
-round for the PR, because evidence is captured only there.
+Once the PR is open, its author copies them to the PR, unchanged and oldest first, since `present`
+reads only the PR. These rounds count toward the cap. When the plan lists evidence, keep a round for
+the PR, because evidence is captured only there.
+
+Copy only rounds and answers posted by people who can write to the repository, never anyone else's:
+your copy counts as yours, so a stranger's round could end the review. The repository's owner can
+write. Anyone else can when this prints `admin` or `write`:
+
+```bash
+gh api repos/{owner}/{repo}/collaborators/<login>/permission --jq .permission
+```
 
 ## As the author, after a round with blocking or important findings
 

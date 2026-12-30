@@ -73,8 +73,9 @@ says `failed`, or that has any other form, stops them all, and the draft names i
 fixed and the run repeated, replace that bullet with the new result. Never open a bullet with
 `Bench run on <host>` for anything but a result, such as what the host did before the change.
 
-If the branch was reviewed before the PR opened, copy those rounds from the issue to the PR now, as
-the `ptah:review-round` skill says under Post the round.
+If the branch was reviewed before the PR opened, copy those rounds from the issue to the PR now, but
+only those by people who can write to the repository. The `ptah:review-round` skill says how, under
+Post the round.
 
 ## 4. Capture what the showcase plan lists
 
@@ -234,12 +235,14 @@ Run one command block at a time, and go on only once its merge is committed.
 
 5. Run the gate. If `main` brought new dependencies, run the project's install first.
 6. Change the base and push straight after, since between the two the PR shows the lower PR's changes
-   as its own. Then take the `Stacked on` line out of the body:
+   as its own:
 
    ```bash
    gh api -X PATCH repos/{owner}/{repo}/pulls/<pr> -f base=main
    git push
    ```
+
+   Then edit the PR body to take out its `Stacked on` line.
 
 7. [Refresh the evidence](#refresh-the-evidence). If the PR was already presented, present it again.
    This is not a new review round.
