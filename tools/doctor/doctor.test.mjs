@@ -23,6 +23,8 @@ const PTAH = join(PACKAGE_ROOT, 'bin/ptah');
 const FIXTURES = join(PACKAGE_ROOT, 'tools/doctor/fixtures');
 const PROJECT_SETTINGS_FILE = '.claude/settings.json';
 
+const MANY_OPTIONS = 40;
+const DOCTOR_TIME_LIMIT_MILLISECONDS = 10_000;
 const NO_ACCESS_MODE = 0o000;
 const OWNER_ACCESS_MODE = 0o700;
 const NX_ROOT_VARIABLE = 'NX_WORKSPACE_ROOT_PATH';
@@ -37,11 +39,12 @@ afterEach(() => {
   scratchFolders = [];
 });
 
-function runDoctorIn(projectRoot, environment = {}) {
+function runDoctorIn(projectRoot, environment = {}, timeout = undefined) {
   const inherited = { ...process.env };
   delete inherited[NX_ROOT_VARIABLE];
   return spawnSync(PTAH, ['doctor'], {
     encoding: 'utf8',
+    timeout,
     env: { ...inherited, PTAH_PROJECT_ROOT: projectRoot, ...environment },
   });
 }
@@ -489,6 +492,27 @@ describe('what doctor counts as ptah in CI', () => {
       ].filter((line) => !isRefusedInWorkflow(line)),
       [],
     );
+  });
+
+  it('answers in good time on a line with many options', () => {
+    const projectRoot = copyPinnedFixtureToScratch(join(FIXTURES, 'clean'));
+    const manyOptions = ['-w web', '-C web', '--prefix web', '-p web', '--yes']
+      .map((option) => `  ${option}`.repeat(MANY_OPTIONS))
+      .flatMap((options) => [
+        `run: npx${options}  notes`,
+        `run: npm${options}  test`,
+        `run: npm install${options}  notes`,
+      ]);
+    writeFiles(projectRoot, {
+      '.github/workflows/gate.yml': `${manyOptions.join('\n')}\n`,
+    });
+    const outcome = runDoctorIn(
+      projectRoot,
+      {},
+      DOCTOR_TIME_LIMIT_MILLISECONDS,
+    );
+    assert.equal(outcome.error, undefined);
+    assert.equal(outcome.status, 0, outcome.stderr);
   });
 
   it("knows every command the package's own list has", () => {
