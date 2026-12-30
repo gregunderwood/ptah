@@ -179,7 +179,13 @@ ptah media-deploy
 
 It creates or updates the CloudFormation stack named in `media.stackName`. Several repos can share
 one bucket: each uploads under its own prefix, `pr/<repository>` by default, so their PR numbers
-never collide.
+never collide. What is there expires. The demos `ptah demo` publishes go beside it, under
+`demo/<repository>` by default, and last until `ptah demo --remove <name>`. A stack deployed before it
+had a demo folder has to be deployed again before a demo can be published.
+
+**Do not run `ptah media-deploy` from a ptah that has no `ptah demo --remove`** once a stack serves
+demos. Its older template takes the demo folder's access away, for every project that shares the
+stack: the files stay, but no published demo opens until a newer ptah deploys the stack again.
 
 ### 4. The doctor, in the local gate
 
@@ -288,7 +294,7 @@ in any section, and
 | `terminal`             | no                                   | `refusedHosts`, real hosts a recorded command or typed session may never name or open on, and a demo may never record on, even under `--local`. A whole address, loopback aside, is refused without an entry.                                                                                                                                                                                                                                                                                                                                                                    |
 | `doctor`               | no                                   | `allowedCopies`, the paths of copies of ptah skills or tools the project keeps on purpose, such as `tools/lib/console.sh`; `ptah doctor` passes them and names them.                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `evidenceDependencies` | no                                   | Per kind, the files and folders (ending in `/`) whose change makes its evidence stale, as `git diff` names them from the repository's root. A kind left out counts the whole checkout. An app under `apps` may give its own for `screenshots`, `walkthrough` and `api-examples`, which replace these for its captures.                                                                                                                                                                                                                                                           |
-| `media`                | yes                                  | `stackName`, `region`, `profile`; `prefix`, `pr/{repository}` by default; `retentionDays`, 180 by default.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `media`                | yes                                  | `stackName`, `region`, `profile`; `prefix`, `pr/{repository}` by default; `demoPrefix`, `demo/{repository}` by default, with another top folder; `retentionDays`, 180 by default, for PR media only.                                                                                                                                                                                                                                                                                                                                                                             |
 | `narration`            | no                                   | `provider`: `polly` (the default), `chatterbox` or `auto`, as the showcase reference's Voices describes; `polly`: `voiceId` (`Ruth`), `engine` (`neural`), `region` (the media region). The voice sample Chatterbox clones is kept per machine, never here.                                                                                                                                                                                                                                                                                                                      |
 
 ### Starting the app
@@ -477,6 +483,16 @@ clip that is never recorded, so it is refused:
 fixture/stand-ins/record-clips.sh
 AWS_PROFILE=<profile> bin/ptah demo --local getting-started   # muted without AWS
 bin/ptah demo --local missing-clip
+```
+
+With [fixture/stand-ins/demo-bucket](fixture/stand-ins/demo-bucket) ahead on the `PATH`, a demo is
+published to a folder and taken down again, with silence for its voice:
+
+```bash
+export PTAH_PROJECT_ROOT="$PWD/fixture" PATH="$PWD/fixture/stand-ins/demo-bucket:$PATH"
+bin/ptah demo getting-started           # into fixture/dist/stand-ins/demo-bucket/demo/fixture-notes
+bin/ptah demo --remove getting-started
+STAND_IN_DEMO_ROOT=None bin/ptah demo getting-started   # refused, as by a stack with no demo folder
 ```
 
 A PR a stranger has commented on, with a plan, a round that found nothing, `Nits addressed` and a

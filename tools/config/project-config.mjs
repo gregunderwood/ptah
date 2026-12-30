@@ -31,6 +31,7 @@ export const KINDS_NEEDING_THE_APP = ['screenshots', 'api-examples'];
 export const DEFAULT_APP_NAME = 'default';
 export const REPOSITORY_PLACEHOLDER = '{repository}';
 export const DEFAULT_MEDIA_PREFIX = `pr/${REPOSITORY_PLACEHOLDER}`;
+export const DEFAULT_DEMO_PREFIX = `demo/${REPOSITORY_PLACEHOLDER}`;
 export const DEFAULT_GATE_CHECK_NAME = 'gate';
 export const DEFAULT_MEDIA_RETENTION_DAYS = 180;
 export const DEFAULT_DEMO_FILES_FOLDER = 'demos';
@@ -129,7 +130,14 @@ const KEYS_BY_SECTION = {
   terminal: ['refusedHosts'],
   doctor: ['allowedCopies'],
   evidenceDependencies: EVIDENCE_KINDS,
-  media: ['stackName', 'region', 'profile', 'prefix', 'retentionDays'],
+  media: [
+    'stackName',
+    'region',
+    'profile',
+    'prefix',
+    'demoPrefix',
+    'retentionDays',
+  ],
 };
 const LIST_MARK = '[]';
 const DEMO_COMMAND_KEYS = ['folder', 'suffix', 'record', 'recordingsFolder'];
@@ -159,16 +167,15 @@ export function loadProjectConfigSync(projectRoot = findProjectRoot()) {
 }
 
 function completeConfig(rawConfig, { configFile, projectRoot }) {
-  const problems = validateProjectConfig(rawConfig);
+  const repositoryName =
+    rawConfig?.repository ?? findRepositoryName(projectRoot);
+  const problems = validateProjectConfig(rawConfig, repositoryName);
   if (problems.length > 0) {
     throw new Error(
       `${configFile} is not a valid ptah config:\n- ${problems.join('\n- ')}`,
     );
   }
-  return applyDefaults(rawConfig, {
-    projectRoot,
-    repositoryName: rawConfig.repository ?? findRepositoryName(projectRoot),
-  });
+  return applyDefaults(rawConfig, { projectRoot, repositoryName });
 }
 
 export function findConfigFile(projectRoot) {
@@ -206,7 +213,10 @@ function readJsonConfig(configFile) {
   }
 }
 
-export function validateProjectConfig(config) {
+export function validateProjectConfig(
+  config,
+  repositoryName = config?.repository ?? REPOSITORY_PLACEHOLDER,
+) {
   if (!isPlainObject(config)) return ['the config must be an object'];
   const evidenceKinds = config.evidenceKinds ?? [];
   return [
@@ -215,7 +225,7 @@ export function validateProjectConfig(config) {
     ...checkName(config.name),
     ...checkEvidenceKinds(evidenceKinds),
     ...checkGate(config.gate),
-    ...checkMedia(config.media),
+    ...checkMedia(config.media, repositoryName),
     ...(config.apps === undefined
       ? checkSingleApp(config, evidenceKinds)
       : checkNamedApps(config, evidenceKinds)),
@@ -264,7 +274,7 @@ function checkGate(gate) {
   return [];
 }
 
-function checkMedia(media) {
+function checkMedia(media, repositoryName) {
   if (!isPlainObject(media)) {
     return ['media must name the stack, region and profile that hold PR media'];
   }
@@ -275,7 +285,33 @@ function checkMedia(media) {
     media.prefix === undefined || isFilledString(media.prefix)
       ? []
       : ['media.prefix must be a folder such as pr/{repository}'];
-  return [...missing, ...prefixProblems];
+  return [
+    ...missing,
+    ...prefixProblems,
+    ...checkDemoPrefix(media, repositoryName),
+  ];
+}
+
+// The bucket deletes everything under the media prefix's top folder, however a demo's own folder is named.
+function checkDemoPrefix(
+  { prefix = DEFAULT_MEDIA_PREFIX, demoPrefix = DEFAULT_DEMO_PREFIX },
+  repositoryName,
+) {
+  if (!isFilledString(demoPrefix)) {
+    return ['media.demoPrefix must be a folder such as demo/{repository}'];
+  }
+  if (!isFilledString(prefix)) return [];
+  const mediaRoot = readTopFolder(fillInRepository(prefix, repositoryName));
+  const demoRoot = readTopFolder(fillInRepository(demoPrefix, repositoryName));
+  return demoRoot === mediaRoot
+    ? [
+        `media.demoPrefix must not be under ${mediaRoot}/, the top folder of media.prefix, since what is there expires`,
+      ]
+    : [];
+}
+
+function readTopFolder(prefix) {
+  return prefix.split('/')[0];
 }
 
 function checkSingleApp(config, evidenceKinds) {
@@ -536,6 +572,7 @@ export function applyDefaults(config, { projectRoot, repositoryName }) {
     evidenceDependencies: config.evidenceDependencies ?? {},
     media: {
       prefix: DEFAULT_MEDIA_PREFIX,
+      demoPrefix: DEFAULT_DEMO_PREFIX,
       profile: null,
       retentionDays: DEFAULT_MEDIA_RETENTION_DAYS,
       ...config.media,
@@ -630,10 +667,15 @@ export function resolveDemoFilesFolder(config) {
 
 // The repository's name is in the prefix so two repos' PR numbers never share a folder.
 export function resolveMediaPrefix(config) {
-  return config.media.prefix.replaceAll(
-    REPOSITORY_PLACEHOLDER,
-    config.repository,
-  );
+  return fillInRepository(config.media.prefix, config.repository);
+}
+
+export function resolveDemoPrefix(config) {
+  return fillInRepository(config.media.demoPrefix, config.repository);
+}
+
+function fillInRepository(prefix, repositoryName) {
+  return prefix.replaceAll(REPOSITORY_PLACEHOLDER, repositoryName);
 }
 
 export function describeShellVariables(config, appName) {
@@ -646,6 +688,7 @@ export function describeShellVariables(config, appName) {
     PTAH_MEDIA_STACK_REGION: config.media.region,
     PTAH_MEDIA_PROFILE: config.media.profile ?? '',
     PTAH_MEDIA_PREFIX: resolveMediaPrefix(config),
+    PTAH_MEDIA_DEMO_PREFIX: resolveDemoPrefix(config),
     PTAH_MEDIA_RETENTION_DAYS: String(config.media.retentionDays),
     PTAH_APP_NAME: app.name,
     PTAH_APP_NAMES: listAppNames(config).join(' '),
