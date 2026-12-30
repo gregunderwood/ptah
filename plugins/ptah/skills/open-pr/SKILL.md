@@ -1,12 +1,13 @@
 ---
 name: open-pr
-description: Open a pull request the way the shared cycle expects. Covers the project's gate, the PR body, capturing the evidence the issue's showcase plan lists with the ptah tools, and naming what was not captured. Use when a branch's work is done and is ready for a PR, or when a PR's evidence needs capturing or refreshing.
+description: Open a pull request the way the shared cycle expects. Covers the project's gate, the PR body, capturing the evidence the issue's showcase plan lists with the ptah tools, naming what was not captured, and a PR stacked on another open PR. Use when a branch's work is done and is ready for a PR, when a PR's evidence needs capturing or refreshing, or when the PR below a stacked one changes or merges.
 ---
 
 # Open a PR
 
-The work is on its own branch, `<issue#>-<short-slug>` off `main`, for one issue. Read the
-project's adapter first, since the gate, the ports and the capture commands come from it:
+The work is on its own branch, `<issue#>-<short-slug>`, for one issue. If that branch came off
+another open PR's branch, read [A stacked PR](#a-stacked-pr) too. Read the project's adapter first,
+since the gate, the ports and the capture commands come from it:
 
 ```bash
 ptah config show
@@ -23,7 +24,7 @@ running first or how to run them in a second worktree. If anything fails, fix it
 ## 2. Commit and push
 
 - Use a conventional-commit subject (`feat(web):`, `fix(server):`, `docs:`) with a body that says why.
-- Add `Signed-off-by` (`git commit -s`).
+- Sign off every commit, merges included, from the address the shared rules ask for.
 - **Never add a `Co-Authored-By` trailer or any other AI attribution.**
 
 ## 3. Open the PR
@@ -161,3 +162,73 @@ Review then follows the `ptah:review-round` skill, run by someone other than the
 reviewer on the plan's `models.reviewer.model`; with no plan, choose by the `ptah:plan-showcase`
 skill's step 5 and say which model and why. Merging is the user's call: never merge your own PR,
 and never push to `main`.
+
+## A stacked PR
+
+A stacked PR has the branch of another open PR, the lower PR, as its base. The shared rules say when
+to stack. The capture tools read the PR's own base, so "before" is the lower branch and the evidence
+shows only this PR's change.
+
+**Open it** with `gh pr create --base <lower branch>`, and put
+`Stacked on #<lower PR>; merge that first.` at the top of the body, above `Closes #N.`
+
+**When the lower PR gains commits**, merge its branch into yours with `git merge --signoff`, as often
+as it happens. Take `main`'s changes the same way, through the lower branch, never from `main`
+directly. Then run the gate, push, and [refresh the evidence](#refresh-the-evidence).
+
+**When the lower PR merges**, take every step below before yours is merged. Until its base is `main`,
+your PR would merge into the lower branch, never reach `main`, and leave its issue open. If the lower
+branch was deleted, GitHub has already changed the base, but nothing else: take the steps all the same.
+
+Run one command block at a time, and go on only once its merge is committed.
+
+1. Merge in the lower PR's last commit, in case it gained some you never took. Otherwise step 3 can
+   undo them:
+
+   ```bash
+   git fetch origin +pull/<lower PR>/head:refs/stacked/<lower PR>
+   git merge --signoff refs/stacked/<lower PR>
+   ```
+
+   A conflict here is a real one, between the lower PR's last change and yours. Keep both, and finish
+   with `git commit -s`. If you deleted what it changed, move its change to wherever that now lives, or
+   keep the deletion if nothing needs it. Then note your commit for step 4. This prints it, and prints
+   nothing until the merge is committed:
+
+   ```bash
+   git merge-base --is-ancestor refs/stacked/<lower PR> HEAD && git rev-parse HEAD
+   ```
+
+2. Change the base, then merge `main` in. Never rebase instead: it replaces the commits the review
+   rounds and the evidence name.
+
+   ```bash
+   gh api -X PATCH repos/{owner}/{repo}/pulls/<pr> -f base=main
+   git fetch origin main
+   git merge --signoff origin/main
+   ```
+
+3. Resolve any conflict, and finish with `git commit -s`. After a squash merge, `main` holds the lower
+   PR's lines as one new commit, so git can report a conflict on lines step 1 already settled. Keep
+   your side of those, and keep both sides of any other change on `main`.
+4. Check that only your PR's change is left, by comparing it before and after the merge. This works
+   however often the lower branch was merged in:
+
+   ```bash
+   list_change() { git diff --no-renames --name-status "$1"; git diff --no-renames "$1" | grep '^[-+]'; }
+   diff <(list_change refs/stacked/<lower PR>...<your noted commit>) <(list_change origin/main...HEAD)
+   ```
+
+   No output means nothing else is left. Read any line it prints: it should come only from a line, or
+   a binary file, that both you and another change on `main` touched. The merge can also undo your
+   change without a conflict: a file you deleted comes back when the squash added it. Fix that,
+   commit and check again.
+
+5. Take the `Stacked on` line out of the body, run the gate, push, and
+   [refresh the evidence](#refresh-the-evidence). If the PR was already presented, present it again.
+   This is not a new review round.
+
+### Refresh the evidence
+
+Capture again what `ptah present stale <pr>` lists. Skip this when the plan has no showcase: there is
+nothing to capture, and the command refuses a docs-only PR.

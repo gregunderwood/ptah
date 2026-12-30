@@ -105,6 +105,43 @@ describe('refusing a command that names a real host', () => {
   });
 });
 
+describe('a command that gives a host by number', () => {
+  for (const isLocal of [false, true]) {
+    const mode = isLocal ? 'under --local' : 'for a PR recording';
+
+    it(`refuses it ${mode}, saying it could be any box`, () => {
+      assert.deepEqual(
+        describeRefusals({}, ['ssh', '10.0.0.50', 'true'], {
+          ...HOST_RULES,
+          isLocal,
+        }),
+        [
+          'the command gives 10.0.0.50, and a box given by number could be any box. Give a dev box by name, or this machine as localhost. If it is no host, such as a version, put the command in a script and run that.',
+        ],
+      );
+    });
+
+    it(`refuses it ${mode} even when the project names no hosts`, () => {
+      assert.match(
+        describeRefusals({}, ['ping', 'fe80::1%eth0'], { isLocal })[0],
+        /gives fe80::1%eth0, and a box given by number could be any box/,
+      );
+    });
+
+    it(`records a loopback address ${mode}`, () => {
+      for (const address of ['127.0.0.1', '[::1]']) {
+        assert.deepEqual(
+          describeRefusals({}, ['curl', `http://${address}:8610/`], {
+            ...HOST_RULES,
+            isLocal,
+          }),
+          [],
+        );
+      }
+    });
+  }
+});
+
 describe('a command that names a dev box', () => {
   it('records it under --local, which posts nothing', () => {
     assert.deepEqual(
@@ -758,6 +795,65 @@ describe('the host rule for a typed session', () => {
     );
   });
 
+  for (const isLocal of [false, true]) {
+    const mode = isLocal ? 'under --local' : 'for a PR recording';
+
+    for (const host of [
+      '10.0.0.50',
+      '10.50',
+      '167772210',
+      'fe80::1%eth0',
+      '[fe80::1]',
+      '::ffff:10.0.0.50',
+      'deploy@10.0.0.50',
+    ]) {
+      it(`refuses a session on ${host} ${mode}, saying it could be any box`, () => {
+        assert.deepEqual(describeTypedRefusals(`host ${host}\n`, { isLocal }), [
+          `the typed session opens on ${host}, and a box given by number could be any box. Give a dev box by name: bench-box.`,
+        ]);
+      });
+    }
+
+    it(`refuses a session that types an address ${mode}`, () => {
+      assert.deepEqual(
+        describeTypedRefusals('type ssh 10.0.0.50\n', { isLocal }),
+        [
+          'the typed session types 10.0.0.50, and a box given by number could be any box. A session stays on its own host. If it is no host, such as a version, put the command in a script and run that.',
+        ],
+      );
+    });
+
+    it(`records a session that types a loopback address ${mode}`, () => {
+      assert.deepEqual(
+        describeTypedRefusals('type curl http://127.0.0.1:8610/\n', {
+          isLocal,
+        }),
+        [],
+      );
+    });
+  }
+
+  it('refuses a typed secret that gives a host by number, without showing it', () => {
+    const [refusal] = describeRefusals(
+      { DEMO_PASSWORD: '10.0.0.50' },
+      TYPED_COMMAND,
+      { ...HOST_RULES, readStepsFile: () => 'type-secret DEMO_PASSWORD\n' },
+    );
+    assert.match(
+      refusal,
+      /DEMO_PASSWORD, whose value gives a host by number, and a box given by number could be any box/,
+    );
+    assert.doesNotMatch(refusal, /10\.0\.0\.50/);
+  });
+
+  it('refuses a loopback address as a host, saying a local session needs no host line', () => {
+    for (const host of ['127.0.0.1', '::1']) {
+      assert.deepEqual(describeTypedRefusals(`host ${host}\n`), [
+        `the typed session opens on ${host}, a loopback address. A session on this machine needs no host line: leave it out for a local shell.`,
+      ]);
+    }
+  });
+
   it('refuses a loopback host, saying a local session needs no host line', () => {
     assert.deepEqual(describeTypedRefusals('host localhost\n'), [
       'the typed session opens on localhost, a loopback name, which a terminal recording never counts as a dev box. A session on this machine needs no host line: leave it out for a local shell.',
@@ -900,6 +996,7 @@ describe("checking a command against the fixture's adapter", () => {
     new URL('./terminal-session.mjs', import.meta.url),
   );
   const FIXTURE_ROOT = fileURLToPath(new URL('../../fixture', import.meta.url));
+  const PTAH = fileURLToPath(new URL('../../bin/ptah', import.meta.url));
 
   function checkInFixture(commandWords) {
     return spawnSync('node', [SESSION_SCRIPT, 'check', '--', ...commandWords], {
@@ -922,4 +1019,34 @@ describe("checking a command against the fixture's adapter", () => {
     assert.equal(check.status, 1);
     assert.match(check.stderr, /names the dev box bench-box/);
   });
+
+  for (const [mode, modeArguments] of [
+    ['under --local', ['--local']],
+    ['for a PR', ['1']],
+  ]) {
+    it(`stops ptah terminal ${mode} before it runs a command that gives a host by number`, () => {
+      const run = spawnSync(
+        PTAH,
+        [
+          'terminal',
+          ...modeArguments,
+          'by-number',
+          '--',
+          'ssh',
+          '10.0.0.50',
+          'true',
+        ],
+        {
+          encoding: 'utf8',
+          env: { ...process.env, PTAH_PROJECT_ROOT: FIXTURE_ROOT },
+        },
+      );
+      assert.equal(run.status, 1);
+      assert.equal(run.stdout, '');
+      assert.match(
+        run.stderr,
+        /refusing to record: the command gives 10\.0\.0\.50, and a box given by number could be any box/,
+      );
+    });
+  }
 });

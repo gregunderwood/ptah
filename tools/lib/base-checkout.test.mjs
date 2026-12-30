@@ -93,6 +93,91 @@ function runGit(folder, ...gitArguments) {
   });
 }
 
+function commitFile(folder, fileName, content) {
+  writeFileSync(join(folder, fileName), content);
+  runGit(folder, 'add', '.');
+  runFixtureGit(folder, 'commit', '--quiet', '-m', `Change ${fileName}`);
+}
+
+function runFixtureGit(folder, ...gitArguments) {
+  return runGit(
+    folder,
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@example.com',
+    ...gitArguments,
+  );
+}
+
+function readCommit(folder, reference) {
+  return runGit(folder, 'rev-parse', reference).stdout.trim();
+}
+
+describe('finding the merge-base of a PR stacked on another branch', () => {
+  let parentFolder;
+  let originFolder;
+  let checkoutFolder;
+
+  before(() => {
+    parentFolder = mkdtempSync(join(tmpdir(), 'stacked-pull-request-'));
+    originFolder = join(parentFolder, 'origin');
+    checkoutFolder = join(parentFolder, 'checkout');
+    stubDir = join(parentFolder, 'stubs');
+    mkdirSync(stubDir);
+    writeStub('gh', 'echo lower');
+    runGit(parentFolder, 'init', '--quiet', '-b', 'main', originFolder);
+    commitFile(originFolder, 'main.txt', 'main');
+    runGit(originFolder, 'switch', '--quiet', '-c', 'lower');
+    commitFile(originFolder, 'lower.txt', 'first');
+    runGit(parentFolder, 'clone', '--quiet', originFolder, checkoutFolder);
+    runGit(checkoutFolder, 'switch', '--quiet', '-c', 'upper');
+    commitFile(checkoutFolder, 'upper.txt', 'upper');
+  });
+
+  after(() => {
+    rmSync(parentFolder, { recursive: true, force: true });
+  });
+
+  function findStackedMergeBase() {
+    const outcome = spawnSync(
+      'bash',
+      [
+        '-c',
+        'set -euo pipefail; PROJECT_ROOT="$2"; source "$1"; find_pull_request_merge_base 268',
+        'find-merge-base',
+        BASE_CHECKOUT_LIBRARY,
+        checkoutFolder,
+      ],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, PATH: `${stubDir}:${process.env.PATH}` },
+      },
+    );
+    assert.equal(outcome.status, 0, outcome.stderr);
+    return outcome.stdout.trim();
+  }
+
+  function mergeLowerBranch() {
+    runGit(checkoutFolder, 'fetch', '--quiet', 'origin');
+    runFixtureGit(checkoutFolder, 'merge', '--quiet', 'origin/lower');
+  }
+
+  it('gives the lower branch, not main', () => {
+    assert.equal(findStackedMergeBase(), readCommit(originFolder, 'lower'));
+  });
+
+  it('gives the lower commit last merged in, however often that was', () => {
+    for (const content of ['second', 'third']) {
+      commitFile(originFolder, 'lower.txt', content);
+      mergeLowerBranch();
+    }
+    const lastMerged = readCommit(originFolder, 'lower');
+    commitFile(originFolder, 'lower.txt', 'not merged in yet');
+    assert.equal(findStackedMergeBase(), lastMerged);
+  });
+});
+
 function checkOutBaseOf(projectRoot) {
   const outcome = spawnSync(
     'bash',
@@ -120,12 +205,8 @@ describe('checking out the base', () => {
     writeFileSync(join(repositoryRoot, 'projects', 'notes', 'app.mjs'), '');
     runGit(parentFolder, 'init', '--quiet', repositoryRoot);
     runGit(repositoryRoot, 'add', '.');
-    runGit(
+    runFixtureGit(
       repositoryRoot,
-      '-c',
-      'user.name=Fixture',
-      '-c',
-      'user.email=fixture@example.com',
       'commit',
       '--quiet',
       '-m',
