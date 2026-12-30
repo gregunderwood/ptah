@@ -16,6 +16,7 @@ import {
   isCursorOver,
 } from '../showcase/cursor-placement.mjs';
 import { CaptionStage } from './caption-stage.mjs';
+import { CAMERA_MOVE_MILLISECONDS } from './close-ups.mjs';
 import { renderCursor, renderSpotlight } from './overlays.mjs';
 import { scrollIntoViewSmoothly } from './smooth-scroll.mjs';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -290,7 +291,19 @@ export class Director {
         label: timelapse.label,
       });
     }
-    return { realWait: toMilliseconds - fromMilliseconds };
+    const hold = await this.holdShortCloseUp();
+    return { realWait: toMilliseconds - fromMilliseconds, hold };
+  }
+
+  // A wait that is over at once would end its close-up before the picture had moved in.
+  async holdShortCloseUp() {
+    if (!this.zoom) return 0;
+    const shownFor = this.elapsedMilliseconds() - this.zoom.fromMilliseconds;
+    const longEnough =
+      CAMERA_MOVE_MILLISECONDS + emphasisHoldMilliseconds(this.tempo);
+    const hold = Math.max(longEnough - shownFor, 0);
+    await pause(hold);
+    return hold;
   }
 
   // What a wait waits for may grow or move as it arrives, so the close-up is made wide enough for where it ended up.

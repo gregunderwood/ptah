@@ -281,7 +281,8 @@ ptah video 164 [spec...]                  # the end-to-end specs at test speed
   large from the moment the step starts, and the picture goes back to the whole page as it ends, or
   straight to the next part when the next step zooms too. A caption zooms on what the step after it
   acts on, or shows the whole page, with a warning, when that is not on the page yet. A `waitFor` zooms
-  once its target is on the page, and keeps in view both where that starts and where it ends up. Give `zoom` a locator, `{ zoom: (page) => page.getByRole('dialog') }`, to show more or
+  once its target is on the page, and keeps in view both where that starts and where it ends up. One that
+  is over at once holds its close-up, after its timeout, until it can be seen. Give `zoom` a locator, `{ zoom: (page) => page.getByRole('dialog') }`, to show more or
   something else. In a scene that zooms, the captions are drawn on the finished picture, so none is
   enlarged or cut off, and one sits at the top where the part shown would be under it. Zoom wherever
   the app's own text has to be read: at the whole page's size it cannot be, on a phone or in a

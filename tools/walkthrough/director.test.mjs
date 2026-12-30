@@ -2,9 +2,9 @@ import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { stripVTControlCharacters } from 'node:util';
 import { chromium } from '@playwright/test';
-import { findTempo } from '../showcase/pacing.mjs';
+import { emphasisHoldMilliseconds, findTempo } from '../showcase/pacing.mjs';
 import { canPlayInChrome } from '../showcase/spoken-recording-fixtures.mjs';
-import { planCamera } from './close-ups.mjs';
+import { CAMERA_MOVE_MILLISECONDS, planCamera } from './close-ups.mjs';
 import { Director } from './director.mjs';
 import { choosePageParts } from './page-parts.mjs';
 import { caption, click, emphasis, scene, waitFor } from './script.mjs';
@@ -20,6 +20,7 @@ const LONG_ENOUGH_MILLISECONDS = 10_000;
 const TOO_SHORT_MILLISECONDS = 1000;
 const TIMEOUT_AFTER_APPEARING_MILLISECONDS = 2500;
 const SLACK_MILLISECONDS = 1000;
+const TIMER_ROUNDING_MILLISECONDS = 5;
 
 function buildDirector(page) {
   const startedAt = Date.now();
@@ -307,6 +308,19 @@ describe(
       );
     });
 
+    it('holds its close-up until it can be seen when its text comes with its target', async () => {
+      await showSitesLater('<ul><li>North site</li></ul>');
+      await director.playStep(waitForSites('North site', { zoom: true }));
+      const [zoom] = director.timeline.zooms;
+      const shownFor = zoom.toMilliseconds - zoom.fromMilliseconds;
+      assert.ok(
+        shownFor + TIMER_ROUNDING_MILLISECONDS >=
+          CAMERA_MOVE_MILLISECONDS +
+            emphasisHoldMilliseconds(findTempo('review')),
+        `shown for ${shownFor} ms`,
+      );
+    });
+
     it('gives up in time when it zooms, on its target or on a part never there', async () => {
       for (const zoom of [true, (shownPage) => shownPage.getByRole('dialog')]) {
         await page.setContent('<ul><li>South site</li></ul>');
@@ -335,10 +349,7 @@ describe(
         }),
       );
       const [action] = director.timeline.actions;
-      assert.ok(
-        action.endedAtMilliseconds - action.startedAtMilliseconds <
-          TOO_SHORT_MILLISECONDS,
-      );
+      assert.ok(action.plannedMilliseconds.realWait < TOO_SHORT_MILLISECONDS);
     });
 
     it('leaves a click on a missing target failing at the action timeout', async () => {
