@@ -18,6 +18,7 @@ import { findProjectRoot } from '../config/project-root.mjs';
 
 const MAXIMUM_GH_OUTPUT_BYTES = 64 * 1024 * 1024;
 const NOT_A_USER = /is not a user \(HTTP 404\)/;
+const NEEDS_PUSH_ACCESS = /Must have push access/;
 const REPAIR_HINT =
   'Copy the JSON block from that comment into a file, fix or add what is named, then run ptah plan check and ptah plan post on it.';
 
@@ -145,7 +146,11 @@ function readPermission(login) {
   } catch (error) {
     const reason = (error.stderr ?? '').trim() || error.message;
     if (NOT_A_USER.test(reason)) return 'none';
-    throw new Error(reason);
+    throw new Error(
+      NEEDS_PUSH_ACCESS.test(reason)
+        ? `${reason}. Sign gh in as somebody who can write to it`
+        : reason,
+    );
   }
 }
 

@@ -1,3 +1,4 @@
+import { isHandoff } from './handoff-comments.mjs';
 import { isPlanComment } from './showcase-plan.mjs';
 import {
   isNitsAddressed,
@@ -14,6 +15,7 @@ const READ_SHAPES = [
   { name: '"Nits addressed"', matches: isNitsAddressed },
   { name: 'an answer to a review round', matches: isRoundAnswer },
   { name: 'a showcase plan', matches: isPlanComment },
+  { name: 'a handoff', matches: isHandoff },
   {
     name: 'captured evidence or a presentation note',
     matches: (body) => TOOL_MARKER.test(body),
@@ -53,7 +55,7 @@ function canWrite(comment, shape, readPermission) {
     return WRITING_PERMISSIONS.includes(readPermission(comment.author));
   } catch (error) {
     throw new Error(
-      `cannot tell whether ${comment.author} can write to this repository, so ${shape.name} at ${comment.url} can be neither read nor ignored: ${error.message}. Sign gh in as somebody who can write to it.`,
+      `cannot tell whether ${comment.author} can write to this repository, so ${shape.name} at ${comment.url} can be neither read nor ignored: ${error.message}`,
     );
   }
 }

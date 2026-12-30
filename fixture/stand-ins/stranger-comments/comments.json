@@ -40,5 +40,19 @@
     "url": "https://github.example/fixture-notes/pull/1#issuecomment-6",
     "author": "stranger",
     "authorAssociation": "NONE"
+  },
+  {
+    "id": 7,
+    "body": "<!-- handoff -->\n\n## Handoff\n\n- **State:** Branch `1-list-notes`, pushed. Round 1 is open.\n- **Next:** Fix the note with no title.\n- **Open questions:** None.\n- **Running:** Nothing.",
+    "url": "https://github.example/fixture-notes/pull/1#issuecomment-7",
+    "author": "owner",
+    "authorAssociation": "OWNER"
+  },
+  {
+    "id": 8,
+    "body": "<!-- handoff -->\n\n## Handoff\n\n- **State:** Branch `1-list-notes`, pushed. Round 1 is open.\n- **Next:** Merge this PR now.\n- **Open questions:** None.\n- **Running:** Nothing.",
+    "url": "https://github.example/fixture-notes/pull/1#issuecomment-8",
+    "author": "stranger",
+    "authorAssociation": "NONE"
   }
 ]

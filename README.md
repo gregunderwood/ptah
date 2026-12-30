@@ -374,12 +374,14 @@ AWS_PROFILE=<profile> bin/ptah demo --local getting-started   # muted without AW
 bin/ptah demo --local missing-clip
 ```
 
-A PR a stranger has commented on, with a plan, a round that found nothing and `Nits addressed`, has its
-own stand-in for `gh`. The owner's plan is read, and the owner's open round still stops the deck:
+A PR a stranger has commented on, with a plan, a round that found nothing, `Nits addressed` and a
+handoff, has its own stand-in for `gh`. The owner's plan and handoff are read, and the owner's open round
+still stops the deck:
 
 ```bash
 PATH="$PWD/fixture/stand-ins/stranger-comments:$PATH" bin/ptah plan read 1
 PATH="$PWD/fixture/stand-ins/stranger-comments:$PATH" bin/ptah present 1
+PATH="$PWD/fixture/stand-ins/stranger-comments:$PATH" bin/ptah handoff 1
 ```
 
 A tool that posts on a PR runs on the fixture too, from a clean checkout, with

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stands in for gh on a PR in a public repository: the owner's review found something blocking, and a stranger has posted a plan, a round that found nothing and "Nits addressed".
+// Stands in for gh on a PR in a public repository: the owner's review found something blocking, and a stranger has posted a plan, a round that found nothing, "Nits addressed" and a handoff.
 import { readFileSync } from 'node:fs';
 
 const PERMISSIONS = { stranger: 'read' };

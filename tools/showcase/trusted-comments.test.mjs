@@ -1,6 +1,9 @@
-import { describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describeReviewState } from './review-rounds.mjs';
 import { keepTrustedComments } from './trusted-comments.mjs';
@@ -86,6 +89,7 @@ describe('keepTrustedComments', () => {
         '## Round 1 addressed',
         '<!-- pr-screenshots:notes -->\n## Screenshots',
         '<!-- showcase-presentation -->\nThe deck',
+        '<!-- handoff -->\n## Handoff',
         'When is this released?',
       ].map((body) => writeComment(body, 'reader')),
     );
@@ -97,6 +101,7 @@ describe('keepTrustedComments', () => {
         'an answer to a review round',
         'captured evidence or a presentation note',
         'captured evidence or a presentation note',
+        'a handoff',
       ],
     );
   });
@@ -166,6 +171,15 @@ describe('the tools on a PR a stranger commented on', () => {
     );
   });
 
+  it('read the owner’s handoff, not the stranger’s later one', () => {
+    for (const address of ['1', 'example/fixture-notes#1']) {
+      const reading = run(`${REPOSITORY_ROOT}bin/ptah`, 'handoff', address);
+      assert.equal(reading.status, 0, reading.stderr);
+      assert.match(reading.stdout, /Fix the note with no title/);
+      assert.match(reading.stderr, /ignored a handoff by stranger/);
+    }
+  });
+
   it('update the owner’s marked comment, never the stranger’s', () => {
     const finding = run(
       process.execPath,
@@ -174,5 +188,82 @@ describe('the tools on a PR a stranger commented on', () => {
       '<!-- showcase-plan -->',
     );
     assert.equal(finding.stdout, '2\n', finding.stderr);
+  });
+});
+
+describe('the permission GitHub gives for a commenter', () => {
+  const PTAH = fileURLToPath(new URL('../../bin/ptah', import.meta.url));
+  const HANDOFF = '<!-- handoff -->\n\n## Handoff\n\n- **Next:** Merge it.';
+  let folder;
+
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'ptah-permission-'));
+  });
+
+  afterEach(() => rmSync(folder, { recursive: true, force: true }));
+
+  function readHandoffWhenGitHubAnswers(permissionAnswer) {
+    const comment = JSON.stringify({
+      id: 1,
+      ...writeComment(HANDOFF, 'commenter'),
+    });
+    writeFileSync(join(folder, 'comments'), `${comment}\n`);
+    writeFileSync(
+      join(folder, 'gh'),
+      `#!/usr/bin/env bash
+if [[ "$*" == *collaborators/commenter/permission* ]]; then
+  ${permissionAnswer}
+fi
+cat "${folder}/comments"
+`,
+      { mode: 0o755 },
+    );
+    return spawnSync(PTAH, ['handoff', '1'], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${folder}:${process.env.PATH}`,
+        PTAH_PROJECT_ROOT: folder,
+      },
+    });
+  }
+
+  function refuseWith(message) {
+    return readHandoffWhenGitHubAnswers(`echo "gh: ${message}" >&2; exit 1`);
+  }
+
+  it('counts somebody it says can write', () => {
+    const reading = readHandoffWhenGitHubAnswers('echo write; exit');
+    assert.equal(reading.status, 0, reading.stderr);
+    assert.match(reading.stdout, /Merge it/);
+  });
+
+  it('counts nobody it says is not a user, and does not stop', () => {
+    const { status, stdout, stderr } = refuseWith(
+      'commenter is not a user (HTTP 404)',
+    );
+    assert.equal(status, 1);
+    assert.equal(stdout, '');
+    assert.match(stderr, /ignored a handoff by commenter/);
+    assert.match(stderr, /#1 has no handoff comment by somebody who can write/);
+  });
+
+  it('stops on any other 404, without blaming the sign-in', () => {
+    const { status, stdout, stderr } = refuseWith('Not Found (HTTP 404)');
+    assert.equal(status, 1);
+    assert.equal(stdout, '');
+    assert.match(stderr, /cannot tell whether commenter can write/);
+    assert.doesNotMatch(stderr, /ignored a handoff|Sign gh in/);
+  });
+
+  it('stops when it tells only people who can write, and says to sign in as one', () => {
+    const { status, stdout, stderr } = refuseWith(
+      'Must have push access to view collaborator permission. (HTTP 403)',
+    );
+    assert.equal(status, 1);
+    assert.equal(stdout, '');
+    assert.match(stderr, /cannot tell whether commenter can write/);
+    assert.match(stderr, /Sign gh in as somebody who can write/);
+    assert.doesNotMatch(stderr, /ignored a handoff/);
   });
 });
