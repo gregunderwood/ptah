@@ -41,9 +41,9 @@ The tools need:
 - Node 22.5 or later, `git`, `curl`, the `gh` CLI signed in, and util-linux's `script`, `flock` and
   `setsid`;
 - Chrome, for screenshots, terminal sessions, walkthroughs, the reel and demos;
-- `@playwright/test` in the project, for walkthroughs, which are Playwright tests written with
-  `ptah/walkthrough`. A per-machine install does not yet make that import resolve in a project:
-  [#25](https://github.com/gregunderwood/ptah/issues/25);
+- `@playwright/test` in the project and Node 22.15 or later, for walkthroughs, which are Playwright
+  tests written with `ptah/walkthrough`, as
+  [Scripts that import ptah](#scripts-that-import-ptah) describes;
 - ffmpeg and ffprobe, for video;
 - the AWS CLI signed in with `aws login`, for uploads and narration by Amazon Polly;
 - `uv`, for narration by Chatterbox on the machine, installed with `ptah voice setup`.
@@ -333,6 +333,55 @@ under `apps` in place of `app`, `routes` and `walkthroughs`:
   `.apps.default.start` now.
 - **`ptah config shell --app <name>`** prints that app's variables for a script of the project's
   own.
+
+### Scripts that import ptah
+
+A project's walkthroughs, demos and their Playwright configs import `ptah/walkthrough` and
+`ptah/walkthrough/settings`, though no project installs ptah. `ptah walkthrough` makes `ptah/...`
+resolve to the install on the machine for the run it starts, from JavaScript and TypeScript, as ES
+modules or CommonJS. ptah's own import of `@playwright/test` resolves to the project's copy, so there
+is only ever one. Nothing is written to the project.
+
+Any other command whose scripts import ptah, such as a Playwright run by hand or a scenario tool, runs
+through `ptah exec`:
+
+```bash
+ptah exec -- npx playwright test --config walkthroughs/playwright.config.mjs --list
+```
+
+It does this through `NODE_OPTIONS`, so a script in between that sets `NODE_OPTIONS` must add to it
+rather than replace it.
+
+**Keep these files out of the project's CI typecheck**, since a runner never has ptah. Leave them out
+in the `tsconfig.json` CI uses, along with anything that imports them:
+
+```json
+{ "exclude": ["walkthroughs", "demos"] }
+```
+
+A lint rule that resolves imports, such as `import/no-unresolved`, needs
+`{ "ignore": ["^ptah/"] }`; other rules can stay on. To typecheck the files on a machine that has
+ptah, write a second config into an ignored folder and run it in the local gate:
+
+```bash
+mkdir -p dist && cat >dist/tsconfig.ptah.json <<CONFIG
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "paths": {
+      "ptah/walkthrough": ["$(npm root -g)/ptah/tools/walkthrough/walkthrough.d.mts"],
+      "ptah/walkthrough/settings": ["$(npm root -g)/ptah/tools/walkthrough/recording-settings.d.mts"]
+    }
+  },
+  "include": ["../walkthroughs/**/*.ts", "../demos/**/*.ts"],
+  "exclude": []
+}
+CONFIG
+npx tsc -p dist/tsconfig.ptah.json
+```
+
+A project whose own config sets `paths` repeats them there, since these replace them.
 
 ### Moving a project that already has the cycle
 
