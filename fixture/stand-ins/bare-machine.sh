@@ -19,6 +19,7 @@ become_bare_machine() {
   machine_dir="$(mktemp -d -t bare-machine.XXXXXX)"
   link_bare_machine_commands "$machine_dir/bin"
   mkdir -p "$machine_dir/home/projects"
+  # The recorder's end of input would show in the recording as ^@ if a container's terminal echoed it.
   exec env --ignore-environment \
     BARE_MACHINE_DIR="$machine_dir" \
     HOME="$machine_dir/home" \
@@ -26,7 +27,7 @@ become_bare_machine() {
     TERM="${TERM:-xterm-256color}" LANG=C.UTF-8 TMPDIR="$machine_dir" \
     PTAH_IMAGE="$PTAH_IMAGE" \
     PTAH_HOME_VOLUME="${PTAH_HOME_VOLUME:-ptah-bare-machine-home}" \
-    "$machine_dir/bin/bash" "$0" "$@"
+    "$machine_dir/bin/bash" "$0" "$@" </dev/null
 }
 
 link_bare_machine_commands() {
