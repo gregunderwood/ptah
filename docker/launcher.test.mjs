@@ -234,7 +234,7 @@ describe('what the launcher mounts', () => {
   it('mounts the project PTAH_PROJECT_ROOT names, by its real path', () => {
     const linkedCheckout = join(scratchFolder, 'linked');
     symlinkSync(checkout, linkedCheckout);
-    const folder = join(scratchFolder, 'home');
+    const folder = join(scratchFolder, 'elsewhere');
     mkdirSync(folder);
     const dockerArguments = readDockerArguments(['--version'], {
       folder,
@@ -246,6 +246,36 @@ describe('what the launcher mounts', () => {
     ]);
   });
 
+  it('mounts a folder with spaces in its name', () => {
+    const folder = join(scratchFolder, 'my notes');
+    mkdirSync(folder);
+    assert.deepEqual(
+      listBindMounts(readDockerArguments(['--version'], { folder })),
+      [`${folder} readonly=false`],
+    );
+  });
+
+  it('refuses a path with a comma, which Docker cannot mount, saying so', () => {
+    const folder = join(scratchFolder, 'notes, old');
+    mkdirSync(folder);
+    const outcome = runLauncher(['--version'], { folder });
+    assert.equal(outcome.status, 1);
+    assert.match(outcome.stderr, /cannot mount a path with a comma/);
+  });
+
+  it('finds a voice sample named by a relative path', () => {
+    const sample = join(checkout, '..', '..', 'sample.wav');
+    writeFileSync(sample, '');
+    const dockerArguments = readDockerArguments(['voice', 'check'], {
+      env: { PTAH_VOICE_SAMPLE: '../../sample.wav' },
+    });
+    assert.ok(
+      listBindMounts(dockerArguments).includes(
+        `${join(scratchFolder, 'sample.wav')} readonly`,
+      ),
+    );
+  });
+
   it('mounts the voice sample PTAH_VOICE_SAMPLE names, to read', () => {
     const sample = join(scratchFolder, 'sample.wav');
     writeFileSync(sample, '');
@@ -253,6 +283,89 @@ describe('what the launcher mounts', () => {
       env: { PTAH_VOICE_SAMPLE: sample },
     });
     assert.ok(listBindMounts(dockerArguments).includes(`${sample} readonly`));
+  });
+});
+
+describe('the home folder', () => {
+  let home;
+  let project;
+
+  beforeEach(() => {
+    home = join(scratchFolder, 'home');
+    project = join(home, 'notes');
+    execFileSync('git', ['init', '--quiet', project]);
+  });
+
+  function findRefusal(dockerArguments) {
+    return listValuesOf('--env', dockerArguments).find((variable) =>
+      variable.startsWith('PTAH_BASE_WORKTREE_REFUSAL='),
+    );
+  }
+
+  it('is not mounted for a project directly in it, which refuses a base worktree', () => {
+    const dockerArguments = readDockerArguments(['red-green', '12'], {
+      folder: project,
+    });
+    assert.deepEqual(listBindMounts(dockerArguments), [
+      `${project} readonly=false`,
+    ]);
+    assert.match(
+      findRefusal(dockerArguments),
+      /Move the project into a folder/,
+    );
+  });
+
+  it('is not mounted when HOME reaches it through a symlink', () => {
+    const linkedHome = join(scratchFolder, 'linked-home');
+    symlinkSync(home, linkedHome);
+    for (const folder of [project, join(linkedHome, 'notes')]) {
+      const dockerArguments = readDockerArguments(['--version'], {
+        folder,
+        env: { HOME: linkedHome },
+      });
+      assert.deepEqual(listBindMounts(dockerArguments), [
+        `${project} readonly=false`,
+      ]);
+    }
+  });
+
+  it('is not mounted for a command run in it or above it, which says so', () => {
+    for (const folder of [home, scratchFolder]) {
+      const outcome = runLauncher(['--version'], { folder });
+      assert.equal(outcome.status, 0, outcome.stderr);
+      assert.ok(!outcome.stdout.includes('type=bind'));
+      assert.match(outcome.stderr, /running without .*PTAH_SHARE_HOME=yes/);
+    }
+  });
+
+  it('is not mounted when it is a checkout itself, nor is the folder above it', () => {
+    execFileSync('git', ['init', '--quiet', home]);
+    const outcome = runLauncher(['--version'], { folder: home });
+    assert.equal(outcome.status, 0, outcome.stderr);
+    assert.ok(!outcome.stdout.includes('type=bind'));
+  });
+
+  it('is mounted once PTAH_SHARE_HOME is yes, with a base worktree allowed', () => {
+    const dockerArguments = readDockerArguments(['red-green', '12'], {
+      folder: project,
+      env: { PTAH_SHARE_HOME: 'yes' },
+    });
+    assert.deepEqual(listBindMounts(dockerArguments), [
+      `${home} readonly=false`,
+    ]);
+    assert.equal(findRefusal(dockerArguments), undefined);
+  });
+
+  it('stays out of the way of a project in a subfolder of it', () => {
+    const nestedProject = join(home, 'projects', 'notes');
+    execFileSync('git', ['init', '--quiet', nestedProject]);
+    const dockerArguments = readDockerArguments(['red-green', '12'], {
+      folder: nestedProject,
+    });
+    assert.deepEqual(listBindMounts(dockerArguments), [
+      `${join(home, 'projects')} readonly=false`,
+    ]);
+    assert.equal(findRefusal(dockerArguments), undefined);
   });
 });
 

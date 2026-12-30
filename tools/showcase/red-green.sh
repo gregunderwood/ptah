@@ -30,6 +30,7 @@ main() {
   WORK_DIR="$(mktemp -d -t red-green.XXXXXX)"
   trap tear_down EXIT
 
+  require_base_worktree_allowed
   find_head_and_base
   read_specs
   check_out_base_worktree "$BASE_SHA" red-green

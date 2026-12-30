@@ -59,12 +59,13 @@ On a machine with Docker, git and bash, install the launcher in place of the npm
 bash script, and the image carries the one for its own release:
 
 ```bash
-mkdir -p ~/.local/bin && docker run --rm ghcr.io/gregunderwood/ptah:v0.9.0 cat /ptah/launcher > ~/.local/bin/ptah && chmod +x ~/.local/bin/ptah
+mkdir -p ~/.local/bin && docker run --rm ghcr.io/gregunderwood/ptah:v0.9.0 cat /ptah/launcher > ~/.local/bin/ptah.new && test -s ~/.local/bin/ptah.new && chmod +x ~/.local/bin/ptah.new && mv -f ~/.local/bin/ptah.new ~/.local/bin/ptah
 ptah --version
 ```
 
-`~/.local/bin` must be on the `PATH`. The first command downloads the image, about 700 MB, for amd64
-or arm64. The launcher is installed as `ptah`, so everything here that says `ptah <command>` works as
+Releases up to 0.9.0 have no image. `~/.local/bin` must be on the `PATH`. The first command downloads
+the image, about 700 MB, for amd64 or arm64, and leaves a launcher that is already there alone until
+the new one has arrived whole. The launcher is installed as `ptah`, so everything here that says `ptah <command>` works as
 written: each command runs in a new container of the image at the launcher's release. The image holds
 Node, git, `gh`, ffmpeg, the AWS CLI, `uv`, an ssh client, Chromium and a fixed set of fonts, so a deck
 or a recording looks the same whichever machine made it. Docker, git, bash, Claude Code and
@@ -85,18 +86,27 @@ makes it. git reaches GitHub over https with the `gh` sign-in, even when `origin
 
 **What each container gets from the host:**
 
-- **the project's parent folder**, read and write, at the same path. The base worktree that
-  before-and-after captures make goes beside the checkout, and hard-links its `node_modules`, which
-  works only within one mount. So the folders beside the project are in reach too: keep it in a folder
-  of its own to share less. For a git worktree, its main checkout's `.git` folder is mounted as well.
-  Outside a checkout, only the current folder is;
+- **the project's checkout and the folder it is in**, read and write, at the same paths. The base
+  worktree that before-and-after captures make goes beside the checkout, and hard-links its
+  `node_modules`, which works only within one mount. So everything beside the project is in reach too:
+  keep it in a folder of its own to share less. For a git worktree, its main checkout's `.git` folder
+  is mounted as well. Outside a checkout, only the current folder is;
+- **never your home folder, or a folder that holds it**, unless you set `PTAH_SHARE_HOME=yes`. With a
+  project directly in it, such as `~/notes`, only the project is mounted, and the captures that need a
+  base worktree (`red-green`, `api-examples`, and `screenshots` with a before side) stop at once and
+  say so: move the project into a subfolder, such as `~/projects/notes`. Run from the home folder
+  itself, a command has none of its files;
 - **your user and group ids**, so every file it writes is yours;
 - **the volume `ptah-home-<user id>`** as its home folder, which holds the `gh` and AWS sign-ins, ssh's
   known hosts, the local voice and the voice sample. `PTAH_HOME_VOLUME` names another. The host's own
-  `~/.aws`, `~/.config/gh` and `~/.ssh` are not mounted;
+  `~/.aws`, `~/.config/gh` and `~/.ssh` are not mounted, unless you share the home folder or work in or
+  beside one of them, as with a checkout in `~/.config`;
 - **`GH_TOKEN` and every `AWS_*` and `PTAH_*` variable**, and the file `PTAH_VOICE_SAMPLE` names;
 - **the ssh agent**, when one is running, for a terminal session on a dev box. ssh asks about a new
   host key, which a recording cannot answer, so connect once first with `ptah run ssh <box>`.
+
+A container reads whatever input is open, as ssh does, so in a script's `while read` loop give the
+command `</dev/null`. A project whose path has a comma in it is refused, since Docker cannot mount it.
 
 A command it runs, such as the one `ptah terminal` records, runs in the container as well, with the
 image's programs and not the host's.
@@ -179,7 +189,7 @@ runs too, so a fault in the hook never stops a session.
 The guard runs with the host's `node`. On a machine with none it runs through the
 [Docker launcher](#with-docker), in a container that reads your home folder, `/tmp` and the project,
 writes nothing and has no network. That adds about half a second to each shell command. When neither
-can run it, the session is told that the command went unchecked.
+gives an answer, the session is told that the command went unchecked.
 
 ### Moving to a new release
 

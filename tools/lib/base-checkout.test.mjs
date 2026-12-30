@@ -87,6 +87,37 @@ describe('finding a PR merge-base', () => {
   });
 });
 
+describe('a base worktree the container cannot hold', () => {
+  function requireBaseWorktreeWith(env) {
+    return spawnSync(
+      'bash',
+      [
+        '-c',
+        'TOOL_NAME=red-green; source "$1/failure.sh"; source "$1/base-checkout.sh"; require_base_worktree_allowed',
+        'require-base-worktree',
+        dirname(BASE_CHECKOUT_LIBRARY),
+      ],
+      { encoding: 'utf8', env: { ...process.env, ...env } },
+    );
+  }
+
+  it('is refused with the reason the launcher gives', () => {
+    const outcome = requireBaseWorktreeWith({
+      PTAH_BASE_WORKTREE_REFUSAL: 'the container does not have it.',
+    });
+    assert.equal(outcome.status, 1);
+    assert.equal(
+      outcome.stderr,
+      'red-green: the container does not have it.\n',
+    );
+  });
+
+  it('is allowed when there is none', () => {
+    const outcome = requireBaseWorktreeWith({ PTAH_BASE_WORKTREE_REFUSAL: '' });
+    assert.equal(outcome.status, 0, outcome.stderr);
+  });
+});
+
 function runGit(folder, ...gitArguments) {
   return spawnSync('git', ['-C', folder, ...gitArguments], {
     encoding: 'utf8',

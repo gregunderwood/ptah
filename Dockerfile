@@ -4,12 +4,16 @@ ARG AWS_CLI_VERSION=2.39.3
 ARG GH_VERSION=2.108.0
 
 RUN apt-get update \
-  && apt-get install --yes --no-install-recommends ca-certificates curl unzip
+  && apt-get install --yes --no-install-recommends ca-certificates curl gnupg unzip
 
 WORKDIR /downloads
 
-RUN curl --fail --silent --show-error --location --output aws.zip \
-    "https://awscli.amazonaws.com/awscli-exe-linux-$(uname -m)-${AWS_CLI_VERSION}.zip" \
+COPY docker/aws-cli-public-key.asc .
+RUN aws_archive="https://awscli.amazonaws.com/awscli-exe-linux-$(uname -m)-${AWS_CLI_VERSION}.zip" \
+  && curl --fail --silent --show-error --location --output aws.zip "${aws_archive}" \
+  && curl --fail --silent --show-error --location --output aws.zip.sig "${aws_archive}.sig" \
+  && gpg --batch --import aws-cli-public-key.asc \
+  && gpg --batch --verify aws.zip.sig aws.zip \
   && unzip -q aws.zip \
   && ./aws/install --install-dir /usr/local/aws-cli --bin-dir /usr/local/bin \
   && rm -rf /usr/local/aws-cli/v2/*/dist/awscli/examples

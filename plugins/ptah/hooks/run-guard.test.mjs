@@ -20,6 +20,11 @@ const REFUSED_INPUT = JSON.stringify({
   tool_input: { command: 'gh pr merge 12' },
 });
 
+const ALLOWED_INPUT = JSON.stringify({
+  tool_name: 'Bash',
+  tool_input: { command: 'git status' },
+});
+
 let pathFolder;
 
 beforeEach(() => {
@@ -37,9 +42,9 @@ function writeStandIn(name, script) {
   chmodSync(standIn, 0o755);
 }
 
-function runHook() {
+function runHook(input = REFUSED_INPUT) {
   return spawnSync('/usr/bin/bash', [GUARD_HOOK], {
-    input: REFUSED_INPUT,
+    input,
     encoding: 'utf8',
     env: { PATH: pathFolder },
   });
@@ -65,11 +70,29 @@ describe('the command guard hook', () => {
     );
   });
 
-  it('hands its input to the launcher when there is no node', () => {
-    writeStandIn('ptah', 'echo "$@"; cat');
+  it("hands its input to the launcher when there is no node, and passes on the guard's refusal", () => {
+    writeStandIn('ptah', `exec ${process.execPath} ${GUARD} "\${@:2}"`);
     const outcome = runHook();
     assert.equal(outcome.status, 0);
-    assert.equal(outcome.stdout, `guard-command\n${REFUSED_INPUT}`);
+    assert.equal(
+      JSON.parse(outcome.stdout).hookSpecificOutput.permissionDecision,
+      'deny',
+    );
+  });
+
+  it('prints nothing for a command that was judged and allowed', () => {
+    writeStandIn('ptah', `exec ${process.execPath} ${GUARD} "\${@:2}"`);
+    const outcome = runHook(ALLOWED_INPUT);
+    assert.equal(outcome.status, 0);
+    assert.equal(outcome.stdout, '');
+  });
+
+  it('warns when the ptah it falls back to succeeds without an answer', () => {
+    writeFileSync(join(pathFolder, 'ptah'), '');
+    chmodSync(join(pathFolder, 'ptah'), 0o755);
+    assertWarnedAndNotStopped(runHook());
+    writeStandIn('ptah', 'echo 0.9.0');
+    assertWarnedAndNotStopped(runHook());
   });
 
   it('warns, and stops nothing, with neither node nor ptah', () => {

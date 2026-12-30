@@ -3,7 +3,7 @@
 
 readonly PTAH_CHECKOUT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 readonly BARE_MACHINE_COMMANDS=(
-  bash cat chmod cp cut date dirname docker env find git grep head id ls mkdir mktemp printf rm sed sleep stat tr uname wc
+  bash cat chmod cp cut date dirname docker env find git grep head id ls mkdir mktemp mv printf rm sed sleep stat tr uname wc
 )
 readonly PTAH_TOOLS=(node google-chrome chromium ffmpeg gh aws uv ptah)
 readonly COMMIT_IDENTITY=(-c user.name=Someone -c user.email=someone@example.com)

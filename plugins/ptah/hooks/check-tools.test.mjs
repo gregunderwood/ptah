@@ -35,7 +35,7 @@ const HOOK_AND_PTAH_COMMANDS_BESIDES_TIMEOUT = [
   'readlink',
 ];
 const INSTALL_COMMAND = `npm install -g github:gregunderwood/ptah#v${PLUGIN_VERSION}`;
-const LAUNCHER_INSTALL_COMMAND = `mkdir -p ~/.local/bin && docker run --rm ghcr.io/gregunderwood/ptah:v${PLUGIN_VERSION} cat /ptah/launcher > ~/.local/bin/ptah && chmod +x ~/.local/bin/ptah`;
+const LAUNCHER_INSTALL_COMMAND = `mkdir -p ~/.local/bin && docker run --rm ghcr.io/gregunderwood/ptah:v${PLUGIN_VERSION} cat /ptah/launcher > ~/.local/bin/ptah.new && test -s ~/.local/bin/ptah.new && chmod +x ~/.local/bin/ptah.new && mv -f ~/.local/bin/ptah.new ~/.local/bin/ptah`;
 
 let pathFolder;
 

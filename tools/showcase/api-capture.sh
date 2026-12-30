@@ -36,6 +36,7 @@ main() {
   WORK_DIR="$(mktemp -d -t api-capture.XXXXXX)"
   trap tear_down EXIT
 
+  require_base_worktree_allowed
   find_head_and_base
   read_planned_requests
   require_each_app_configured

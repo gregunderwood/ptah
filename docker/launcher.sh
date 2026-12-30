@@ -19,9 +19,11 @@ readonly READ_WRITE="readonly=false"
 
 DOCKER_OPTIONS=(--rm --init --user "$(id -u):$(id -g)" --security-opt no-new-privileges)
 MOUNTED_PATHS=("$CONTAINER_HOME")
+HOME_FOLDER="${HOME:-/}"
 
 main() {
   require_docker
+  if [[ -d "$HOME_FOLDER" ]]; then HOME_FOLDER="$(resolve_folder "$HOME_FOLDER")"; fi
   attach_input_and_terminal
   case "${1:-}" in
     statusline) refuse_statusline ;;
@@ -67,7 +69,7 @@ is_input_open() {
 prepare_tool_container() {
   DOCKER_OPTIONS+=(--mount "type=volume,source=$HOME_VOLUME,target=$CONTAINER_HOME")
   use_resolved_project_root
-  mount_project "$READ_WRITE"
+  mount_project
   mount_voice_sample
   pass_ssh_agent
   pass_variables
@@ -77,8 +79,14 @@ prepare_tool_container() {
 prepare_guard_container() {
   DOCKER_OPTIONS+=(--network none --pull never --env HOME)
   mount_path "$HOME" "$READ_ONLY"
+  mount_path "$HOME_FOLDER" "$READ_ONLY"
   mount_path "$SHARED_SCRATCH_FOLDER" "$READ_ONLY"
-  mount_project "$READ_ONLY"
+  local working_folder checkout
+  working_folder="$(pwd -P)"
+  checkout="$(find_checkout "$working_folder")"
+  mount_path "$checkout" "$READ_ONLY"
+  if is_checkout "$checkout"; then mount_path "$(find_shared_git_folder "$checkout")" "$READ_ONLY"; fi
+  DOCKER_OPTIONS+=(--workdir "$working_folder")
 }
 
 use_resolved_project_root() {
@@ -92,25 +100,67 @@ resolve_folder() {
 }
 
 mount_project() {
-  local access=$1
   local working_folder
   working_folder="$(pwd -P)"
-  mount_checkout_of "$working_folder" "$access"
-  if [[ -d "${PTAH_PROJECT_ROOT:-}" ]]; then mount_checkout_of "$PTAH_PROJECT_ROOT" "$access"; fi
+  mount_checkout_of "$working_folder"
+  if [[ -d "${PTAH_PROJECT_ROOT:-}" ]]; then mount_checkout_of "$PTAH_PROJECT_ROOT"; fi
+  refuse_base_worktree_unless_shared "$(find_checkout "${PTAH_PROJECT_ROOT:-$working_folder}")"
   DOCKER_OPTIONS+=(--workdir "$working_folder")
 }
 
 # The base worktree is made beside the checkout and hard-links its node_modules, which only works inside one mount, so the parent folder is mounted.
 mount_checkout_of() {
-  local folder=$1 access=$2
+  local folder=$1
   local checkout
-  if ! checkout="$(git -C "$folder" rev-parse --show-toplevel 2>/dev/null)"; then
-    mount_path "$folder" "$access"
-    return
+  checkout="$(find_checkout "$folder")"
+  if is_checkout "$checkout"; then share_folder "$(dirname "$checkout")"; fi
+  share_folder "$checkout"
+  if ! is_mounted "$checkout"; then
+    echo "ptah: running without $checkout: $(explain_unshared "$checkout")." >&2
+    return 0
   fi
-  mount_path "$(dirname "$checkout")" "$access"
-  mount_path "$checkout" "$access"
-  mount_path "$(find_shared_git_folder "$checkout")" "$access"
+  if is_checkout "$checkout"; then share_folder "$(find_shared_git_folder "$checkout")"; fi
+}
+
+# A folder in no checkout stands for itself.
+find_checkout() {
+  local folder=$1
+  git -C "$folder" rev-parse --show-toplevel 2>/dev/null || echo "$folder"
+}
+
+is_checkout() {
+  [[ -e "$1/.git" ]]
+}
+
+share_folder() {
+  local folder=$1
+  if is_home_or_above "$folder" && ! is_sharing_home_chosen; then return 0; fi
+  mount_path "$folder" "$READ_WRITE"
+}
+
+is_home_or_above() {
+  [[ "$HOME_FOLDER/" == "${1%/}/"* ]]
+}
+
+is_sharing_home_chosen() {
+  [[ "${PTAH_SHARE_HOME:-}" == yes ]]
+}
+
+explain_unshared() {
+  local folder=$1
+  if [[ "$folder" =~ $IMAGE_FOLDERS ]]; then
+    echo "it is one of the image's own folders, so this machine's cannot be mounted"
+  else
+    echo "it is or holds your home folder, with its sign-ins, which is shared only with PTAH_SHARE_HOME=yes"
+  fi
+}
+
+refuse_base_worktree_unless_shared() {
+  local checkout=$1
+  local parent
+  parent="$(dirname "$checkout")"
+  if ! is_checkout "$checkout" || is_mounted "$parent"; then return 0; fi
+  DOCKER_OPTIONS+=(--env "PTAH_BASE_WORKTREE_REFUSAL=the base is checked out beside the project, in $parent, which this container does not have: $(explain_unshared "$parent"). Move the project into a folder of its own, such as ~/projects.")
 }
 
 # A worktree's .git file points into its main checkout, which can be anywhere.
@@ -122,6 +172,7 @@ find_shared_git_folder() {
 mount_path() {
   local path=$1 access=$2
   if [[ "$path" =~ $IMAGE_FOLDERS ]] || is_mounted "$path"; then return 0; fi
+  [[ "$path" != *,* ]] || fail "Docker cannot mount a path with a comma in its name: $path. Rename that folder, or move the project out of it."
   MOUNTED_PATHS+=("$path")
   DOCKER_OPTIONS+=(--mount "type=bind,source=$path,target=$path,$access")
 }
@@ -136,7 +187,10 @@ is_mounted() {
 }
 
 mount_voice_sample() {
-  if [[ -f "${PTAH_VOICE_SAMPLE:-}" ]]; then mount_path "$PTAH_VOICE_SAMPLE" "$READ_ONLY"; fi
+  [[ -f "${PTAH_VOICE_SAMPLE:-}" ]] || return 0
+  PTAH_VOICE_SAMPLE="$(resolve_folder "$(dirname "$PTAH_VOICE_SAMPLE")")/$(basename "$PTAH_VOICE_SAMPLE")"
+  export PTAH_VOICE_SAMPLE
+  mount_path "$PTAH_VOICE_SAMPLE" "$READ_ONLY"
 }
 
 pass_ssh_agent() {
