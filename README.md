@@ -38,7 +38,8 @@ only run what this command installed, and a missing install fails with `ptah: co
 
 The tools need:
 
-- Node 22.5 or later, `git`, the `gh` CLI signed in, and util-linux's `script` and `flock`;
+- Node 22.5 or later, `git`, `curl`, the `gh` CLI signed in, and util-linux's `script`, `flock` and
+  `setsid`;
 - Chrome, for screenshots, terminal sessions, walkthroughs, the reel and demos;
 - `@playwright/test` in the project, for walkthroughs, which are Playwright tests written with
   `ptah/walkthrough`. A per-machine install does not yet make that import resolve in a project:
@@ -87,10 +88,35 @@ runs too, so a fault in the hook never stops a session.
 
 ### Moving to a new release
 
-Move the tag on purpose, in every place at once: run both install steps again with the new tag,
-and change `ref` in each project's `.claude/settings.json`. Until they match, the session start
-check names a plugin that differs from the tools, and `ptah doctor` a project pinned to another
-release.
+Move the tag on purpose, in every place at once.
+
+1. Install the tools at the new tag, which replaces the old ones:
+
+   ```bash
+   npm install -g github:gregunderwood/ptah#<tag>
+   ```
+
+2. In `~/.claude/settings.json`, set `extraKnownMarketplaces.ptah.source.ref` to the same tag. Do
+   this before step 3, which refuses a tag the settings do not name.
+3. Fetch the plugin at that tag, then restart Claude Code, since a running session keeps the plugin
+   it started with:
+
+   ```bash
+   claude plugin marketplace add gregunderwood/ptah#<tag>
+   claude plugin update ptah@ptah --scope user
+   ```
+
+   In a project where the plugin was also installed with `--scope project`, run the second command
+   there again with `--scope project`.
+
+4. Change `ref` in each project's `.claude/settings.json`, in a PR of its own.
+
+`claude plugin install` does not move a plugin that is already installed, and `claude plugin
+marketplace update ptah` says `Marketplace 'ptah' not found` while the settings name one tag and the
+fetched copy is at another; step 3 brings them together.
+
+Until all of them match, the session start check names a plugin that differs from the tools, and
+`ptah doctor` a project pinned to another release.
 
 ## Adopt it in a project
 
