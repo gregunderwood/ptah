@@ -80,6 +80,23 @@ describe('describeBuildReadiness', () => {
     assert.match(readiness.reason, /its count says 1 blocking/);
   });
 
+  it('sees a count of something blocking however its line is written', () => {
+    for (const countLine of [
+      '  Count: 1 blocking, 0 important, 0 nits.',
+      '- Count: 1 blocking, 0 important, 0 nits.',
+      '2. Count: 1 blocking, 0 important, 0 nits.',
+      '> Count: 1 blocking, 0 important, 0 nits.',
+      '**Count: 1 blocking, 0 important, 0 nits.**',
+      '**Count:** 1 blocking, 0 important, 0 nits.',
+      '- **Count**: 1 blocking, 0 important, 0 nits.',
+    ]) {
+      const check = `## Design check\n\nCount: 0 blocking, 0 important, 0 nits.\n\n${countLine}`;
+      const readiness = judge(DESIGN, check);
+      assert.equal(readiness.isReady, false, countLine);
+      assert.match(readiness.reason, /its count says 1 blocking/);
+    }
+  });
+
   it('is never ready when any of its count lines says something is blocking', () => {
     const itsOwnCount = 'Count: 1 blocking, 0 important, 0 nits.';
     const lastCheckCount = 'Count: 0 blocking, 0 important, 0 nits.';

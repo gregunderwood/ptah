@@ -8,7 +8,8 @@ import { hasSizeRating, isRatedLarge } from './showcase-plan.mjs';
 const DESIGN_HEADING = /^\s*## Design[ \t]*(?:\r?\n|$)/;
 const DESIGN_CHECK_HEADING = /^\s*## Design check[ \t]*(?:\r?\n|$)/;
 const WINDOWS_LINE_ENDING = /\r\n/g;
-const COUNT_LINES = /^Count:\s*(\d+) blocking\b/gm;
+// Indented, in a list or in bold too, so no count of something blocking is passed over.
+const COUNT_LINES = /^[ \t>*_+\d.-]*Count[ \t:*_]*(\d+)[ \t*_]*blocking\b/gim;
 
 export function isDesign(commentBody) {
   return DESIGN_HEADING.test(commentBody);
