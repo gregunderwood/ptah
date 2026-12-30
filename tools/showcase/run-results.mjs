@@ -37,31 +37,56 @@ function createRunKind({ lead, name, mention }) {
 
 // A pass counts only from a bullet of its own; nested, numbered and plain text is read too, since a failed run may be told there.
 export function listReportItems(section) {
-  const lines = listShownLines(section);
-  const bullets = readBullets(lines.join('\n'));
+  const lines = listLinesToRead(section);
+  const bullets = readBullets(
+    lines
+      .filter(({ canCount }) => canCount)
+      .map(({ text }) => text)
+      .join('\n'),
+  );
   const items = [];
   let isAfterBlank = true;
   for (const line of lines) {
-    const isBlank = line.trim() === '';
-    if (!isBlank && (isAfterBlank || ITEM_MARKERS.test(line))) {
+    const isBlank = line.text.trim() === '';
+    if (!isBlank && (isAfterBlank || startsItem(line))) {
       items.push({
-        text: line.replace(ITEM_MARKERS, '').trim(),
-        bullet: TOP_LEVEL_BULLET.test(line) ? bullets.shift() : null,
+        text: line.text.replace(ITEM_MARKERS, '').trim(),
+        bullet:
+          line.canCount && TOP_LEVEL_BULLET.test(line.text)
+            ? bullets.shift()
+            : null,
       });
     } else if (!isBlank) {
-      items.at(-1).text += `\n${line.trim()}`;
+      items.at(-1).text += `\n${line.text.trim()}`;
     }
     isAfterBlank = isBlank;
   }
   return items;
 }
 
-function listShownLines(section) {
-  return readLines(section)
-    .lines.filter(
-      ({ kind, text }) => kind === LINE_KINDS.text || QUOTE.test(text),
+// A block left open hides what follows, perhaps by mistake, so that is read for failed runs and never counts as a pass.
+function listLinesToRead(section) {
+  const { lines, unclosedFrom } = readLines(section);
+  return lines
+    .map((line) => ({
+      ...line,
+      canCount: unclosedFrom === null || line.start < unclosedFrom,
+      opensUnclosedBlock: line.start === unclosedFrom,
+    }))
+    .filter(
+      ({ kind, text, canCount }) =>
+        !canCount || kind === LINE_KINDS.text || QUOTE.test(text),
     )
-    .map(({ text }) => text.replace(INLINE_COMMENT, ''));
+    .map((line) => ({ ...line, text: line.text.replace(INLINE_COMMENT, '') }));
+}
+
+function startsItem({ text, canCount, opensUnclosedBlock }) {
+  const opensRunInUnclosedBlock =
+    !canCount &&
+    [BENCH_RUN, SCENARIO_RUN].some((runKind) => opensAsRun(runKind, text));
+  return (
+    ITEM_MARKERS.test(text) || opensUnclosedBlock || opensRunInUnclosedBlock
+  );
 }
 
 // Every item that seems to report a run of the name, with no result unless it is stated in its place.

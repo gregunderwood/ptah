@@ -683,6 +683,64 @@ describe('a proof that names more than the PR shows passing', () => {
     });
   }
 
+  const UNCLOSED_BLOCKS = [
+    '```',
+    '~~~',
+    '<pre>',
+    '<!--',
+    '<details>',
+    '```\na log line\n```bash',
+  ];
+
+  for (const opening of UNCLOSED_BLOCKS) {
+    const buildBelow = (proof, passedAbove, line) =>
+      buildWithEverything(
+        proof,
+        `## Verified locally\n\n${passedAbove}\n\n${opening}\na log line\n${line}\n`,
+      );
+    const BENCH_PASSED = '- **Bench run on mistral: passed.** Held.';
+    const named = JSON.stringify(opening);
+
+    it(`has failed by a run told below ${named}, never closed`, () => {
+      for (const marker of ['- ', '  - ', '1. ', '']) {
+        const failedBench = buildBelow(
+          'Bench run on mistral',
+          BENCH_PASSED,
+          `${marker}**Bench run on mistral: failed.** Stuck.`,
+        );
+        assert.ok(readOnlyProof(failedBench).failedBy, marker);
+        assert.equal(failedBench.uncountedRuns.length, 1);
+        const failedScenario = buildBelow(
+          PLAYED,
+          BENCH_PASSED,
+          `${marker}**Scenario run of ${SCENARIO}: failed.** Stuck.`,
+        );
+        assert.ok(readOnlyProof(failedScenario).failedBy, marker);
+      }
+    });
+
+    it(`hears a host only reported below ${named}, never closed`, () => {
+      const storyboard = buildBelow(
+        'Bench run on mistral: the lines hold, there and on valley',
+        BENCH_PASSED,
+        '- **Bench run on valley: failed.** Stuck.',
+      );
+      assert.ok(readOnlyProof(storyboard).failedBy);
+    });
+
+    it(`is not proven by a pass told below ${named}, never closed`, () => {
+      const storyboard = buildBelow('Bench run on mistral', '', BENCH_PASSED);
+      assert.equal(readOnlyProof(storyboard).shownBy, null);
+      assert.equal(storyboard.uncountedRuns.length, 1);
+      assert.equal(storyboard.unprovenProofs.length, 1);
+    });
+
+    it(`is proven by a pass above ${named}, never closed`, () => {
+      const storyboard = buildBelow('Bench run on mistral', BENCH_PASSED, '');
+      assert.notEqual(readOnlyProof(storyboard).shownBy, null);
+    });
+  }
+
   it('still counts a pass whose details are nested or on the next line', () => {
     for (const bullet of [
       '- **Bench run on mistral: passed.**\n  - Each line fell.',
