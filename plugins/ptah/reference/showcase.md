@@ -142,6 +142,23 @@ ptah plan read <issue>               # prints the issue's plan as JSON
   `scenarios.folder`. That is right only when the issue adds it. An app whose adapter names no
   routes is not checked for them. The warnings come first, even when the check then refuses.
 
+### Whose comments count
+
+Anyone can comment on a public repository, so the tools read a showcase plan, a review round, an
+answer to one, `Nits addressed`, captured evidence, a presentation note and a handoff only from somebody
+who can write to the repository.
+
+- **The repository's owner always counts.** For anyone else the tools ask GitHub which permission they
+  have now: `admin` and `write` count, which take in the maintain role. GitHub calls people members,
+  collaborators and contributors who can only read, so that label settles nothing.
+- **A comment in one of those shapes from anyone else is ignored and named** in the output, with its
+  link. A bot counts as anyone else, since GitHub gives its permission as none: a capture tool
+  run as one posts a new comment each time, and `ptah present` reads none of them.
+- **When GitHub does not say, the tool stops**, naming the person and the comment, rather than guess. It
+  tells only people who can write to the repository, so `gh` has to be signed in as one of them.
+- **A capture tool updates only a trusted comment**, so a stranger's comment that opens with its marker
+  never becomes the evidence.
+
 ## The evidence manifest
 
 Each capture tool adds or replaces its own items in `dist/showcase/<pr>/manifest.json`, matched by

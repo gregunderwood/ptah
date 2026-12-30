@@ -639,7 +639,53 @@ describe('a story told from the description', () => {
       'Nodes were configured by hand.',
     );
   });
+
+  const WHY = 'Nodes were configured by hand.';
+  const OPENINGS_BEFORE_THE_WHY = {
+    'a stacked notice, then the issue it closes':
+      'Stacked on #240; merge that first.\n\nCloses #244.',
+    'a stacked notice on the line above the issue it closes':
+      'Stacked on #240; merge that first.\nCloses #244.',
+    'a stacked notice with Windows line ends':
+      'Stacked on #240; merge that first.\r\n\r\nCloses #244.',
+    'a stacked notice and the issue it closes on one line':
+      'Stacked on #240; merge that first. Closes #244.',
+    'a notice naming two PRs':
+      'Stacked on #240 and #241; merge those first.\n\nCloses #244.',
+    'a stacked notice in bold': '**Stacked on #240; merge that first.**',
+    'a stacked notice as a quote': '> Stacked on #240; merge that first.',
+    'a stacked notice that gives the PR by its address':
+      'Stacked on https://github.com/example/notes/pull/240; merge that first.',
+    'a stacked notice that links the PR':
+      'Stacked on [#240](https://github.com/example/notes/pull/240).',
+    'the issue it is part of': 'Part of #244.',
+  };
+  for (const [opening, text] of Object.entries(OPENINGS_BEFORE_THE_WHY)) {
+    it(`takes the reason from after ${opening}`, () => {
+      const problem = tellProblemFromBody(`${text}\n\n${WHY}\n`);
+      assert.equal(problem.narration, WHY);
+      assert.equal(problem.onScreen, 'Nodes were configured by hand');
+    });
+  }
+
+  for (const reason of [
+    'Stacked on #240, which adds the form, this saves what it holds.',
+    'Part of #244 was left out, so nodes were configured by hand.',
+  ]) {
+    it(`keeps a reason that only opens like a link: ${reason}`, () => {
+      assert.equal(
+        tellProblemFromBody(`Closes #244.\n\n${reason}\n`).narration,
+        reason,
+      );
+    });
+  }
 });
+
+function tellProblemFromBody(body) {
+  const inputs = buildInputs({ plan: null });
+  const pullRequest = { ...inputs.pullRequest, body };
+  return findScene(buildStoryboard({ ...inputs, pullRequest }), 'problem');
+}
 
 describe('a moved page', () => {
   it('is read back in pr-screenshots.sh’s before=after form', () => {

@@ -416,7 +416,8 @@ bin/ptah present offline fixture/showcase/stub-pull-request.json
 ```
 
 `ptah present offline` builds `fixture/dist/showcase/101/deck/index.html` from the stub manifest in
-[fixture/showcase](fixture/showcase). The step scripts in
+[fixture/showcase](fixture/showcase). `stacked-pull-request.json` there is a stub of a stacked PR
+whose issue has no plan, so its problem slide comes from its description. The step scripts in
 [fixture/typed-sessions](fixture/typed-sessions) type into a local shell, list the notes with `say`
 captions and a `timelapse` over a slow check, which `--replace-steps` places again on the recording
 without running it, answer a menu, sign in
@@ -452,6 +453,16 @@ clip that is never recorded, so it is refused:
 fixture/stand-ins/record-clips.sh
 AWS_PROFILE=<profile> bin/ptah demo --local getting-started   # muted without AWS
 bin/ptah demo --local missing-clip
+```
+
+A PR a stranger has commented on, with a plan, a round that found nothing, `Nits addressed` and a
+handoff, has its own stand-in for `gh`. The owner's plan and handoff are read, and the owner's open round
+still stops the deck:
+
+```bash
+PATH="$PWD/fixture/stand-ins/stranger-comments:$PATH" bin/ptah plan read 1
+PATH="$PWD/fixture/stand-ins/stranger-comments:$PATH" bin/ptah present 1
+PATH="$PWD/fixture/stand-ins/stranger-comments:$PATH" bin/ptah handoff 1
 ```
 
 A tool that posts on a PR runs on the fixture too, from a clean checkout, with
