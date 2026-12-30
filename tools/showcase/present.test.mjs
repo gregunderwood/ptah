@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import {
   PRESENTATION_MARKER,
   PRESENTATION_POINTER,
-  describeDocsOnlyRefusal,
+  describeNoShowcaseRefusal,
   describeEvidenceFreshness,
   describeGateProblem,
   describeLeftOut,
@@ -24,7 +24,8 @@ import {
   describeHeadProblem,
   describeStoryboardProblem,
   describeUnclearChecks,
-  describeUncountedBenchRuns,
+  describeUncountedRuns,
+  describeUnprovenProofs,
   findGateRun,
   findMediaProblem,
   mediaFileName,
@@ -40,6 +41,7 @@ import {
   combineEvidence,
   readEvidenceFromComments,
 } from './evidence-comments.mjs';
+import { BENCH_RUN, SCENARIO_RUN } from './run-results.mjs';
 import { buildStoryboard } from './storyboard.mjs';
 import {
   API_ITEM,
@@ -66,6 +68,13 @@ It was then run at this PR's head, \`3820697\`. Every test's result: [red-green.
 
 ### \`rules-fix\`
 `;
+
+const DOCS_ONLY_PLAN = {
+  ...PLAN,
+  kindOfWork: 'docs-only',
+  noShowcase: true,
+  evidence: [],
+};
 
 describe('reading evidence back from the PR’s comments', () => {
   const items = readEvidenceFromComments([
@@ -356,7 +365,7 @@ describe('publishing the presentation', () => {
 
 describe('a docs-only PR', () => {
   it('is refused with a message saying there is no presentation, and that review has ended', () => {
-    const message = describeDocsOnlyRefusal({
+    const message = describeNoShowcaseRefusal(DOCS_ONLY_PLAN, {
       hasEnded: true,
       isCapped: true,
       reason:
@@ -369,7 +378,7 @@ describe('a docs-only PR', () => {
   });
 
   it('is refused while review is still open, saying why it is open', () => {
-    const message = describeDocsOnlyRefusal({
+    const message = describeNoShowcaseRefusal(DOCS_ONLY_PLAN, {
       hasEnded: false,
       isCapped: false,
       reason: 'there is no "Review round" comment yet',
@@ -380,26 +389,30 @@ describe('a docs-only PR', () => {
       /Review has not ended: there is no "Review round" comment yet\.$/,
     );
   });
+
+  it('is refused the same for code whose plan has no showcase', () => {
+    const message = describeNoShowcaseRefusal(
+      { ...DOCS_ONLY_PLAN, kindOfWork: 'code' },
+      { hasEnded: false, reason: 'there is no "Review round" comment yet' },
+    );
+    assert.match(
+      message,
+      /^the showcase plan says this PR has no showcase, so it has no presentation and review stops at round 3 at the latest\./,
+    );
+  });
 });
 
 describe('reading the plan of the issue a PR closes', () => {
   const closingBody = `Closes #${PLAN.issue}.`;
-  const docsOnlyPlan = {
-    ...PLAN,
-    kindOfWork: 'docs-only',
-    noShowcase: true,
-    evidence: [],
-  };
-
   function listingOnly(comments) {
     return { list: async () => comments };
   }
 
   it('reads a valid plan', async () => {
-    const comments = [{ id: 1, body: renderPlanComment(docsOnlyPlan) }];
+    const comments = [{ id: 1, body: renderPlanComment(DOCS_ONLY_PLAN) }];
     assert.deepEqual(
       await readPlanIfAny(closingBody, listingOnly(comments)),
-      docsOnlyPlan,
+      DOCS_ONLY_PLAN,
     );
   });
 
@@ -411,7 +424,7 @@ describe('reading the plan of the issue a PR closes', () => {
   });
 
   it('fails, naming what is wrong, when the plan comment does not validate', async () => {
-    const brokenComment = renderPlanComment(docsOnlyPlan).replace(
+    const brokenComment = renderPlanComment(DOCS_ONLY_PLAN).replace(
       '"model": "opus"',
       '"model": "opsu"',
     );
@@ -663,11 +676,12 @@ describe('what the draft tells the presenter', () => {
 
   it('names a bench run that states no result, with the form to write', () => {
     assert.deepEqual(
-      describeUncountedBenchRuns({
-        uncountedBenchRuns: [
+      describeUncountedRuns({
+        uncountedRuns: [
           {
-            benchRun: 'Bench run on host-four: pending.',
-            host: 'host-four',
+            runKind: BENCH_RUN,
+            name: 'host-four',
+            bullet: 'Bench run on host-four: pending.',
             hasFailed: false,
           },
         ],
@@ -678,19 +692,61 @@ describe('what the draft tells the presenter', () => {
     );
   });
 
-  it('names a bench run that failed, and what it blocks', () => {
+  it('says why a proof stays planned though the PR has evidence for it', () => {
     assert.deepEqual(
-      describeUncountedBenchRuns({
-        uncountedBenchRuns: [
+      describeUnprovenProofs({
+        unprovenProofs: [
           {
-            benchRun: 'Bench run on host-four: failed. The line stayed high.',
-            host: 'host-four',
+            proof: 'host-four and host-five',
+            problems: ['"host-five" is not a run ptah can find on the PR'],
+          },
+        ],
+      }),
+      [
+        'A safety proof stays planned, though the PR has evidence for something it names: host-four and host-five. Why: "host-five" is not a run ptah can find on the PR.',
+      ],
+    );
+  });
+
+  it('names a scenario run the same way', () => {
+    assert.deepEqual(
+      describeUncountedRuns({
+        uncountedRuns: [
+          {
+            runKind: SCENARIO_RUN,
+            name: 'cold-start',
+            bullet: 'Scenario run: cold-start. It played.',
+            hasFailed: false,
+          },
+          {
+            runKind: SCENARIO_RUN,
+            name: 'cold-start',
+            bullet: 'Scenario run of cold-start: failed.',
             hasFailed: true,
           },
         ],
       }),
       [
-        'A bench run failed, so no bench run on host-four proves a safety item: Bench run on host-four: failed. The line stayed high.',
+        'No scenario run of cold-start proves a safety item, since this one does not open with **Scenario run of cold-start: passed.** or **Scenario run of cold-start: failed.**, followed by what was seen: Scenario run: cold-start. It played.',
+        'A run failed, so no scenario run of cold-start proves a safety item: Scenario run of cold-start: failed.',
+      ],
+    );
+  });
+
+  it('names a bench run that failed, and what it blocks', () => {
+    assert.deepEqual(
+      describeUncountedRuns({
+        uncountedRuns: [
+          {
+            runKind: BENCH_RUN,
+            name: 'host-four',
+            bullet: 'Bench run on host-four: failed. The line stayed high.',
+            hasFailed: true,
+          },
+        ],
+      }),
+      [
+        'A run failed, so no bench run on host-four proves a safety item: Bench run on host-four: failed. The line stayed high.',
       ],
     );
   });

@@ -118,7 +118,14 @@ const KEYS_BY_SECTION = {
   ],
   video: ['record', 'videosFolder'],
   redGreen: ['projectMarker', 'projectFolders', 'sharedPaths'],
-  scenarios: ['folder', 'suffix', 'capture', 'safetySet', 'safetySetTriggers'],
+  scenarios: [
+    'folder',
+    'suffix',
+    'capture',
+    'runCommand',
+    'safetySet',
+    'safetySetTriggers',
+  ],
   terminal: ['refusedHosts'],
   doctor: ['allowedCopies'],
   evidenceDependencies: EVIDENCE_KINDS,
@@ -219,6 +226,7 @@ export function validateProjectConfig(config) {
       config.scenarios,
       ['folder', 'suffix', 'capture'],
     ),
+    ...checkScenarioRunCommand(config.scenarios?.runCommand),
     ...checkDemos(config.demos, config.terminal?.refusedHosts),
     ...checkNarrationProvider(config.narration?.provider),
     ...pointToPollySection(config.narration),
@@ -395,6 +403,13 @@ function checkCommandSection(evidenceKinds, kind, key, section, requiredKeys) {
   return checkRequiredKeys(section, key, requiredKeys);
 }
 
+function checkScenarioRunCommand(runCommand) {
+  if (runCommand === undefined || isFilledString(runCommand)) return [];
+  return [
+    'scenarios.runCommand must be the command that plays one scenario, such as tools/scenario.sh',
+  ];
+}
+
 function checkRequiredKeys(section, label, requiredKeys) {
   if (!isPlainObject(section)) return [`${label} must be an object`];
   return requiredKeys
@@ -509,7 +524,12 @@ export function applyDefaults(config, { projectRoot, repositoryName }) {
       ...config.redGreen,
     },
     scenarios: config.scenarios
-      ? { safetySet: [], safetySetTriggers: [], ...config.scenarios }
+      ? {
+          runCommand: null,
+          safetySet: [],
+          safetySetTriggers: [],
+          ...config.scenarios,
+        }
       : null,
     terminal: { refusedHosts: [], ...config.terminal },
     doctor: { allowedCopies: [], ...config.doctor },

@@ -31,6 +31,7 @@ readonly DEMO_RECORDINGS_FOLDER="$PROJECT_ROOT/$PTAH_DEMOS_RECORDINGS_FOLDER"
 source "$TOOLS_ROOT/tools/lib/console.sh"
 source "$TOOLS_ROOT/tools/lib/failure.sh"
 source "$TOOLS_ROOT/tools/lib/ffmpeg.sh"
+source "$TOOLS_ROOT/tools/lib/project-imports.sh"
 source "$TOOLS_ROOT/tools/lib/spoken-recording.sh"
 source "$TOOLS_ROOT/tools/lib/pull-request-media.sh"
 source "$TOOLS_ROOT/tools/lib/stack-lock.sh"
@@ -149,6 +150,7 @@ require_publishing_ready() {
 require_walkthroughs_configured() {
   [[ -n "$PTAH_WALKTHROUGHS_RECORD" && -n "$PTAH_WALKTHROUGHS_FOLDER" ]] ||
     fail "ptah.config needs the walkthroughs section for $(describe_app) before walkthroughs can be recorded"
+  require_ptah_imports_supported
 }
 
 usage_error() {
@@ -215,7 +217,7 @@ record_app_walkthroughs() {
   say "Recording ${names[*]}$(describe_on_app)"
   rm -rf "$recordings_folder"
   FFMPEG="$FFMPEG_PATH" PTAH_RECORDINGS_FOLDER="$recordings_folder" \
-    bash -c "$PTAH_WALKTHROUGHS_RECORD"' "$@"' _ "${scripts[@]}" >>"$WORK_DIR/stack.log" 2>&1 ||
+    run_with_ptah_imports bash -c "$PTAH_WALKTHROUGHS_RECORD"' "$@"' _ "${scripts[@]}" >>"$WORK_DIR/stack.log" 2>&1 ||
     fail_with_log "a walkthrough failed, so there is nothing worth posting" stack.log
   local name
   for name in "${names[@]}"; do
@@ -290,6 +292,7 @@ record_demos_on_box() {
 require_demos_configured() {
   [[ -n "$PTAH_DEMOS_RECORD" && -n "$DEMOS_SOURCE" ]] ||
     fail "ptah.config needs the demos section before demos can be recorded on a box"
+  require_ptah_imports_supported
 }
 
 # A stack walkthrough sets up and clears its own data, which a real box must never have done to it.
@@ -324,7 +327,7 @@ record_demos() {
     scripts+=("$DEMOS_SOURCE/$name$DEMO_SUFFIX")
   done
   FFMPEG="$FFMPEG_PATH" PTAH_BOX_URL="$BOX_ADDRESS" PTAH_RECORDINGS_FOLDER="$DEMO_RECORDINGS_FOLDER" \
-    bash -c "$PTAH_DEMOS_RECORD"' "$@"' _ "${scripts[@]}" >"$WORK_DIR/demos.log" 2>&1 ||
+    run_with_ptah_imports bash -c "$PTAH_DEMOS_RECORD"' "$@"' _ "${scripts[@]}" >"$WORK_DIR/demos.log" 2>&1 ||
     fail_with_log "a demo failed on $BOX_ADDRESS, which is left as the demo left it" demos.log
   grep -E "$SCENE_LINES" "$WORK_DIR/demos.log" || true
 }

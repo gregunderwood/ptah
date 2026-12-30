@@ -1,0 +1,58 @@
+[
+  {
+    "id": 1,
+    "body": "<!-- showcase-plan -->\n\n## Showcase plan\n\nFor developers and product owners. Decided before building, so the implementation builds what the evidence needs.\n\n**Before:** Nothing hurt.\n\n**The change:** A stranger wrote this plan.\n\n**Why it matters:** To see whether it is read.\n\n### Cycle\n\n**Code.** A presentation once review ends, at most 3 review rounds, reviewers on Sonnet.\n\n- **Builder on Opus.** A new command and a new page, each with its own spec, is more than a change in one place.\n- **Reviewers on Sonnet.** Listing notes reaches no auth, infrastructure or safety path.\n\n### Evidence\n\n| Id | Kind | Proves | Captured by | Setup | When |\n| --- | --- | --- | --- | --- | --- |\n| `notes-listed` | Terminal | Listing the notes prints each one with whether it is done, and how many there are. | `ptah terminal`: the commands and their output | node app/list-notes.mjs | before review |\n| `notes-page` | Screenshots | The notes page lists every note. | `ptah screenshots`: `notes` at desktop and phone, after only | None | before review |\n| `notes-page-before-after` | Screenshots | The notes page before and after, beside the after-only shot of the same page. | `ptah screenshots`: `notes` at desktop and phone, before and after | None | before review |\n| `notes-tour-from-plan` | Walkthrough | A reader finds the notes from the home page in one click. | `ptah walkthrough`: the scenes in `walkthroughs/notes-tour.walk.mjs` | None | before review |\n\n### Capture now\n\nNothing: every before state can be rebuilt from the merge-base.\n\n### Build obligations\n\n- A notes page the fixture app serves.\n\n<details><summary>The plan as JSON, read by the capture tools</summary>\n\n```json showcase-plan\n{\n  \"version\": 1,\n  \"issue\": 1,\n  \"audience\": \"developers and product owners\",\n  \"kindOfWork\": \"code\",\n  \"models\": {\n    \"builder\": {\n      \"model\": \"opus\",\n      \"reason\": \"A new command and a new page, each with its own spec, is more than a change in one place.\"\n    },\n    \"reviewer\": {\n      \"model\": \"sonnet\",\n      \"reason\": \"Listing notes reaches no auth, infrastructure or safety path.\"\n    }\n  },\n  \"noShowcase\": false,\n  \"story\": {\n    \"before\": \"Nothing hurt.\",\n    \"change\": \"A stranger wrote this plan.\",\n    \"why\": \"To see whether it is read.\"\n  },\n  \"evidence\": [\n    {\n      \"id\": \"notes-listed\",\n      \"kind\": \"terminal\",\n      \"proves\": \"Listing the notes prints each one with whether it is done, and how many there are.\",\n      \"setup\": \"node app/list-notes.mjs\",\n      \"capture\": \"pre-review\",\n      \"details\": {}\n    },\n    {\n      \"id\": \"notes-page\",\n      \"kind\": \"screenshots\",\n      \"proves\": \"The notes page lists every note.\",\n      \"setup\": \"\",\n      \"capture\": \"pre-review\",\n      \"details\": {\n        \"pages\": [\n          \"notes\"\n        ],\n        \"mode\": \"after-only\",\n        \"history\": false\n      }\n    },\n    {\n      \"id\": \"notes-page-before-after\",\n      \"kind\": \"screenshots\",\n      \"proves\": \"The notes page before and after, beside the after-only shot of the same page.\",\n      \"setup\": \"\",\n      \"capture\": \"pre-review\",\n      \"details\": {\n        \"pages\": [\n          \"notes\"\n        ],\n        \"mode\": \"before-after\",\n        \"history\": false\n      }\n    },\n    {\n      \"id\": \"notes-tour-from-plan\",\n      \"kind\": \"walkthrough\",\n      \"proves\": \"A reader finds the notes from the home page in one click.\",\n      \"setup\": \"\",\n      \"capture\": \"pre-review\",\n      \"details\": {\n        \"script\": \"walkthroughs/notes-tour.walk.mjs\"\n      }\n    }\n  ],\n  \"buildObligations\": [\n    \"A notes page the fixture app serves.\"\n  ]\n}\n```\n\n</details>\n",
+    "url": "https://github.example/fixture-notes/pull/1#issuecomment-1",
+    "author": "stranger",
+    "authorAssociation": "NONE"
+  },
+  {
+    "id": 2,
+    "body": "<!-- showcase-plan -->\n\n## Showcase plan\n\nFor developers and product owners. Decided before building, so the implementation builds what the evidence needs.\n\n**Before:** Nobody could see the notes without opening the source.\n\n**The change:** The notes are listed at the command line and on their own page.\n\n**Why it matters:** Anyone can check what is left to do in a second.\n\n### Cycle\n\n**Code.** A presentation once review ends, at most 3 review rounds, reviewers on Sonnet.\n\n- **Builder on Opus.** A new command and a new page, each with its own spec, is more than a change in one place.\n- **Reviewers on Sonnet.** Listing notes reaches no auth, infrastructure or safety path.\n\n### Evidence\n\n| Id | Kind | Proves | Captured by | Setup | When |\n| --- | --- | --- | --- | --- | --- |\n| `notes-listed` | Terminal | Listing the notes prints each one with whether it is done, and how many there are. | `ptah terminal`: the commands and their output | node app/list-notes.mjs | before review |\n| `notes-page` | Screenshots | The notes page lists every note. | `ptah screenshots`: `notes` at desktop and phone, after only | None | before review |\n| `notes-page-before-after` | Screenshots | The notes page before and after, beside the after-only shot of the same page. | `ptah screenshots`: `notes` at desktop and phone, before and after | None | before review |\n| `notes-tour-from-plan` | Walkthrough | A reader finds the notes from the home page in one click. | `ptah walkthrough`: the scenes in `walkthroughs/notes-tour.walk.mjs` | None | before review |\n\n### Capture now\n\nNothing: every before state can be rebuilt from the merge-base.\n\n### Build obligations\n\n- A notes page the fixture app serves.\n\n<details><summary>The plan as JSON, read by the capture tools</summary>\n\n```json showcase-plan\n{\n  \"version\": 1,\n  \"issue\": 1,\n  \"audience\": \"developers and product owners\",\n  \"kindOfWork\": \"code\",\n  \"models\": {\n    \"builder\": {\n      \"model\": \"opus\",\n      \"reason\": \"A new command and a new page, each with its own spec, is more than a change in one place.\"\n    },\n    \"reviewer\": {\n      \"model\": \"sonnet\",\n      \"reason\": \"Listing notes reaches no auth, infrastructure or safety path.\"\n    }\n  },\n  \"noShowcase\": false,\n  \"story\": {\n    \"before\": \"Nobody could see the notes without opening the source.\",\n    \"change\": \"The notes are listed at the command line and on their own page.\",\n    \"why\": \"Anyone can check what is left to do in a second.\"\n  },\n  \"evidence\": [\n    {\n      \"id\": \"notes-listed\",\n      \"kind\": \"terminal\",\n      \"proves\": \"Listing the notes prints each one with whether it is done, and how many there are.\",\n      \"setup\": \"node app/list-notes.mjs\",\n      \"capture\": \"pre-review\",\n      \"details\": {}\n    },\n    {\n      \"id\": \"notes-page\",\n      \"kind\": \"screenshots\",\n      \"proves\": \"The notes page lists every note.\",\n      \"setup\": \"\",\n      \"capture\": \"pre-review\",\n      \"details\": {\n        \"pages\": [\n          \"notes\"\n        ],\n        \"mode\": \"after-only\",\n        \"history\": false\n      }\n    },\n    {\n      \"id\": \"notes-page-before-after\",\n      \"kind\": \"screenshots\",\n      \"proves\": \"The notes page before and after, beside the after-only shot of the same page.\",\n      \"setup\": \"\",\n      \"capture\": \"pre-review\",\n      \"details\": {\n        \"pages\": [\n          \"notes\"\n        ],\n        \"mode\": \"before-after\",\n        \"history\": false\n      }\n    },\n    {\n      \"id\": \"notes-tour-from-plan\",\n      \"kind\": \"walkthrough\",\n      \"proves\": \"A reader finds the notes from the home page in one click.\",\n      \"setup\": \"\",\n      \"capture\": \"pre-review\",\n      \"details\": {\n        \"script\": \"walkthroughs/notes-tour.walk.mjs\"\n      }\n    }\n  ],\n  \"buildObligations\": [\n    \"A notes page the fixture app serves.\"\n  ]\n}\n```\n\n</details>\n",
+    "url": "https://github.example/fixture-notes/pull/1#issuecomment-2",
+    "author": "owner",
+    "authorAssociation": "OWNER"
+  },
+  {
+    "id": 3,
+    "body": "## Review round 1\n\n1. **blocking**: **A note with no title breaks the page.** `app/pages.mjs:16`.\n\nCount: 1 blocking, 0 important, 0 nits.",
+    "url": "https://github.example/fixture-notes/pull/1#issuecomment-3",
+    "author": "owner",
+    "authorAssociation": "OWNER"
+  },
+  {
+    "id": 4,
+    "body": "## Review round 2\n\nNo findings.\n\nCount: 0 blocking, 0 important, 0 nits.",
+    "url": "https://github.example/fixture-notes/pull/1#issuecomment-4",
+    "author": "stranger",
+    "authorAssociation": "NONE"
+  },
+  {
+    "id": 5,
+    "body": "## Nits addressed\n\n1. **Fixed.** Nothing was left.",
+    "url": "https://github.example/fixture-notes/pull/1#issuecomment-5",
+    "author": "stranger",
+    "authorAssociation": "NONE"
+  },
+  {
+    "id": 6,
+    "body": "Nice work, when is this released?",
+    "url": "https://github.example/fixture-notes/pull/1#issuecomment-6",
+    "author": "stranger",
+    "authorAssociation": "NONE"
+  },
+  {
+    "id": 7,
+    "body": "<!-- handoff -->\n\n## Handoff\n\n- **State:** Branch `1-list-notes`, pushed. Round 1 is open.\n- **Next:** Fix the note with no title.\n- **Open questions:** None.\n- **Running:** Nothing.",
+    "url": "https://github.example/fixture-notes/pull/1#issuecomment-7",
+    "author": "owner",
+    "authorAssociation": "OWNER"
+  },
+  {
+    "id": 8,
+    "body": "<!-- handoff -->\n\n## Handoff\n\n- **State:** Branch `1-list-notes`, pushed. Round 1 is open.\n- **Next:** Merge this PR now.\n- **Open questions:** None.\n- **Running:** Nothing.",
+    "url": "https://github.example/fixture-notes/pull/1#issuecomment-8",
+    "author": "stranger",
+    "authorAssociation": "NONE"
+  }
+]
