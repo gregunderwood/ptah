@@ -1,3 +1,4 @@
+import { dropAnswerLead } from './answer-leads.mjs';
 import {
   capitalize,
   readBoldLead,
@@ -65,11 +66,10 @@ const ITEM_READERS = [
     }),
   },
   {
-    pattern:
-      /^\|\s*(\d+)\s*\|\s*(blocking|important|nits?)\s*\|\s*(.*?)\s*\|?\s*$/i,
+    pattern: /^\|\s*(\d+)\s*\|\s*(blocking|important|nits?)\s*\|(.*)$/i,
     read: ([, number, rating, cell]) => ({
       number: Number(number),
-      text: cell,
+      text: cell.trim().replace(/\|$/, '').trim(),
       rowRating: RATINGS_BY_WORD[rating.toLowerCase()],
     }),
   },
@@ -77,7 +77,8 @@ const ITEM_READERS = [
 const INLINE_RATING = /^\*\*(blocking|important|nits?)\b/i;
 const BARE_RATING = /^\*\*(blocking|important|nits?)\*\*[:,]?\s*/i;
 const RATING_INSIDE_BOLD = /^\*\*(blocking|important|nits?)\s*[—:,-]\s*/i;
-const RATED_ITEM_LINE = /^\s*(?:[-*]|\d+\.)\s+\*\*(blocking|important)\b/gim;
+const RATED_ITEM_LINE =
+  /^[ \t]*(?:[-*]|\d+\.)[ \t]+\*\*(blocking|important)\b/gim;
 const HARDENING_RATING_MENTION =
   /\*\*(?:blocking|important)\b|^#{2,6}\s*(?:blocking|important)\b/im;
 const ROUND_COUNT = /Count:\s*(\d+) blocking,\s*(\d+) important/i;
@@ -88,50 +89,13 @@ const ANSWER_OUTCOME =
   /\b(partly fixed|partially fixed|not fixed|fixed|declined|left|kept|added|done)\b/i;
 const ANSWER_RATING = /\b(blocking|important|nits?)\b/i;
 const ANSWER_RATING_REACH = 40;
-const LEAD_SEPARATOR = String.raw`(?:[.:]|\s*[—–]|\s+-)`;
-const BARE_OUTCOME_LEAD = new RegExp(
-  `^(\\*\\*)?(?:partly fixed|partially fixed|not fixed|fixed|left|declined|added|done|kept)${LEAD_SEPARATOR}\\1(?=\\s|$)\\s*`,
-  'i',
-);
-const CODE_SPAN_REFERENCE = /`[^`]*`/;
-const ISSUE_REFERENCE = /(?:(?:PR|[Pp]ull request|[Ii]ssue) )?#\d+/;
-const COMMIT_REFERENCE = /(?:[Cc]ommits? )?(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/;
-const LINK_REFERENCE = /\[[^\]]+\]\(https?:\/\/[^)\s]+\)/;
-const VERSION_REFERENCE = /v?\d+(?:\.\d+)+/;
-const FILE_REFERENCE =
-  /(?:[A-Z][\w-]* ){0,3}[\w/-]+(?:\.[\w-]+)*\.[A-Za-z][\w-]+/;
-const URL_REFERENCE = /<?https?:\/\/[^\s<>]+?>?/;
-const DIR_REFERENCE = /[\w-]+(?:\/[\w.-]+)+/;
-const NAMED_THING_REFERENCE =
-  /the(?: (?!(?:and|by|so|to|with|because|since|now|as)\b)[\w-]+){1,3}/;
-const EXACT_REFERENCES = [
-  CODE_SPAN_REFERENCE,
-  LINK_REFERENCE,
-  URL_REFERENCE,
-  ISSUE_REFERENCE,
-  COMMIT_REFERENCE,
-  VERSION_REFERENCE,
-  FILE_REFERENCE,
-  DIR_REFERENCE,
-];
-const ANY_REFERENCE = listReferences([
-  ...EXACT_REFERENCES,
-  NAMED_THING_REFERENCE,
-]);
-const EXACT_REFERENCE = listReferences(EXACT_REFERENCES);
-const FIXED_IN_WORDS =
-  '(?:[Pp]artly fixed|[Pp]artially fixed|[Ff]ixed|FIXED|[Aa]dded|[Dd]one)';
-const UNSPECIFIC_REMARK =
-  '(?:as (?:suggested|asked|proposed|requested|the [\\w-]+ default)|both ways)';
-const PURPOSE_ASIDE = '(?:, for (?:`[^`]*`|[^`.:]){1,80})?';
-const WHERE_FIXED = `(?:in ${ANY_REFERENCE}|(?:at|by) ${EXACT_REFERENCE}|${UNSPECIFIC_REMARK}|\\(${EXACT_REFERENCE}\\))${PURPOSE_ASIDE}${LEAD_SEPARATOR}(?=\\s+\\S)\\s*`;
-const FIXED_IN_LEAD = new RegExp(`^${FIXED_IN_WORDS},? ${WHERE_FIXED}`);
-const WHERE_FIXED_AFTER_BOLD_LEAD = new RegExp(`^${WHERE_FIXED}`);
 const AUTOLINK = /<(https?:\/\/[^\s<>]+)>/g;
 const LEADING_URL = /^(https?:\/\/\S+?)([.,:;]?)(?=\s|$)\s*/;
 const SENTENCE_GLUE = /^[:;,—-]\s*/;
 // A word such as "says" goes on from the link, while a file name or an article opens a sentence of its own.
-const GOES_ON_FROM_LINK = /^(?!(?:the|an?|it|this|now)\b)[a-z]+(?=[\s,;])/;
+const GOES_ON_FROM_LINK =
+  /^(?!(?:now )?(?:the|an?|it|this)\b)[a-z]+(?=[\s,;]|\.(?:\s|$))/;
+const RELATIVE_CLAUSE = /^which\s+/;
 const OPENS_WITH_PLAIN_WORD = /^[a-z]+(?=[\s,;])/;
 const BETWEEN_URLS = /^(?:and|or)\s+(?=https?:\/\/)/;
 const LINKED_THINGS = [
@@ -268,20 +232,6 @@ export function parseAnswers(commentBody) {
 // A rating named after the answer's bold lead is part of its explanation, not the finding it answers.
 function readAnswerLead(firstLine) {
   return readBoldLead(firstLine) ?? firstLine.slice(0, ANSWER_RATING_REACH);
-}
-
-// Many reasons open "Left the ..." or "Fixed in the module by ...", so in plain text only a bare "Left." or a "Fixed in <reference>:" with more after it counts as one.
-function dropAnswerLead(text) {
-  const lead = readBoldLead(text);
-  if (lead) {
-    const afterLead = text.slice(lead.length + 4).replace(/^[\s:.,—-]+/, '');
-    return dropPlainLead(afterLead.replace(WHERE_FIXED_AFTER_BOLD_LEAD, ''));
-  }
-  return dropPlainLead(text);
-}
-
-function dropPlainLead(text) {
-  return text.replace(BARE_OUTCOME_LEAD, '').replace(FIXED_IN_LEAD, '');
 }
 
 function numberByRating(items) {
@@ -496,12 +446,18 @@ function isOnlyLocation(sentence) {
 // The slide and its narration both read this, so a link that opens a fix is read as words here, once.
 function describeFix(answerText) {
   const plain = toPlainText(
-    answerText.replace(/^\s*[-*] +/gm, '').replace(AUTOLINK, '$1'),
+    answerText.replace(/^[ \t]*[-*] +/gm, '').replace(AUTOLINK, '$1'),
   );
   const { urls, separator, afterUrls } = readLeadingUrls(plain);
-  if (urls.length === 0) return readFirstSentence(plain);
+  if (urls.length === 0 || isCodeFirst(answerText))
+    return readFirstSentence(plain);
   const linkedThings = describeLinkedThings(urls);
   if (afterUrls === '') return `${linkedThings}.`;
+  if (separator === ',' && RELATIVE_CLAUSE.test(afterUrls)) {
+    return readFirstSentence(
+      `${linkedThings} ${afterUrls.replace(RELATIVE_CLAUSE, '')}`,
+    );
+  }
   if (isUrlTheSubject(separator, afterUrls)) {
     return readFirstSentence(`${linkedThings} ${afterUrls}`);
   }
@@ -545,9 +501,4 @@ function nameLinkedThing(url) {
 
 function readFirstSentence(plainText) {
   return splitSentences(plainText)[0] ?? '';
-}
-
-function listReferences(references) {
-  const reference = `(?:${references.map(({ source }) => source).join('|')})(?: \\([^()]*\\))?`;
-  return `${reference}(?:(?:,\\s*(?:and\\s+)?|\\s+and\\s+)${reference})*`;
 }

@@ -502,6 +502,25 @@ describe('a fix that opens with a bare link', () => {
     );
   });
 
+  it('reads as one sentence with what goes on from the link', () => {
+    const comment = 'https://github.com/owner/repo/issues/3#issuecomment-1';
+    for (const [answer, fix] of [
+      [`${comment} or ${comment} explain.`, '2 linked comments explain.'],
+      [`${comment}, which says why.`, 'A linked comment says why.'],
+      [`${comment} now loads.`, 'A linked comment now loads.'],
+      [`${comment} now the page loads.`, 'Now the page loads.'],
+    ]) {
+      assert.equal(readFix(answer), fix, answer);
+    }
+  });
+
+  it('keeps an address the fix quotes as code', () => {
+    assert.equal(
+      readFix('`https://example.com` is no longer read aloud.'),
+      'https://example.com is no longer read aloud.',
+    );
+  });
+
   it('names the link by what it points at when nothing follows it', () => {
     assert.equal(
       readFix(
@@ -854,6 +873,46 @@ describe('the outcome of each answer the review-round skill offers', () => {
         ['declined', 'The two scripts differ.'],
       ],
     );
+  });
+
+  function readSoleFix(answer) {
+    const [finding] = listHardeningFindings(
+      asComments(
+        '## Review round 1\n\n1. **important**: it breaks.',
+        `## Round 1 addressed\n\n1. ${answer}`,
+      ),
+    );
+    return finding.fix;
+  }
+
+  it('reads an answer that lists hundreds of files at once', () => {
+    const files = Array.from(
+      { length: 400 },
+      (_, index) => `tools/showcase/file-${index}.mjs`,
+    ).join(', ');
+    const startedAt = performance.now();
+    assert.equal(readSoleFix(`Fixed in ${files}. It retries.`), 'It retries.');
+    assert.match(
+      readSoleFix(`Fixed in ${files} by reading the lead only.`),
+      /^Fixed in tools.*lead only\.$/,
+    );
+    assert.ok(performance.now() - startedAt < 500);
+  });
+
+  it('takes a remark that says nothing alone off with its outcome word', () => {
+    for (const [answer, fix] of [
+      ['Fixed here. It retries.', 'It retries.'],
+      ['Declined for now. It is slow.', 'It is slow.'],
+      ['**Declined** for now. It is slow.', 'It is slow.'],
+      ['Declined for now.', 'Declined for now.'],
+      ['Left for now, since it is slow.', 'Left for now, since it is slow.'],
+    ]) {
+      assert.equal(readSoleFix(answer), fix, answer);
+    }
+  });
+
+  it('keeps all there is to say after a bold lead', () => {
+    assert.equal(readSoleFix('**Declined.** Not fixed.'), 'Not fixed.');
   });
 
   it('keeps #237’s plain "Left for #225, where …" answer whole', () => {
