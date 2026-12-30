@@ -1,9 +1,16 @@
 # Sourced by ptah screenshots and ptah api-examples, after project.sh, console.sh, failure.sh and stack-lock.sh:
 # a throwaway copy of the project's app, started and stopped as its ptah config says.
-# The caller loads the app's config, and sets TOOL_NAME, SERVER_PORT, WEB_PORT, PULL_REQUEST and WORK_DIR.
+# The caller loads the app's config, and sets TOOLS_ROOT, TOOL_NAME, SERVER_PORT, WEB_PORT, PULL_REQUEST and WORK_DIR.
 
-readonly STARTUP_ATTEMPTS=240
+readonly STARTUP_SECONDS_AT_MOST="${SHOWCASE_START_WAIT:-240}"
 readonly STARTUP_POLL_SECONDS=1
+readonly ONE_ANSWER_SECONDS_AT_MOST=30
+# curl takes 0 seconds to mean no limit at all.
+readonly ONE_ANSWER_SECONDS_AT_LEAST=1
+readonly CURL_CANNOT_CONNECT=7
+readonly CURL_TIMED_OUT=28
+readonly PORTS_FREE_ATTEMPTS=240
+readonly PORTS_FREE_POLL_SECONDS=1
 
 APP_PROCESS=""
 APP_CHECKOUT=""
@@ -59,7 +66,8 @@ describe_app_label() {
 }
 
 start_app() {
-  local checkout=$1 side=$2 ready_url=$3
+  local checkout=$1 side=$2
+  local ready_urls=("${@:3}")
   local log_name
   log_name="$(describe_app_label "$side")-app.log"
   say "Starting $(describe_app) for $side, from $(git -C "$checkout" rev-parse --short HEAD), on ports $SERVER_PORT and $WEB_PORT"
@@ -71,18 +79,75 @@ start_app() {
   APP_CHECKOUT="$checkout"
   APP_SIDE="$side"
   remember_stack_process_group "$APP_PROCESS"
-  wait_until_answering "$ready_url" "$APP_PROCESS" "$log_name"
+  local deadline=$((SECONDS + STARTUP_SECONDS_AT_MOST))
+  local ready_url
+  for ready_url in "${ready_urls[@]}"; do
+    wait_until_answering "$ready_url" "$deadline" "$APP_PROCESS" "$log_name"
+  done
+}
+
+web_ready_url() {
+  echo "http://localhost:$WEB_PORT$PTAH_APP_READY_PATH"
+}
+
+# An app can answer API requests while it is still setting itself up, and starts its web last.
+list_api_ready_urls() {
+  local checkout=$1
+  echo "http://127.0.0.1:$SERVER_PORT$PTAH_APP_API_READY_PATH"
+  ! does_app_serve_pages "$checkout" || web_ready_url
+}
+
+# The side's own config is asked, since the change under review may be the one that gives the app its web.
+# A base whose config cannot be read, such as one from before the project had it, is taken to be like head.
+does_app_serve_pages() {
+  local checkout=$1 web_port
+  [[ -n "$PTAH_SCREENSHOTS_WEB_PORT" ]] || return 1
+  web_port="$(read_screenshots_web_port "$checkout")" || return 0
+  [[ -n "$web_port" ]]
+}
+
+read_screenshots_web_port() {
+  local checkout=$1 settings
+  settings="$(PTAH_PROJECT_ROOT="$checkout" node "$TOOLS_ROOT/tools/config/config-command.mjs" shell ${PTAH_APP_NAME:+--app "$PTAH_APP_NAME"} 2>/dev/null)" ||
+    return 1
+  (eval "$settings" && echo "$PTAH_SCREENSHOTS_WEB_PORT")
 }
 
 wait_until_answering() {
-  local url=$1 process=$2 log_name=$3
-  local attempt
-  for attempt in $(seq 1 "$STARTUP_ATTEMPTS"); do
+  local url=$1 deadline=$2 process=$3 log_name=$4
+  local last_answer
+  while true; do
     kill -0 "$process" 2>/dev/null || fail_with_log "the app exited while starting" "$log_name"
-    curl -sf -o /dev/null "$url" && return 0
+    last_answer="$(ask_for_page "$url" $((deadline - SECONDS)))" && return 0
+    ((SECONDS < deadline)) || break
     sleep "$STARTUP_POLL_SECONDS"
   done
-  fail_with_log "$url never answered" "$log_name"
+  fail_with_log "$url was not ready $STARTUP_SECONDS_AT_MOST s after the app was started: $last_answer. $(name_ready_setting "$url")" "$log_name"
+}
+
+# Says what came back, and fails unless it was a page. The time limit is for an app that accepts a connection and never replies.
+ask_for_page() {
+  local url=$1 seconds_left=$2
+  local seconds_at_most=$seconds_left
+  ((seconds_at_most <= ONE_ANSWER_SECONDS_AT_MOST)) || seconds_at_most=$ONE_ANSWER_SECONDS_AT_MOST
+  ((seconds_at_most >= ONE_ANSWER_SECONDS_AT_LEAST)) || seconds_at_most=$ONE_ANSWER_SECONDS_AT_LEAST
+  local http_status curl_status=0
+  http_status="$(curl -s -o /dev/null -w '%{http_code}' --max-time "$seconds_at_most" "$url")" || curl_status=$?
+  case "$curl_status" in
+    0) echo "it answered $http_status" && ((http_status < 400)) ;;
+    "$CURL_CANNOT_CONNECT") echo "nothing was listening there" && return 1 ;;
+    "$CURL_TIMED_OUT") echo "it accepted the connection and sent no answer" && return 1 ;;
+    *) echo "curl failed with exit code $curl_status" && return 1 ;;
+  esac
+}
+
+name_ready_setting() {
+  local url=$1
+  if [[ "$url" == "$(web_ready_url)" ]]; then
+    echo "The app's readyPath in ptah.config names this page on its web, which has to answer before anything is captured"
+  else
+    echo "The app's apiReadyPath in ptah.config names this address on its server"
+  fi
 }
 
 stop_app() {
@@ -94,9 +159,9 @@ stop_app() {
 
 wait_until_ports_free() {
   local attempt
-  for attempt in $(seq 1 "$STARTUP_ATTEMPTS"); do
+  for attempt in $(seq 1 "$PORTS_FREE_ATTEMPTS"); do
     are_ports_free && return 0
-    sleep "$STARTUP_POLL_SECONDS"
+    sleep "$PORTS_FREE_POLL_SECONDS"
   done
   return 1
 }

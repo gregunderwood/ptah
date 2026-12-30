@@ -721,6 +721,13 @@ describe('renderPlanComment', () => {
     );
   });
 
+  it('promises no presentation to code with no showcase', () => {
+    assert.match(
+      renderPlanComment({ ...buildNoShowcasePlan(), kindOfWork: 'code' }),
+      /\*\*Code\.\*\* No presentation, at most 3 review rounds, /,
+    );
+  });
+
   it('refuses to render a plan that leaves out the kind of work or the models', () => {
     const withoutModels = buildPlan();
     delete withoutModels.models;

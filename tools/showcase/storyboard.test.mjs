@@ -186,10 +186,15 @@ describe('the storyboard', () => {
   it('says a planned proof is still to come until the PR shows it ran', () => {
     const safety = findScene(storyboard, 'nothing-sent-unseen');
     assert.deepEqual(safety.content.proofs, [
-      { proof: 'node-configurations.service.spec.ts', shownBy: null },
+      {
+        proof: 'node-configurations.service.spec.ts',
+        shownBy: null,
+        failedBy: null,
+      },
       {
         proof: 'host-four bench run',
         shownBy: 'the bench run on host-four in Verified locally',
+        failedBy: null,
       },
     ]);
     assert.equal(safety.content.isProven, false);
@@ -666,7 +671,53 @@ describe('a story told from the description', () => {
       'Nodes were configured by hand.',
     );
   });
+
+  const WHY = 'Nodes were configured by hand.';
+  const OPENINGS_BEFORE_THE_WHY = {
+    'a stacked notice, then the issue it closes':
+      'Stacked on #240; merge that first.\n\nCloses #244.',
+    'a stacked notice on the line above the issue it closes':
+      'Stacked on #240; merge that first.\nCloses #244.',
+    'a stacked notice with Windows line ends':
+      'Stacked on #240; merge that first.\r\n\r\nCloses #244.',
+    'a stacked notice and the issue it closes on one line':
+      'Stacked on #240; merge that first. Closes #244.',
+    'a notice naming two PRs':
+      'Stacked on #240 and #241; merge those first.\n\nCloses #244.',
+    'a stacked notice in bold': '**Stacked on #240; merge that first.**',
+    'a stacked notice as a quote': '> Stacked on #240; merge that first.',
+    'a stacked notice that gives the PR by its address':
+      'Stacked on https://github.com/example/notes/pull/240; merge that first.',
+    'a stacked notice that links the PR':
+      'Stacked on [#240](https://github.com/example/notes/pull/240).',
+    'the issue it is part of': 'Part of #244.',
+  };
+  for (const [opening, text] of Object.entries(OPENINGS_BEFORE_THE_WHY)) {
+    it(`takes the reason from after ${opening}`, () => {
+      const problem = tellProblemFromBody(`${text}\n\n${WHY}\n`);
+      assert.equal(problem.narration, WHY);
+      assert.equal(problem.onScreen, 'Nodes were configured by hand');
+    });
+  }
+
+  for (const reason of [
+    'Stacked on #240, which adds the form, this saves what it holds.',
+    'Part of #244 was left out, so nodes were configured by hand.',
+  ]) {
+    it(`keeps a reason that only opens like a link: ${reason}`, () => {
+      assert.equal(
+        tellProblemFromBody(`Closes #244.\n\n${reason}\n`).narration,
+        reason,
+      );
+    });
+  }
 });
+
+function tellProblemFromBody(body) {
+  const inputs = buildInputs({ plan: null });
+  const pullRequest = { ...inputs.pullRequest, body };
+  return findScene(buildStoryboard({ ...inputs, pullRequest }), 'problem');
+}
 
 describe('a moved page', () => {
   it('is read back in pr-screenshots.sh’s before=after form', () => {
@@ -1946,7 +1997,7 @@ describe('a bench run in the PR body', () => {
       findBenchProof([PASSED]),
       'the bench run on host-four in Verified locally',
     );
-    assert.deepEqual(buildWithBullets([PASSED]).uncountedBenchRuns, []);
+    assert.deepEqual(buildWithBullets([PASSED]).uncountedRuns, []);
   });
 
   for (const bullet of [
@@ -1981,16 +2032,16 @@ describe('a bench run in the PR body', () => {
   ]) {
     it(`proves nothing with no result in its place, blocks one that passed, and is named: ${bullet}`, () => {
       assert.equal(findBenchProof([bullet]), null);
-      const [named, ...others] = buildWithBullets([bullet]).uncountedBenchRuns;
+      const [named, ...others] = buildWithBullets([bullet]).uncountedRuns;
       assert.deepEqual(others, []);
-      assert.equal(named.host, 'host-four');
+      assert.equal(named.name, 'host-four');
       assert.equal(named.hasFailed, false);
       for (const bullets of [
         [bullet, PASSED],
         [PASSED, bullet],
       ]) {
         assert.equal(findBenchProof(bullets), null);
-        assert.equal(buildWithBullets(bullets).uncountedBenchRuns.length, 1);
+        assert.equal(buildWithBullets(bullets).uncountedRuns.length, 1);
       }
     });
   }
@@ -2008,9 +2059,12 @@ describe('a bench run in the PR body', () => {
         'nothing-sent-unseen',
       );
       assert.equal(content.isProven, false);
-      assert.match(narration, /To be proven by host-four bench run/);
+      assert.match(
+        narration,
+        /Failed: host-four bench run \(the bench run on host-four in Verified locally\)/i,
+      );
       assert.equal(
-        storyboard.uncountedBenchRuns.filter((run) => run.hasFailed).length,
+        storyboard.uncountedRuns.filter((run) => run.hasFailed).length,
         1,
       );
     }
@@ -2028,6 +2082,33 @@ describe('a bench run in the PR body', () => {
       null,
     );
     assert.notEqual(findBenchProof(bullets), null);
+  });
+
+  it('proves two hosts with a run on each', () => {
+    const bothPassed = [PASSED, PASSED.replace('host-four', 'host-five')];
+    assert.equal(
+      findBenchProof(
+        bothPassed,
+        planProvenBy('runs on host-four and host-five'),
+      ),
+      'the bench run on host-four in Verified locally, and the bench run on host-five in Verified locally',
+    );
+  });
+
+  it('is stopped by a failed one that is nested, numbered or worded otherwise', () => {
+    for (const line of [
+      `- The rest:\n  - ${FAILED}`,
+      `1. ${FAILED}`,
+      '- **Second bench run on host-four: failed.** Stuck.',
+      '- **Bench test of host-four: failed.** Stuck.',
+    ]) {
+      const [first, ...others] = line.replace(/^- /, '').split('\n');
+      const bullets = line.startsWith('- ')
+        ? [PASSED, [first, ...others].join('\n')]
+        : [`${PASSED}\n${line}`];
+      assert.equal(findBenchProof(bullets), null, line);
+      assert.equal(buildWithBullets(bullets).uncountedRuns.length, 1, line);
+    }
   });
 
   it('counts only for a proof naming that very host', () => {
@@ -2050,12 +2131,12 @@ describe('a bench run in the PR body', () => {
   it('is named as uncounted only when a safety proof names its host', () => {
     const withoutSafety = { ...PLAN, evidence: [] };
     assert.deepEqual(
-      buildWithBullets([UNSTATED, FAILED], withoutSafety).uncountedBenchRuns,
+      buildWithBullets([UNSTATED, FAILED], withoutSafety).uncountedRuns,
       [],
     );
     assert.deepEqual(
       buildWithBullets(['**Bench run on host-nine: failed.** Stuck.'])
-        .uncountedBenchRuns,
+        .uncountedRuns,
       [],
     );
   });
