@@ -164,7 +164,8 @@ It exits non-zero, naming each path and what to do, when the project:
   comment or a step's `name`, is not a use;
 - **would build another checkout with nx**: `NX_WORKSPACE_ROOT_PATH` is set to a folder outside the
   checkout, or to another worktree kept inside it. nx then builds and tests that folder without
-  saying so. `unset NX_WORKSPACE_ROOT_PATH` clears it.
+  saying so. Take it out of whatever exports it, or clear it in the same command as nx, as in
+  `unset NX_WORKSPACE_ROOT_PATH && npx nx run-many`. A project with no `nx.json` passes.
 
 Both lists are read from the installed package each run, so a skill or tool ptah adds is covered
 without a change in the project. A clean project gets one line saying so. A copy kept on purpose,

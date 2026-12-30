@@ -225,8 +225,14 @@ describe('nx in the checkout doctor runs in', () => {
     }).problems;
   }
 
-  it('fails while the variable points at another checkout, saying how to clear it', () => {
+  function makeNxProject() {
     const projectRoot = copyPinnedFixtureToScratch(join(FIXTURES, 'clean'));
+    writeFiles(projectRoot, { 'nx.json': '{}' });
+    return projectRoot;
+  }
+
+  it('fails while the variable points at another checkout, saying how to clear it', () => {
+    const projectRoot = makeNxProject();
     const mainCheckout = makeScratchFolder();
     const outcome = runDoctorIn(projectRoot, {
       [NX_ROOT_VARIABLE]: mainCheckout,
@@ -238,11 +244,14 @@ describe('nx in the checkout doctor runs in', () => {
       ),
       outcome.stderr,
     );
-    assert.match(outcome.stderr, /with unset NX_WORKSPACE_ROOT_PATH,/);
+    assert.match(
+      outcome.stderr,
+      /in the same command as nx, as in unset NX_WORKSPACE_ROOT_PATH && npx nx run-many,/,
+    );
   });
 
   it('fails on a checkout whose path only starts like this one', () => {
-    const projectRoot = copyPinnedFixtureToScratch(join(FIXTURES, 'clean'));
+    const projectRoot = makeNxProject();
     assert.equal(
       findProblemsWithNxAt(projectRoot, `${projectRoot}-main`).length,
       1,
@@ -250,7 +259,7 @@ describe('nx in the checkout doctor runs in', () => {
   });
 
   it('fails on another worktree kept inside this checkout', () => {
-    const projectRoot = copyPinnedFixtureToScratch(join(FIXTURES, 'clean'));
+    const projectRoot = makeNxProject();
     const nestedWorktree = '.claude/worktrees/other-branch';
     writeFiles(projectRoot, {
       [`${nestedWorktree}/.git`]: 'gitdir: elsewhere',
@@ -265,8 +274,30 @@ describe('nx in the checkout doctor runs in', () => {
     }
   });
 
-  it('passes when it is unset, or names this checkout or a workspace inside it', () => {
+  it('fails where only a folder of the project is an nx workspace', () => {
     const projectRoot = copyPinnedFixtureToScratch(join(FIXTURES, 'clean'));
+    writeFiles(projectRoot, { 'web/nx.json': '{}' });
+    assert.equal(
+      findProblemsWithNxAt(projectRoot, makeScratchFolder()).length,
+      1,
+    );
+  });
+
+  it('passes in a project without nx, whatever its packages or other worktrees hold', () => {
+    const projectRoot = copyPinnedFixtureToScratch(join(FIXTURES, 'clean'));
+    writeFiles(projectRoot, {
+      'node_modules/notes/nx.json': '{}',
+      'worktrees/other-branch/.git': 'gitdir: elsewhere',
+      'worktrees/other-branch/nx.json': '{}',
+    });
+    assert.deepEqual(
+      findProblemsWithNxAt(projectRoot, makeScratchFolder()),
+      [],
+    );
+  });
+
+  it('passes when it is unset, or names this checkout or a workspace inside it', () => {
+    const projectRoot = makeNxProject();
     writeFiles(projectRoot, { '.git': 'gitdir: main', 'web/nx.json': '{}' });
     const linkToProject = join(makeScratchFolder(), 'linked-checkout');
     symlinkSync(projectRoot, linkToProject);
@@ -375,6 +406,12 @@ describe('what doctor counts as ptah in CI', () => {
         'npm ci && echo "the ptah project"',
         '- name: Check that ptah doctor stays local',
         'run: npx ptah-notes video',
+        'run: npx prettier --check ptah.config.json',
+        'run: npx nx run-many -p ptah,web',
+        'run: npx cypress run --spec ptah/notes.cy.ts',
+        'run: npx -w ptah prettier --check .',
+        'run: npm install --prefix ptah',
+        'run: gh issue list --repo gregunderwood/ptah --limit 5',
         'run: gh issue list --repo gregunderwood/ptah',
       ].filter(isRefusedInWorkflow),
       [],
@@ -390,12 +427,24 @@ describe('what doctor counts as ptah in CI', () => {
         "- run: bash -c 'ptah present stale 12'",
         'run: npx ptah',
         'run: npx --yes ptah@latest doctor',
+        'run: npx --package ptah notes',
+        'run: npx --package=ptah@1.2.3 notes',
+        'run: npx --registry https://registry.example.com -p ptah notes',
+        'run: npm exec -- ptah',
         'run: npm install -g ptah',
+        'run: npm install --global prettier "ptah"',
+        'run: yarn global add ptah',
         'run: npm --silent i ptah@1.2.3',
         'run: pnpm dlx ptah',
         'PTAH_SOURCE: github:gregunderwood/ptah#v0.9.0',
         'run: npm i git+https://github.com/gregunderwood/ptah.git',
         'run: git clone https://github.com/gregunderwood/ptah',
+        'run: git submodule add https://github.com/gregunderwood/ptah',
+        'run: curl -L https://github.com/gregunderwood/ptah/archive/refs/tags/v0.9.0.tar.gz',
+        'run: ptah',
+        'run: ptah --help',
+        'ptah "$COMMAND"',
+        'npm test && ptah',
         'run: claude plugin marketplace add gregunderwood/ptah',
         '- uses: gregunderwood/ptah/.github/workflows/gate.yml@v0.9.0',
         "- { uses: actions/checkout@v5, with: { repository: 'gregunderwood/ptah' } }",

@@ -14,14 +14,15 @@ main() {
   # The fixture alone, whatever this machine's own Claude Code settings hold.
   export CLAUDE_CONFIG_DIR="$WORK_DIR/claude"
   cp -r "$PTAH_ROOT/fixture" "$WORKTREE"
+  echo '{}' >"$WORKTREE/nx.json"
   mkdir -p "$(dirname "$WORKFLOW")"
 
   show "nx still points at the main checkout"
   NX_WORKSPACE_ROOT_PATH=/srv/notes-app-main run_doctor
 
-  show "unset NX_WORKSPACE_ROOT_PATH"
+  show "the variable cleared in the same command"
   unset NX_WORKSPACE_ROOT_PATH
-  run_doctor
+  run_doctor 'unset NX_WORKSPACE_ROOT_PATH && '
 
   show "a workflow with a list of project names"
   write_workflow_step 'for project in notes-app ptah; do gh repo view "$project"; done'
@@ -42,7 +43,7 @@ write_workflow_step() {
 }
 
 run_doctor() {
-  echo '$ ptah doctor'
+  echo "$ ${1:-}ptah doctor"
   local exit_code=0
   PTAH_PROJECT_ROOT="$WORKTREE" "$PTAH_ROOT/bin/ptah" doctor 2>&1 || exit_code=$?
   echo "exit $exit_code"

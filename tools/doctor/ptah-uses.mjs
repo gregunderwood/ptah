@@ -7,12 +7,29 @@ const NAME_START = String.raw`(?<![\w.@-])`;
 const NAME_END = String.raw`(?![\w-])`;
 const REPOSITORY = String.raw`[\w.-]+/ptah${NAME_END}`;
 
+const VALUE_OPTIONS = String.raw`(?:-p|--package|--registry|--prefix|--cache|--dir|--cwd|--filter|--workspace|-[Cw])`;
+const FOLDER_OR_PROJECT_OPTIONS = String.raw`(?:--prefix|--cache|--dir|--cwd|--filter|--workspace|\s-[Cw])`;
+const OPTIONS = String.raw`(?:(?:${VALUE_OPTIONS}\s+[^-\s]\S*|-\S*)\s+)*`;
+const PTAH_PACKAGE = String.raw`(?<!${FOLDER_OR_PROJECT_OPTIONS}\s+)["']?ptah(?:@[^\s"';&|)]+)?(?=["'\s;&|)]|$)`;
+const PACKAGE_RUNNER = String.raw`(?:npx|pnpx|bunx|npm\s+${OPTIONS}(?:exec|x)|(?:pnpm|yarn)\s+${OPTIONS}(?:dlx|exec)|bun\s+x)`;
+const PACKAGE_INSTALLER = String.raw`(?:npm|pnpm|yarn|bun)\s+${OPTIONS}(?:global\s+)?(?:install|i|add)`;
+
 const FETCHES_BY_PACKAGE_RUNNER = new RegExp(
-  String.raw`\b(?:npx|pnpx|bunx|(?:npm|pnpm|yarn|bun)\s(?:[^;&|]*\s)?(?:install|i|add|exec|x|dlx))\s[^;&|]*${NAME_START}ptah${NAME_END}`,
+  String.raw`\b${PACKAGE_RUNNER}\s+${OPTIONS}(?:--package=)?${PTAH_PACKAGE}`,
+);
+const FETCHES_BY_PACKAGE_INSTALLER = new RegExp(
+  String.raw`\b${PACKAGE_INSTALLER}\s(?:[^;&|]*\s)?${PTAH_PACKAGE}`,
 );
 const FETCHES_BY_PLUGIN_OR_CLONE = new RegExp(
-  String.raw`\b(?:plugin\s+(?:install|marketplace\s+add)|clone)\s[^;&|]*${NAME_START}ptah${NAME_END}`,
+  String.raw`\b(?:plugin\s+(?:install|marketplace\s+add)|clone|submodule\s+(?:[^;&|]*\s)?add)\s[^;&|]*${NAME_START}ptah${NAME_END}`,
 );
+const DOWNLOADS_RELEASE = new RegExp(
+  String.raw`[/:]${REPOSITORY}/(?:archive|tarball|zipball|tar\.gz|zip|releases/download)\b`,
+);
+const RUNS_AS_COMMAND =
+  /(?:\brun:\s*["']?|&&|\|\||;|\$\(|\bdo\s|\bthen\s)\s*["']?(?:[^\s"']*\/)?ptah(?=["'\s;&|)]|$)/;
+const RUNS_WITH_OPTION_OR_VARIABLE =
+  /^\s*(?:-\s+)?["']?(?:[^\s"']*\/)?ptah["']?\s+(?:-|["']?\$)/;
 const NAMES_GIT_PACKAGE = new RegExp(
   String.raw`(?:\bgithub:|\bgit\+\w+:[^\s"']*[/:])${REPOSITORY}`,
 );
@@ -28,11 +45,15 @@ export function readPtahCommands(packageRoot) {
 
 export function buildPtahUseCheck(ptahCommands) {
   const runsCommand = new RegExp(
-    String.raw`${NAME_START}ptah["']?\s+(?:${ptahCommands.join('|')}|--version)${NAME_END}`,
+    String.raw`${NAME_START}ptah["']?\s+(?:${ptahCommands.join('|')})${NAME_END}`,
   );
   const uses = [
     runsCommand,
+    RUNS_AS_COMMAND,
+    RUNS_WITH_OPTION_OR_VARIABLE,
     FETCHES_BY_PACKAGE_RUNNER,
+    FETCHES_BY_PACKAGE_INSTALLER,
+    DOWNLOADS_RELEASE,
     FETCHES_BY_PLUGIN_OR_CLONE,
     NAMES_GIT_PACKAGE,
     CHECKS_OUT_OR_CALLS,

@@ -56,7 +56,7 @@ fail_with_usage() {
     echo "  plan check|render|post|read     the issue's showcase plan"
     echo "  config check|show|shell         this project's ptah.config"
     echo "  statusline install              the context-size status line, in ~/.claude"
-    echo "  doctor                          fail on a copied skill or tool, no plugin, or ptah in CI"
+    echo "  doctor                          fail on a copied skill or tool, no plugin, ptah in CI, or nx building another checkout"
     echo "  screenshots <pr> [page...]      before and after screenshots of the plan's items, or of pages"
     echo "  walkthrough <pr> [name...]      paced walkthrough videos of the plan's items, or of named ones"
     echo "  walkthrough --local --fast-scenes <recording folder> [scene...]  a recording again, those scenes sped up"
