@@ -160,6 +160,44 @@ export const WALKTHROUGH_COMMENT = renderWalkthroughComment(
   '<!-- showcase-walkthrough -->',
 );
 
+export const LESSON_ITEM = {
+  id: 'lesson',
+  kind: 'lesson',
+  commit: HEAD.slice(0, 7),
+  capturedAt: '2026-12-02T07:00:00Z',
+  commentMarker: '<!-- showcase-lesson -->',
+  script: 'apps/site-e2e/src/walkthroughs/configure-a-node.lesson.walk.ts',
+  files: { data: `${MEDIA}/lesson.json` },
+  newcomer: {
+    hasPassed: true,
+    videoKey: 'fade0123',
+    note: 'A reader who had only the lesson named all 2 steps, in order.',
+  },
+  summary: 'Configure a node: 1:50',
+};
+
+export const LESSON_DATA = {
+  videoKey: 'fade0123',
+  name: 'configure-a-node',
+  title: 'Configure a node',
+  steps: [
+    { title: 'Choose a level', hint: 'on the node’s page' },
+    { title: 'Send it', hint: 'and wait for the answer' },
+  ],
+  notYet: null,
+  durationSeconds: 110,
+  files: { mp4: 'configure-a-node.mp4', poster: 'configure-a-node.poster.png' },
+  chapters: [
+    { key: 'outcome', title: 'What you will learn', seconds: 0 },
+    { key: 'words', title: 'Words to know', seconds: 9 },
+    { key: 'overview', title: 'The steps', seconds: 20 },
+    { key: 'step-1', title: '1. Choose a level', seconds: 30.5 },
+    { key: 'step-2', title: '2. Send it', seconds: 62 },
+    { key: 'trouble', title: 'If something goes wrong', seconds: 90 },
+    { key: 'recap', title: 'Recap', seconds: 100 },
+  ],
+};
+
 export const API_ITEM = {
   id: 'configuration-api',
   kind: 'api-examples',

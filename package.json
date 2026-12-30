@@ -1,7 +1,7 @@
 {
   "name": "ptah",
   "version": "0.9.0",
-  "description": "The development cycle's tools: showcase plans, evidence capture, review rounds and the PR deck, configured per project by ptah.config.",
+  "description": "The development cycle's tools: showcase plans, evidence capture, review rounds, lessons and the presentation, configured per project by ptah.config.",
   "private": true,
   "license": "BUSL-1.1",
   "type": "module",
@@ -29,6 +29,10 @@
     "./walkthrough": {
       "types": "./tools/walkthrough/walkthrough.d.mts",
       "default": "./tools/walkthrough/walkthrough.mjs"
+    },
+    "./lesson": {
+      "types": "./tools/lesson/lesson.d.mts",
+      "default": "./tools/lesson/lesson.mjs"
     },
     "./walkthrough/settings": {
       "types": "./tools/walkthrough/recording-settings.d.mts",

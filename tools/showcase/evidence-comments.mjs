@@ -1,3 +1,7 @@
+import {
+  LESSON_MARKER,
+  readLessonComment,
+} from '../lesson/lesson-evidence.mjs';
 import { API_EXAMPLES_KIND, API_EXAMPLES_MARKER } from './api-examples.mjs';
 import { RED_GREEN_KIND, RED_GREEN_MARKER } from './red-green-proof.mjs';
 import {
@@ -48,6 +52,10 @@ const CONSOLE_COMMAND = /^`{3,}console\n\$ (.+)$/m;
 const SECONDS_PER_MINUTE = 60;
 
 const READERS = [
+  {
+    marker: LESSON_MARKER,
+    read: readLessonComment,
+  },
   {
     marker: WALKTHROUGH_MARKER,
     read: readWalkthroughComment,

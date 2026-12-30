@@ -139,9 +139,9 @@ open until they decide:
 - **They want it fixed**: fix it and answer `**Fixed.**`.
 - **They want it left, or moved to an issue of its own**: open the issue if they want one, and
   answer `**Declined.**`, quoting their decision and naming the issue. `ptah present` never
-  runs past a declined finding, so this PR goes to merge without a deck.
+  runs past a declined finding, so this PR goes to merge without a presentation.
 
-When every blocking and important finding is answered fixed, the deck shows that review stopped
+When every blocking and important finding is answered fixed, the page shows that review stopped
 at the round-3 cap.
 
 ## Once a round finds only nits
@@ -162,12 +162,12 @@ A docs-only PR has no presentation: once its loop ends it is ready to merge, and
 refuses it, saying whether review has ended.
 
 Once the loop has ended for any other PR, with a round that found nothing, a `Nits addressed`, or
-an answered round 3, build the deck with the `ptah:present` skill. One with a round-3 finding
-declined at the cap goes to merge without a deck. A plan with no showcase still gives the story;
-with no plan, the deck tells it from the PR body. Either way it shows the checks and what review
+an answered round 3, build the presentation with the `ptah:present` skill. One with a round-3 finding
+declined at the cap goes to merge without a presentation. A plan with no showcase still gives the story;
+with no plan, the page tells it from the PR body. Either way it shows the checks and what review
 hardened. If `ptah present` says review has not ended, it names the round and why: fix the
 comment's format or finish the loop, never present around it. Then, if a reel is wanted, make it
 with `ptah reel`, as that skill's last step says.
 
-The deck's link goes in the PR's description, under `## Presentation`. If a commit follows it, even a
+The page's link goes in the PR's description, under `## Presentation`. If a commit follows it, even a
 merge of the base branch, present again so the section names the current head.

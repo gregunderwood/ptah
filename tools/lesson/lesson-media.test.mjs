@@ -1,0 +1,176 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { applyDefaults } from '../config/project-config.mjs';
+import {
+  combineEvidence,
+  readEvidenceFromComments,
+} from '../showcase/evidence-comments.mjs';
+import { buildStoryboard } from '../showcase/storyboard.mjs';
+import {
+  HEAD,
+  LESSON_DATA,
+  MEDIA,
+  PLAN,
+  buildInputs,
+} from '../showcase/storyboard-fixtures.mjs';
+import {
+  buildLessonItem,
+  chooseLesson,
+  renderLessonComment,
+} from './lesson-media.mjs';
+
+const LESSON = {
+  ...LESSON_DATA,
+  commit: HEAD.slice(0, 7),
+  capturedAt: '2026-12-02T07:00:00Z',
+  app: 'site',
+  script: 'e2e/walkthroughs/configure-a-node.lesson.walk.ts',
+  voice: 'a voice on this machine',
+  files: { ...LESSON_DATA.files, captions: 'configure-a-node.captions.vtt' },
+};
+const PASSED = { hasPassed: true, videoKey: LESSON.videoKey, stepCount: 2 };
+
+function renderComment(newcomer) {
+  return renderLessonComment({
+    lesson: LESSON,
+    newcomer,
+    mediaUrlBase: MEDIA,
+  });
+}
+
+function buildStoryboardFrom(evidence, lessonData = LESSON) {
+  const inputs = buildInputs();
+  return buildStoryboard({
+    ...inputs,
+    evidence,
+    evidenceData: {
+      ...inputs.evidenceData,
+      [`${MEDIA}/lesson.json`]: lessonData,
+    },
+  });
+}
+
+describe('a posted lesson', () => {
+  it('reads back from its comment to open the page, newcomer check and all', () => {
+    const [item] = readEvidenceFromComments([{ body: renderComment(PASSED) }]);
+    const { lesson } = buildStoryboardFrom([item]);
+    assert.equal(item.script, LESSON.script);
+    assert.equal(lesson.video, `${MEDIA}/configure-a-node.mp4`);
+    assert.equal(lesson.isCapturedAtHead, true);
+    assert.match(lesson.newcomer.note, /named all 2 steps/);
+  });
+
+  it('says on the comment that nobody new has followed it yet', () => {
+    assert.match(renderComment(null), /Newcomer check: not done yet/);
+    const [item] = readEvidenceFromComments([{ body: renderComment(null) }]);
+    assert.equal(buildStoryboardFrom([item]).lesson.newcomer, null);
+  });
+
+  it('takes no check made on an earlier video', () => {
+    const [item] = readEvidenceFromComments([{ body: renderComment(PASSED) }]);
+    const recordedAgain = { ...LESSON, videoKey: '0badcafe' };
+    assert.equal(
+      buildStoryboardFrom([item], recordedAgain).lesson.newcomer,
+      null,
+    );
+  });
+
+  it('is one item, whether read from the manifest or the comment', () => {
+    const manifestItem = buildLessonItem({
+      lesson: LESSON,
+      newcomer: null,
+      mediaUrlBase: MEDIA,
+    });
+    const commentItems = readEvidenceFromComments([
+      { body: renderComment(null) },
+    ]);
+    assert.equal(combineEvidence([manifestItem], commentItems, HEAD).length, 1);
+  });
+
+  it('goes stale with the app it shows, and says how to record it again', () => {
+    const item = buildLessonItem({
+      lesson: { ...LESSON, commit: '0ld0000' },
+      newcomer: null,
+      mediaUrlBase: MEDIA,
+    });
+    const storyboard = buildStoryboardFrom([item]);
+    assert.equal(storyboard.lesson.isStale, true);
+    assert.deepEqual(storyboard.recaptureCommands, ['ptah lesson 270']);
+  });
+
+  it('is left out, and named, when the plan has one and nothing recorded it', () => {
+    const plan = { ...PLAN, lesson: { script: LESSON.script } };
+    const { leftOut } = buildStoryboard({ ...buildInputs(), plan });
+    assert.equal(leftOut[0].id, 'lesson');
+  });
+});
+
+describe('choosing the lesson to record', () => {
+  function withProject(lessonFiles, check) {
+    const projectRoot = mkdtempSync(join(tmpdir(), 'lessons-'));
+    try {
+      mkdirSync(join(projectRoot, 'walks'));
+      for (const file of ['tour.walk.ts', ...lessonFiles]) {
+        writeFileSync(join(projectRoot, 'walks', file), '');
+      }
+      const config = applyDefaults(
+        {
+          name: 'notes-app',
+          evidenceKinds: ['walkthrough'],
+          gate: { commands: ['npm test'] },
+          media: { stackName: 'notes-pr-media', region: 'us-east-2' },
+          app: { start: 'npm start' },
+          walkthroughs: {
+            folder: 'walks',
+            suffix: '.walk.ts',
+            record: 'npm run walkthroughs --',
+            recordingsFolder: 'dist/walkthroughs',
+          },
+        },
+        { projectRoot, repositoryName: 'notes-app' },
+      );
+      check(config);
+    } finally {
+      rmSync(projectRoot, { recursive: true });
+    }
+  }
+
+  it('takes the one the plan names', () => {
+    withProject([], (config) => {
+      const chosen = chooseLesson({
+        config,
+        lessonPlan: { issue: 1, script: 'walks/add-a-note.lesson.walk.ts' },
+      });
+      assert.equal(chosen.name, 'add-a-note');
+      assert.equal(chosen.script, 'walks/add-a-note.lesson.walk.ts');
+    });
+  });
+
+  it('says why when the plan has none', () => {
+    withProject([], (config) => {
+      assert.throws(
+        () =>
+          chooseLesson({
+            config,
+            lessonPlan: { issue: 1, whyNone: 'It has no screen.' },
+          }),
+        /the plan for #1 has no lesson: It has no screen\./,
+      );
+    });
+  });
+
+  it('takes the app’s only lesson with no plan or name, and asks for a name among several', () => {
+    withProject(['add.lesson.walk.ts'], (config) => {
+      assert.equal(chooseLesson({ config }).name, 'add');
+    });
+    withProject(['add.lesson.walk.ts', 'edit.lesson.walk.ts'], (config) => {
+      assert.throws(
+        () => chooseLesson({ config }),
+        /name one of the .* lessons: add, edit/,
+      );
+    });
+  });
+});

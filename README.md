@@ -41,7 +41,7 @@ The tools need:
 - Node 22.5 or later, `git`, the `gh` CLI signed in, and util-linux's `script` and `flock`;
 - Chrome, for screenshots, terminal sessions, walkthroughs, the reel and demos;
 - `@playwright/test` in the project, for walkthroughs, which are Playwright tests written with
-  `ptah/walkthrough`. A per-machine install does not yet make that import resolve in a project:
+  `ptah/walkthrough`, and lessons, written with `ptah/lesson`. A per-machine install does not yet make either import resolve in a project:
   [#25](https://github.com/gregunderwood/ptah/issues/25);
 - ffmpeg and ffprobe, for video;
 - the AWS CLI signed in with `aws login`, for uploads and narration by Amazon Polly;
@@ -322,6 +322,8 @@ PATH="$PWD/bin:$PATH" bin/ptah terminal --local notes-listed -- ptah typed-sessi
 bin/ptah terminal --local --replace-steps notes-listed fixture/typed-sessions/notes-listed.steps
 PATH="$PWD/bin:$PATH" bin/ptah terminal --local menu-answered -- ptah typed-session typed-sessions/menu-answered.steps
 bin/ptah walkthrough --local --plan fixture/showcase/plan.json
+PTAH_NARRATION_PROVIDER=chatterbox bin/ptah lesson --local   # the notes app's lesson, spoken; needs a voice
+bin/ptah lesson packet --local                               # what a newcomer to it is given
 PTAH_NARRATION_PROVIDER=auto bin/ptah terminal --local --voiced --steps fixture/stand-ins/package-server.steps package-server \
   -- stand-ins/package-server.sh   # a long plain command, its lines spoken at marks in its output
 PTAH_NARRATION_PROVIDER=auto bin/ptah walkthrough --local --voiced notes-tour   # its captions spoken, by a free voice or not at all
