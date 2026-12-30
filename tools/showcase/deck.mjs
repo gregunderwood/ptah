@@ -436,7 +436,7 @@ function renderProofStatus({ shownBy, failedBy }) {
     return `<strong class="unproven">failed: ${escapeHtml(failedBy)}</strong>`;
   }
   if (shownBy) return escapeHtml(shownBy);
-  return '<strong class="unproven">planned, and no capture shows it</strong>';
+  return '<strong class="unproven">planned, and not proven at head</strong>';
 }
 
 // Printed for the presenter rather than shown to the reader, who can do nothing about it. One the PR has some evidence for is printed with why instead.
