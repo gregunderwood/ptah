@@ -61,10 +61,12 @@ const SLIDE_ID_LENGTH_AT_MOST = 64;
 const RESERVED_SLIDE_IDS = ['cover'];
 const CHECK_WORDS_AT_MOST = 30;
 const CONVENTIONAL_PREFIX = /^\w+(\([^)]*\))?!?:\s*/;
-const CLOSING_KEYWORD =
-  /^\s*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#\d+\.?\s*$/i;
-const STACKED_NOTICE =
-  /^\s*stacked on #\d+(?:[;,.]\s*merge that first)?\.?\s*$/i;
+const REFERENCE = String.raw`(?:#\d+|\[#\d+\]\(\S+\)|https:\/\/\S+\/(?:pull|issues)\/\d+)`;
+const LINK_TO_OTHER_WORK = new RegExp(
+  String.raw`(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of|stacked on)\s+${REFERENCE}(?:(?:,|,?\s+and)\s+${REFERENCE})*|merge (?:that|those) first`,
+  'gi',
+);
+const ONLY_PUNCTUATION = /^[\s>*_.,;]*$/;
 // The home page has no name of its own, so its files are named -desktop-before and so on.
 const SCREENSHOT_KEY = /^(.*)-(desktop|phone)-(before|after)$/;
 const HOME_PAGE_ARGUMENT = '/';
@@ -786,16 +788,14 @@ function readWhyParagraph(body) {
   const firstProse = paragraphs.find(
     (paragraph) =>
       paragraph !== '' &&
-      !isOnlyPullRequestLinks(paragraph) &&
+      !isOnlyLinksToOtherWork(paragraph) &&
       !paragraph.startsWith('#'),
   );
   return firstProse ? toPlainText(firstProse) : '';
 }
 
-function isOnlyPullRequestLinks(paragraph) {
-  return paragraph
-    .split('\n')
-    .every((line) => CLOSING_KEYWORD.test(line) || STACKED_NOTICE.test(line));
+function isOnlyLinksToOtherWork(paragraph) {
+  return ONLY_PUNCTUATION.test(paragraph.replace(LINK_TO_OTHER_WORK, ''));
 }
 
 function buildEvidenceScenes(context, kinds) {
