@@ -15,8 +15,8 @@ A PR whose showcase plan says `"kindOfWork": "docs-only"` is never presented. `p
 refuses it, `--draft` and `stale` included, and says whether its review has ended, at round 2 at
 the latest. Tell the user it is ready to merge once it has, and stop.
 
-The deck is built on the plan's `models.builder.model`, since presenting writes rather than
-reviews. With no plan, say which model and why when starting it.
+The deck is built by the builder agent `ptah plan agents <issue>` names, since presenting writes
+rather than reviews. With no plan, say which agent and why when starting it.
 
 ## 1. Gather the evidence
 
