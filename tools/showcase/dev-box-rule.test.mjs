@@ -194,9 +194,11 @@ function installPackagesGlobally() {
   const globalPackages = join(projectRoot, 'global/node_modules');
   const installedPtah = join(globalPackages, 'ptah');
   mkdirSync(join(globalPackages, '@playwright'), { recursive: true });
-  cpSync(join(PTAH_ROOT, 'tools'), join(installedPtah, 'tools'), {
-    recursive: true,
-  });
+  for (const folder of ['tools', 'plugins']) {
+    cpSync(join(PTAH_ROOT, folder), join(installedPtah, folder), {
+      recursive: true,
+    });
+  }
   copyFileSync(
     join(PTAH_ROOT, 'package.json'),
     join(installedPtah, 'package.json'),
