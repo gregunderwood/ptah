@@ -42,7 +42,7 @@ The tools need:
   `setsid`;
 - Chrome, for screenshots, terminal sessions, walkthroughs, the reel and demos;
 - `@playwright/test` in the project and Node 22.15 or later, for walkthroughs, which are Playwright
-  tests written with `ptah/walkthrough`, as
+  tests written with `ptah/walkthrough`, and lessons, written with `ptah/lesson`, as
   [Scripts that import ptah](#scripts-that-import-ptah) describes;
 - ffmpeg and ffprobe, for video;
 - the AWS CLI signed in with `aws login`, for uploads and narration by Amazon Polly;
@@ -357,9 +357,9 @@ under `apps` in place of `app`, `routes` and `walkthroughs`:
 
 ### Scripts that import ptah
 
-A project's walkthroughs, demos and their Playwright configs import `ptah/walkthrough` and
-`ptah/walkthrough/settings`, though no project installs ptah. `ptah walkthrough` makes `ptah/...`
-resolve to the install on the machine for the run it starts, from JavaScript and TypeScript, as ES
+A project's walkthroughs, demos, lessons and their Playwright configs import `ptah/walkthrough`,
+`ptah/lesson` and `ptah/walkthrough/settings`, though no project installs ptah. `ptah walkthrough` and
+`ptah lesson` make `ptah/...` resolve to the install on the machine for the run they start, from JavaScript and TypeScript, as ES
 modules or CommonJS. ptah's own import of `@playwright/test` resolves to the project's copy, so there
 is only ever one. Nothing is written to the project.
 
@@ -391,6 +391,7 @@ mkdir -p dist && cat >dist/tsconfig.ptah.json <<CONFIG
   "compilerOptions": {
     "noEmit": true,
     "paths": {
+      "ptah/lesson": ["$(npm root -g)/ptah/tools/lesson/lesson.d.mts"],
       "ptah/walkthrough": ["$(npm root -g)/ptah/tools/walkthrough/walkthrough.d.mts"],
       "ptah/walkthrough/settings": ["$(npm root -g)/ptah/tools/walkthrough/recording-settings.d.mts"]
     }
@@ -423,6 +424,8 @@ PATH="$PWD/bin:$PATH" bin/ptah terminal --local notes-listed -- ptah typed-sessi
 bin/ptah terminal --local --replace-steps notes-listed fixture/typed-sessions/notes-listed.steps
 PATH="$PWD/bin:$PATH" bin/ptah terminal --local menu-answered -- ptah typed-session typed-sessions/menu-answered.steps
 bin/ptah walkthrough --local --plan fixture/showcase/plan.json
+PTAH_NARRATION_PROVIDER=chatterbox bin/ptah lesson --local   # the notes app's lesson, spoken; needs a voice
+bin/ptah lesson packet --local                               # what a newcomer to it is given
 PTAH_NARRATION_PROVIDER=auto bin/ptah terminal --local --voiced --steps fixture/stand-ins/package-server.steps package-server \
   -- stand-ins/package-server.sh   # a long plain command, its lines spoken at marks in its output
 PTAH_NARRATION_PROVIDER=auto bin/ptah walkthrough --local --voiced notes-tour   # its captions spoken, by a free voice or not at all
@@ -438,7 +441,7 @@ bin/ptah present offline fixture/showcase/stub-pull-request.json
 
 `ptah present offline` builds `fixture/dist/showcase/101/deck/index.html` from the stub manifest in
 [fixture/showcase](fixture/showcase). `stacked-pull-request.json` there is a stub of a stacked PR
-whose issue has no plan, so its problem slide comes from its description. The step scripts in
+whose issue has no plan, so its story comes from its description. The step scripts in
 [fixture/typed-sessions](fixture/typed-sessions) type into a local shell, list the notes with `say`
 captions and a `timelapse` over a slow check, which `--replace-steps` places again on the recording
 without running it, answer a menu, sign in
@@ -478,7 +481,7 @@ bin/ptah demo --local missing-clip
 
 A PR a stranger has commented on, with a plan, a round that found nothing, `Nits addressed` and a
 handoff, has its own stand-in for `gh`. The owner's plan and handoff are read, and the owner's open round
-still stops the deck:
+still stops the presentation:
 
 ```bash
 PATH="$PWD/fixture/stand-ins/stranger-comments:$PATH" bin/ptah plan read 1

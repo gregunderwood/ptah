@@ -11,11 +11,13 @@ import {
 } from './showcase-plan.mjs';
 import {
   CROPS_FOLDER,
+  DECK_PAGE_FILE,
+  describeMinutes,
+  describeUnmatchedProofs,
   listDeckMedia,
   listPicturesToCrop,
   renderDeck,
 } from './deck.mjs';
-import { DECK_PAGE_FILE } from './deck-player.mjs';
 import {
   combineEvidence,
   readEvidenceFromComments,
@@ -37,8 +39,6 @@ import {
   readNarration,
   warnOfOrphanedEdits,
 } from './narration.mjs';
-import { findVoicedClips } from './narration-audio.mjs';
-import { listNarrationVoices } from './voices/voice-providers.mjs';
 import { capitalize } from './markdown-text.mjs';
 import { manifestPath } from './showcase-manifest.mjs';
 import { readChangedFilesSinceCapture } from './capture-changes.mjs';
@@ -48,6 +48,7 @@ import {
   listStaleCaptures,
   shortenCommit,
 } from './storyboard.mjs';
+import { LESSON_KIND } from '../lesson/lesson-evidence.mjs';
 import { findProjectRoot } from '../config/project-root.mjs';
 import {
   DEFAULT_GATE_CHECK_NAME,
@@ -57,7 +58,6 @@ import {
 export const PRESENTATION_MARKER = '<!-- showcase-presentation -->';
 export const PRESENTATION_POINTER = `${PRESENTATION_MARKER}\nThe presentation is in this pull request’s description, under **Presentation**.`;
 
-const SECONDS_PER_MINUTE = 60;
 const EVIDENCE_DATA_FILES = ['data', 'chapters'];
 const FRESH_OPTION = '--fresh';
 const DRAFT_OPTION = '--draft';
@@ -72,6 +72,7 @@ const USAGE = `Usage, from ptah present:
   present.mjs stale <pr> [--plan <file>]
                                         list the evidence that changed since its capture, with the commands that capture it again, at any point in review
   present.mjs render <pr>               render the deck page again from storyboard.json and narration.json
+  present.mjs require-taught <pr>       fail unless the lesson is there and a newcomer has followed it, or there is none to give
   present.mjs describe <pr> <deck url>  put the deck in the PR's description
   present.mjs offline <stub.json>       build the storyboard and deck page from a stub PR and evidence manifest on disk, touching neither GitHub nor the media bucket`;
 
@@ -86,6 +87,7 @@ const COMMANDS = {
   },
   stale: { argumentCount: 1, options: [PLAN_OPTION], run: listStaleEvidence },
   render: { argumentCount: 1, options: [], run: renderFromStoryboard },
+  'require-taught': { argumentCount: 1, options: [], run: requireTaughtLesson },
   describe: { argumentCount: 2, options: [], run: describeDeckOnPullRequest },
 };
 
@@ -223,7 +225,8 @@ export function renderPresentationSection(storyboard, deckUrl) {
   const lines = [
     '## Presentation',
     '',
-    `**[Open the presentation](${deckUrl})**: ${storyboard.scenes.length + 1} slides, built at \`${shortenCommit(storyboard.head)}\` on ${describeBuildTime(storyboard.builtAt)}. Play all reads it aloud, the arrow keys or a swipe move between slides, and N shows the speaker notes.`,
+    `**[Open the presentation](${deckUrl})**: ${describeContents(storyboard.lesson)}. Built at \`${shortenCommit(storyboard.head)}\` on ${describeBuildTime(storyboard.builtAt)}.`,
+    ...describeLessonCheck(storyboard.lesson),
   ];
   const staleCaptures = listStaleCaptures(storyboard);
   if (staleCaptures.length > 0) {
@@ -242,10 +245,42 @@ export function renderPresentationSection(storyboard, deckUrl) {
   if (storyboard.leftOut.length > 0) {
     lines.push(
       '',
-      `Not in the deck: ${storyboard.leftOut.map((item) => `\`${item.id}\` (${item.reason})`).join(', ')}.`,
+      `Not on the page: ${storyboard.leftOut.map((item) => `\`${item.id}\` (${item.reason})`).join(', ')}.`,
     );
   }
   return lines.join('\n');
+}
+
+function describeContents(lesson) {
+  if (!lesson?.video) return 'what changed, and the proof for reviewers';
+  return `a ${describeMinutes(lesson.durationSeconds)} lesson that shows how it works, with the proof for reviewers below it`;
+}
+
+function describeLessonCheck(lesson) {
+  if (lesson?.video) {
+    return lesson.newcomer
+      ? ['', `**Newcomer check:** ${lesson.newcomer.note}`]
+      : [];
+  }
+  return lesson?.whyNone ? ['', `**No lesson:** ${lesson.whyNone}`] : [];
+}
+
+// A lesson nobody new has followed may teach nothing, so the page waits for one who has.
+export function describeLessonProblem(storyboard) {
+  const { lesson, leftOut, pullRequest } = storyboard;
+  if (leftOut.some((item) => item.kind === LESSON_KIND)) {
+    return `the plan has a lesson, and none is on the PR. Record it with ptah lesson ${pullRequest}, or say in the plan's lesson.whyNone why there is none, then run ptah present ${pullRequest} --fresh`;
+  }
+  if (!lesson?.video || lesson.newcomer) return null;
+  return `no newcomer has followed the lesson yet. Run ptah lesson packet ${pullRequest}, give it to a fresh reader, record what they wrote with ptah lesson answer ${pullRequest} <answer.json>, then run ptah present ${pullRequest} --fresh`;
+}
+
+function requireTaughtLesson(pullRequestNumber) {
+  const { storyboard } = readNarratedStoryboard(
+    describePresentPaths(pullRequestNumber),
+  );
+  const problem = describeLessonProblem(storyboard);
+  if (problem) throw new Error(problem);
 }
 
 function describeBuildTime(builtAt) {
@@ -338,7 +373,7 @@ async function gatherAndRender(
     applyNarration(draftStoryboard, readNarration(paths.narration)),
   );
   await warnOfUnreachableMedia(listDeckMedia(storyboard), paths.deckDir);
-  writeDeckFiles(storyboard, paths, config.narration);
+  writeDeckFiles(storyboard, paths);
   reportGathered(storyboard, paths);
 }
 
@@ -581,7 +616,7 @@ async function warnOfUnreachableMedia(media, deckDir) {
     const problem = await findMediaProblem(medium.url, deckDir);
     if (problem) {
       console.warn(
-        `warning: ${medium.url} ${problem}, so its slide will show a broken ${medium.role}`,
+        `warning: ${medium.url} ${problem}, so the page will show a broken ${medium.role}`,
       );
     }
   }
@@ -622,7 +657,7 @@ async function buildOfflineDeck(stubFile, config) {
   const narratedStoryboard = warnOfOrphanedEdits(
     applyNarration(storyboard, readNarration(paths.narration)),
   );
-  writeDeckFiles(narratedStoryboard, paths, config.narration);
+  writeDeckFiles(narratedStoryboard, paths);
   reportGathered(narratedStoryboard, paths);
 }
 
@@ -638,14 +673,8 @@ function readLocalEvidenceData(evidence, deckDir) {
   );
 }
 
-function writeDeckFiles(storyboard, paths, narration) {
-  const deckFiles = renderDeck(storyboard, {
-    narrationClips: findVoicedClips(
-      storyboard,
-      paths.deckDir,
-      listNarrationVoices(narration),
-    ),
-  });
+function writeDeckFiles(storyboard, paths) {
+  const deckFiles = renderDeck(storyboard);
   for (const [deckPath, content] of Object.entries(deckFiles)) {
     const file = join(paths.deckDir, deckPath);
     mkdirSync(dirname(file), { recursive: true });
@@ -655,7 +684,7 @@ function writeDeckFiles(storyboard, paths, narration) {
 
 function reportGathered(storyboard, paths) {
   console.log(
-    `\nThe storyboard: ${storyboard.scenes.length} scenes, about ${countTotalMinutes(storyboard)} minutes.`,
+    `\nThe storyboard: ${describeLessonFound(storyboard.lesson)}, and ${storyboard.scenes.length} parts of proof.`,
   );
   console.log(`  ${paths.storyboard}`);
   console.log(`The deck page, to open in a browser:\n  ${paths.deckPage}`);
@@ -668,10 +697,11 @@ function reportGathered(storyboard, paths) {
     ...describeUnclearChecks(storyboard),
     ...describeUncountedRuns(storyboard),
     ...describeUnprovenProofs(storyboard),
+    ...describeUnmatchedProofs(storyboard),
     ...describePicturesToCrop(storyboard),
   ]);
   console.log(
-    `\nWrite the narration in ${paths.narration}, by scene id, then ptah present publish --local ${storyboard.pullRequest} to look at it, and ptah present publish ${storyboard.pullRequest} to upload it.`,
+    `\nWrite any words you would put better in ${paths.narration}, by scene id, then ptah present publish --local ${storyboard.pullRequest} to look at it, and ptah present publish ${storyboard.pullRequest} to upload it.`,
   );
 }
 
@@ -749,10 +779,10 @@ export function describePicturesToCrop(storyboard) {
   const pictures = listPicturesToCrop(storyboard);
   if (pictures.length === 0) return [];
   return [
-    `\nToo small to read on a slide: save a crop of the part that matters in ${CROPS_FOLDER}/, beside the deck page, and name it in ${NARRATION_FILE}:`,
+    `\nShrunk to fit the page: save a crop of the part that matters in ${CROPS_FOLDER}/, beside the deck page, and name it in ${NARRATION_FILE}:`,
     ...pictures.map(
       (picture) =>
-        `  ${picture.sceneId}: ${picture.name}, drawn at ${picture.drawnPercent}% of its size at most. Set content.${picture.cropField}, from ${picture.url}`,
+        `  ${picture.sceneId}: ${picture.name}, shown at ${picture.drawnPercent}% of its size. Set content.${picture.cropField}, from ${picture.url}`,
     ),
   ];
 }
@@ -761,26 +791,22 @@ function printLines(lines) {
   for (const line of lines) console.log(line);
 }
 
-function countTotalMinutes(storyboard) {
-  const seconds = storyboard.scenes.reduce(
-    (sum, scene) => sum + scene.seconds,
-    0,
-  );
-  return Math.round(seconds / SECONDS_PER_MINUTE);
+function describeLessonFound(lesson) {
+  if (!lesson?.video) return 'no lesson';
+  const checked = lesson.newcomer
+    ? 'followed by a newcomer'
+    : 'which no newcomer has followed yet';
+  return `a ${describeMinutes(lesson.durationSeconds)} lesson ${checked}`;
 }
 
-function renderFromStoryboard(pullRequestNumber, { config }) {
+function renderFromStoryboard(pullRequestNumber) {
   const paths = describePresentPaths(pullRequestNumber);
   if (!existsSync(paths.storyboard)) {
     throw new Error(
       `there is no ${paths.storyboard}. Run ptah present ${pullRequestNumber} first.`,
     );
   }
-  writeDeckFiles(
-    warnOfOrphanedEdits(readNarratedStoryboard(paths)),
-    paths,
-    config.narration,
-  );
+  writeDeckFiles(warnOfOrphanedEdits(readNarratedStoryboard(paths)), paths);
   console.log(`Rendered the deck page: ${paths.deckPage}`);
 }
 

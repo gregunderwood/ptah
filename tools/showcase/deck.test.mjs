@@ -1,6 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { escapeHtml, listDeckMedia, renderDeck } from './deck.mjs';
+import {
+  describeUnmatchedProofs,
+  listDeckMedia,
+  listPicturesToCrop,
+  renderDeck,
+} from './deck.mjs';
+import { escapeHtml } from './html-text.mjs';
 import { buildStoryboard } from './storyboard.mjs';
 import {
   combineEvidence,
@@ -9,8 +15,11 @@ import {
 import {
   API_ITEM,
   HEAD,
+  LESSON_DATA,
+  LESSON_ITEM,
   MEDIA,
   OLD_COMMIT,
+  PLAN,
   RED_GREEN_ITEM,
   TERMINAL_ITEM,
   TERMINAL_SESSION,
@@ -19,503 +28,456 @@ import {
   buildInputs,
 } from './storyboard-fixtures.mjs';
 
-function buildStoryboardForDeck(overrides) {
+function buildStoryboardForPage(overrides = {}, lessonItem = LESSON_ITEM) {
   const inputs = buildInputs(overrides);
   return buildStoryboard({
     ...inputs,
     evidence: combineEvidence(
-      [WALKTHROUGH_ITEM, API_ITEM, RED_GREEN_ITEM],
+      [lessonItem, WALKTHROUGH_ITEM, API_ITEM, RED_GREEN_ITEM].filter(Boolean),
       readEvidenceFromComments(inputs.comments),
       HEAD,
     ),
+    evidenceData: {
+      ...inputs.evidenceData,
+      [LESSON_ITEM.files.data]: LESSON_DATA,
+    },
   });
 }
 
-function countMatches(text, pattern) {
-  return [...text.matchAll(pattern)].length;
+function renderPage(storyboard) {
+  return renderDeck(storyboard)['index.html'];
 }
 
-function findSlide(page, slideId) {
-  const start = page.indexOf(`<section id="${slideId}"`);
-  assert.notEqual(start, -1, `no slide ${slideId}`);
-  return page.slice(
-    start,
-    page.indexOf('</section>', start) + '</section>'.length,
+function renderEdited(editStoryboard) {
+  const storyboard = structuredClone(buildStoryboardForPage());
+  editStoryboard(storyboard);
+  return renderPage(storyboard);
+}
+
+function findPart(page, heading) {
+  const start = page.indexOf(`>${heading}</h3>`);
+  assert.notEqual(start, -1, `no part headed ${heading}`);
+  const end = page.indexOf('<h3', start);
+  return page.slice(start, end === -1 ? page.length : end);
+}
+
+function listHeadings(page) {
+  return [...page.matchAll(/<h([123])[^>]*>([^<]+)</g)].map(
+    ([, level, text]) => `${level} ${text}`,
   );
 }
 
-function listSlideIds(page) {
-  return [...page.matchAll(/<section id="([^"]+)"/g)].map((match) => match[1]);
+function findScene(storyboard, sceneId) {
+  return storyboard.scenes.find((scene) => scene.id === sceneId);
 }
 
-describe('the cover slide', () => {
-  const coverOf = (pullRequestBody) =>
-    findSlide(
-      renderDeck(
-        buildStoryboardForDeck({
-          pullRequest: { ...buildInputs().pullRequest, body: pullRequestBody },
-        }),
-      )['index.html'],
-      'cover',
-    );
+describe('the lesson at the top of the page', () => {
+  const page = renderPage(buildStoryboardForPage());
+  const beforeProof = page.slice(0, page.indexOf('id="proof"'));
 
-  it('says the PR closes the issue its body closes', () => {
-    assert.match(coverOf('Closes #244.\n\nWhy.'), /PR #270 · closes #244/);
+  it('comes before the proof, with its own picture and controls', () => {
+    assert.match(beforeProof, /<h1>Configure a node from its page<\/h1>/);
+    assert.match(beforeProof, /Watch the two-minute lesson/);
+    assert.ok(
+      beforeProof.includes(
+        `<video id="lesson" controls playsinline preload="metadata" poster="${MEDIA}/configure-a-node.poster.png" src="${MEDIA}/configure-a-node.mp4"`,
+      ),
+    );
+    assert.doesNotMatch(beforeProof, /<video[^>]* muted/);
   });
 
-  it('says a Part of PR is only part of its issue', () => {
-    const cover = coverOf('Part of #244.\n\nWhy.');
-    assert.match(cover, /PR #270 · part of #244/);
-    assert.doesNotMatch(cover, /closes/);
+  it('has a button for the start, each step and what to do when it goes wrong', () => {
+    const buttons = [
+      ...beforeProof.matchAll(/data-start="([^"]+)">([^<]+)</g),
+    ].map(([, start, label]) => [start, label]);
+    assert.deepEqual(buttons, [
+      ['0.00', '0:00 Start'],
+      ['30.50', '0:30 1. Choose a level'],
+      ['62.00', '1:02 2. Send it'],
+      ['90.00', '1:30 If something goes wrong'],
+    ]);
+  });
+
+  it('says plainly what does not work yet, when the lesson does', () => {
+    const notice = renderEdited(({ lesson }) => {
+      lesson.notYet = {
+        lead: 'Not switched on yet.',
+        detail: 'The button stays off for now.',
+      };
+    });
+    assert.match(
+      notice,
+      /<div class="notice"><p><strong>Not switched on yet\.<\/strong> The button stays off for now\./,
+    );
+  });
+
+  it('gives the plan’s reason when there is no lesson', () => {
+    const plan = {
+      ...PLAN,
+      lesson: { whyNone: 'Nothing a person does changes.' },
+    };
+    const withoutLesson = renderPage(buildStoryboardForPage({ plan }, null));
+    assert.match(
+      withoutLesson,
+      /<strong>No lesson\.<\/strong> Nothing a person does changes\./,
+    );
+    assert.doesNotMatch(withoutLesson, /id="lesson"/);
+  });
+
+  it('opens an older pull request on the proof, saying it was planned without a lesson', () => {
+    const older = structuredClone(buildStoryboardForPage({}, null));
+    delete older.lesson;
+    for (const scene of older.scenes) delete scene.pageText;
+    const olderPage = renderPage(older);
+    assert.match(olderPage, /No lesson\.<\/strong> .*planned without one/);
+    assert.match(olderPage, /<h2 id="proof">Proof for reviewers<\/h2>/);
+    assert.doesNotMatch(olderPage, /Watch for this/);
   });
 });
 
-describe('the deck page', () => {
-  const storyboard = buildStoryboardForDeck();
-  const files = renderDeck(storyboard);
-  const page = files['index.html'];
-  const slide = (slideId) => findSlide(page, slideId);
+describe('the proof below it', () => {
+  const storyboard = buildStoryboardForPage();
+  const page = renderPage(storyboard);
 
-  it('writes one page and the deck stylesheet it links', () => {
-    assert.deepEqual(Object.keys(files).sort(), ['deck.css', 'index.html']);
-    assert.match(page, /^<!doctype html>/);
-    assert.match(
-      page,
-      /<title>PR #270: Configure a node from its page<\/title>/,
-    );
-    assert.match(page, /<link rel="stylesheet" href="deck.css">/);
-    assert.ok(files['deck.css'].includes('section {'));
-  });
-
-  it('holds the cover first and every scene after, each with its notes in an aside', () => {
-    assert.deepEqual(listSlideIds(page), [
-      'cover',
-      ...storyboard.scenes.map((scene) => scene.id),
+  it('tells the story, shows the evidence, then the rules, the checks, the review and what is next', () => {
+    assert.deepEqual(listHeadings(page), [
+      '1 Configure a node from its page',
+      '2 Proof for reviewers',
+      '3 What changes',
+      '3 The node page shows each line with its cut-off level',
+      `3 ${findScene(storyboard, 'node-configuration').onScreen}`,
+      `3 ${findScene(storyboard, 'configuration-api').onScreen}`,
+      '3 The refusal spec fails before the fix',
+      '3 What keeps it safe',
+      '3 What was checked',
+      '3 What review found',
+      '3 What comes next',
+      '3 Not captured',
     ]);
-    for (const slideId of listSlideIds(page)) {
-      assert.match(
-        slide(slideId),
-        /<aside>[^<]+<\/aside>\n<\/section>$/,
-        slideId,
-      );
-    }
   });
 
-  it('links each screenshot by its media bucket url', () => {
-    const shots = slide('pr-screenshots-nodes-sample-node');
+  it('shows before beside after, each opening its full-size picture', () => {
+    const shots = findPart(
+      page,
+      'The node page shows each line with its cut-off level',
+    );
     for (const name of [
       'desktop-before',
       'phone-before',
       'desktop-after',
       'phone-after',
     ]) {
-      assert.ok(
-        shots.includes(`src="${MEDIA}/nodes-sample-node-${name}.png"`),
-        name,
-      );
+      const url = `${MEDIA}/nodes-sample-node-${name}.png`;
+      assert.ok(shots.includes(`<a href="${url}"><img src="${url}"`), name);
     }
+    assert.match(shots, /<div class="shots desktop pair">/);
   });
 
   it('never draws an empty frame for a picture the evidence lacks', () => {
-    const withoutPhoneBefore = structuredClone(storyboard);
-    withoutPhoneBefore.scenes.find(
-      (scene) => scene.id === 'pr-screenshots-nodes-sample-node',
-    ).content.phone.before = null;
-    const shots = findSlide(
-      renderDeck(withoutPhoneBefore)['index.html'],
-      'pr-screenshots-nodes-sample-node',
-    );
-    assert.equal(countMatches(shots, /<img /g), 3);
-    assert.ok(!shots.includes('src=""'));
-    assert.ok(!page.includes('missing'));
+    const withoutPhoneBefore = renderEdited((edited) => {
+      findScene(
+        edited,
+        'pr-screenshots-nodes-sample-node',
+      ).content.phone.before = null;
+    });
+    assert.equal([...withoutPhoneBefore.matchAll(/<img /g)].length, 3);
+    assert.ok(!withoutPhoneBefore.includes('src=""'));
   });
 
-  it('plays the walkthrough’s mp4 from the bucket on its poster, and links to the player', () => {
-    const walkthrough = slide('node-configuration');
+  it('plays a recording muted, without repeating its chapters as pictures', () => {
+    const recording = findPart(
+      page,
+      findScene(storyboard, 'node-configuration').onScreen,
+    );
+    assert.match(recording, /<video controls muted playsinline/);
+    assert.ok(recording.includes(`src="${WALKTHROUGH_ITEM.files.mp4}"`));
+    assert.ok(recording.includes(`href="${WALKTHROUGH_ITEM.files.player}"`));
+    assert.match(recording, /Plays without sound/);
+    assert.doesNotMatch(recording, /<img /);
+  });
+
+  it('shows a walkthrough’s stills when it has no video', () => {
+    const withoutVideo = renderEdited((edited) => {
+      findScene(edited, 'node-configuration').content.video = null;
+    });
     assert.ok(
-      walkthrough.includes(
-        `<video class="video-frame" src="${WALKTHROUGH_ITEM.files.mp4}" poster="${WALKTHROUGH_ITEM.files.poster}" controls playsinline preload="none"`,
-      ),
-    );
-    assert.ok(
-      walkthrough.includes(`<a href="${WALKTHROUGH_ITEM.files.player}">`),
-    );
-    assert.ok(walkthrough.includes('<li>0:40 Send and wait</li>'));
-  });
-
-  it('plays a walkthrough of any size, since nothing is uploaded with the deck', () => {
-    assert.ok(!page.includes('data-video'));
-    assert.ok(!page.includes('/_blob/'));
-  });
-
-  it('shows the walkthrough’s picture when it has no video', () => {
-    const withoutVideo = structuredClone(storyboard);
-    withoutVideo.scenes.find(
-      (scene) => scene.id === 'node-configuration',
-    ).content.video = null;
-    const walkthrough = findSlide(
-      renderDeck(withoutVideo)['index.html'],
-      'node-configuration',
-    );
-    assert.ok(!walkthrough.includes('<video'));
-    assert.ok(
-      walkthrough.includes(
-        `<img class="video-frame" src="${WALKTHROUGH_ITEM.files.poster}"`,
-      ),
+      withoutVideo.includes(`src="${WALKTHROUGH_ITEM.files.stills[2]}"`),
     );
   });
 
-  it('shows a chapter by its still from the bucket', () => {
-    assert.ok(
-      slide('node-configuration-chapter-2').includes(
-        `src="${WALKTHROUGH_ITEM.files.stills[2]}"`,
-      ),
+  it('says beside a safety rule that it is not proven, and which proof is only planned', () => {
+    const safety = findPart(page, 'What keeps it safe');
+    assert.match(
+      safety,
+      /No contact line is claimed unless the operator saw it/,
+    );
+    assert.match(
+      safety,
+      /operator saw it[^<]* <strong class="unproven">Not proven yet\.<\/strong>/,
+    );
+    assert.match(
+      safety,
+      /node-configurations\.service\.spec\.ts, <strong class="unproven">planned, and not proven at head</,
+    );
+    assert.doesNotMatch(safety, /Where it is proven/);
+    assert.match(safety, /host-four bench run, the bench run on host-four/);
+    const proven = renderEdited((edited) => {
+      const { content } = findScene(edited, 'nothing-sent-unseen');
+      content.isProven = true;
+      content.proofs = content.proofs.filter(({ shownBy }) => shownBy);
+    });
+    assert.doesNotMatch(
+      findPart(proven, 'What keeps it safe'),
+      /unproven|not proven/,
     );
   });
 
-  it('runs the player, with the notes toggle and keys, and prints a slide a page', () => {
+  it('tells the presenter, not the reader, which proofs no capture shows', () => {
+    assert.deepEqual(describeUnmatchedProofs(storyboard), [
+      'Safety item nothing-sent-unseen names node-configurations.service.spec.ts, which no capture on the PR shows, so the page says it is planned and not proven.',
+    ]);
+  });
+
+  it('leaves out a proof the draft already explains, so it is printed once', () => {
+    const explained = structuredClone(storyboard);
+    explained.unprovenProofs = [
+      {
+        proof: 'node-configurations.service.spec.ts',
+        problems: ['it is not at the path named'],
+      },
+    ];
+    assert.deepEqual(describeUnmatchedProofs(explained), []);
+  });
+
+  it('names what was captured before head, and whether it has changed since', () => {
     assert.match(
       page,
-      /<button type="button" data-action="notes" aria-pressed="false">Notes<\/button>/,
+      /Captured earlier, and something they show has changed since: configuration-api at <code>0ld0000<\/code>/,
     );
-    assert.match(
-      page,
-      /\(function runDeckPlayer\(\s*slideWidth,\s*slideHeight,\s*silentSlideMilliseconds,\s*stalledMediaMilliseconds,?\s*\)/,
-    );
-    assert.match(page, /\}\)\(1920, 1080, 4000, 15000\);/);
-    assert.match(page, /@page \{\n {4}size: 1920px 1080px;/);
-    assert.match(page, /break-after: page;/);
-  });
-
-  it('leaves a drag on the walkthrough’s seek bar to the video, never a swipe', () => {
-    assert.match(
-      page,
-      /addEventListener\('pointerdown', \(event\) => \{\n\s*forgetSwipe\(\);\n\s*if \(startsOnVideo\(event\)\) return;/,
-    );
-    assert.match(page, /return Boolean\(event\.target\.closest\('video'\)\);/);
-  });
-
-  it('forgets a press released off the stage, so a later click on the video is never a swipe', () => {
-    assert.match(page, /addEventListener\('pointercancel', forgetSwipe\);/);
-    assert.match(page, /addEventListener\('pointerleave', forgetSwipe\);/);
-  });
-
-  it('leaves the space bar and the arrow keys to a focused video', () => {
-    assert.match(
-      page,
-      /const VIDEO_KEYS = \[' ', 'ArrowLeft', 'ArrowRight'\];/,
-    );
-    assert.match(
-      page,
-      /if \(event\.target\.closest\('video'\)\) return VIDEO_KEYS\.includes\(event\.key\);/,
-    );
-  });
-
-  it('loads the fonts the reel player uses, beside the deck’s headline face', () => {
-    assert.match(
-      page,
-      /family=Inter:[^"]*family=JetBrains\+Mono:[^"]*family=Space\+Grotesk/,
-    );
-  });
-
-  it('marks stale evidence in the footer', () => {
-    assert.match(
-      slide('configuration-api'),
-      /configuration-api, captured at 0ld0000, older than head abc1234/,
-    );
-  });
-
-  it('says evidence captured before head is current when nothing it shows changed since', () => {
     const inputs = buildInputs();
-    const currentPage = renderDeck(
+    const current = renderPage(
       buildStoryboard({
         ...inputs,
         evidence: [API_ITEM],
         changedFilesSinceCapture: { [OLD_COMMIT]: ['docs/Showcase.md'] },
       }),
-    )['index.html'];
+    );
     assert.match(
-      findSlide(currentPage, 'configuration-api'),
-      /configuration-api, captured at 0ld0000; nothing it shows has changed since/,
+      current,
+      /and nothing they show has changed since: configuration-api/,
     );
   });
 
-  it('heads a proof the PR does not show yet as planned', () => {
-    const safety = slide('nothing-sent-unseen');
-    assert.match(safety, /<h3 class="list-title">Planned proof<\/h3>/);
-    assert.match(
-      safety,
-      /node-configurations.service.spec.ts <span class="proof-status">\(not shown on the PR yet\)/,
+  it('says once that everything was captured at head, when it was', () => {
+    const atHead = renderPage(
+      buildStoryboard({ ...buildInputs(), evidence: [RED_GREEN_ITEM] }),
     );
-  });
-
-  it('cites the GitHub gate check on the verified slide', () => {
     assert.match(
-      slide('verified'),
-      /GitHub gate check at abc1234 · Verified locally/,
-    );
-  });
-
-  it('gives a statement slide its class once', () => {
-    assert.match(
-      slide('problem'),
-      /<section id="problem" class="statement dark"/,
+      atHead,
+      /Everything here was captured at <code>abc1234<\/code>/,
     );
   });
 
   it('says an unexpected status in the API table', () => {
-    assert.ok(
-      slide('configuration-api').includes('<td>400, expected 409</td>'),
+    assert.ok(page.includes('<td>400, expected 409</td>'));
+  });
+
+  it('links the gate’s run and the pull request', () => {
+    assert.match(
+      findPart(page, 'What was checked'),
+      /<a href="https:\/\/github.com\/owner\/repo\/actions\/runs\/1\/job\/2">See the run<\/a>/,
+    );
+    assert.match(page, /Back to the pull request<\/a>/);
+  });
+
+  it('says a review stopped at the cap', () => {
+    const capped = renderEdited((edited) => {
+      findScene(edited, 'verified').content.reviewNote =
+        'Review stopped at the round-3 cap';
+    });
+    assert.match(
+      findPart(capped, 'What was checked'),
+      /Review stopped at the round-3 cap\. Its last findings were fixed/,
     );
   });
 
-  it('refuses a storyboard edited past twelve words on screen', () => {
-    const wordy = {
-      ...storyboard,
-      scenes: [
-        {
-          ...storyboard.scenes[0],
-          onScreen:
-            'one two three four five six seven eight nine ten eleven twelve thirteen',
-        },
-      ],
-    };
+  it('refuses a storyboard edited past twelve words in a heading', () => {
     assert.throws(
-      () => renderDeck(wordy),
+      () =>
+        renderEdited((edited) => {
+          edited.scenes[0].onScreen = 'word '.repeat(13).trim();
+        }),
       /more than 12 words on screen: problem/,
     );
   });
-});
 
-describe('the media a deck needs', () => {
-  it('lists each image once, and the walkthrough video', () => {
-    const media = listDeckMedia(buildStoryboardForDeck());
-    assert.equal(media.filter((medium) => medium.role === 'video').length, 1);
-    assert.equal(new Set(media.map((medium) => medium.url)).size, media.length);
-    assert.ok(
-      media.some(
-        (medium) => medium.url === `${MEDIA}/nodes-sample-node-phone-after.png`,
-      ),
-    );
-    assert.ok(
-      media.some((medium) => medium.url === WALKTHROUGH_ITEM.files.stills[1]),
-    );
-  });
-});
-
-describe('escaping', () => {
-  it('escapes markup in slide text', () => {
-    assert.equal(escapeHtml('<b> & </b>'), '&lt;b&gt; &amp; &lt;/b&gt;');
-  });
-});
-
-describe('the answer on a finding card', () => {
-  function renderReviewSlide(answerLead) {
-    const storyboard = buildStoryboardForDeck({
-      comments: buildCommentsAnsweredAs(answerLead),
-    });
-    return findSlide(renderDeck(storyboard)['index.html'], 'review');
-  }
-
-  it('labels a Partly fixed answer with its fix', () => {
-    const slide = renderReviewSlide('**Important, partly fixed.**');
-    assert.match(
-      slide,
-      /<b>Partly fixed:<\/b> The card now reads the revision from the node's state\.<\/p>/,
-    );
-    assert.doesNotMatch(slide, /The answer is not on the PR/);
-  });
-
-  it('labels a Left answer with its reason, not as Declined', () => {
-    const slide = renderReviewSlide('**Important, left.**');
-    assert.match(
-      slide,
-      /<b>Left:<\/b> The card now reads the revision from the node's state\.<\/p>/,
-    );
-    assert.doesNotMatch(slide, /Declined|The answer is not on the PR/);
-  });
-
-  it('says the answer is not on the PR only for a finding with no answer', () => {
-    const comments = buildInputs().comments.filter(
-      (comment) => comment.id !== 3,
-    );
-    const slide = findSlide(
-      renderDeck(buildStoryboardForDeck({ comments }))['index.html'],
-      'review',
-    );
-    assert.match(
-      slide,
-      /<p class="finding-fix">The answer is not on the PR\.<\/p>/,
-    );
-  });
-});
-
-describe('slides edited in the narration step', () => {
-  function renderEdited(editScenes) {
-    const storyboard = structuredClone(buildStoryboardForDeck());
-    editScenes?.(storyboard);
-    return renderDeck(storyboard)['index.html'];
-  }
-
-  it('shows a crop the narration step points at, beside the phone shot', () => {
-    const page = renderEdited((storyboard) => {
-      storyboard.scenes.find(
-        (scene) => scene.id === 'pr-screenshots-nodes-sample-node',
-      ).content.focus = {
+  it('shows a crop the presenter points at in place of the pair', () => {
+    const cropped = renderEdited((edited) => {
+      findScene(edited, 'pr-screenshots-nodes-sample-node').content.focus = {
         url: 'crops/nodes-sample-node-card.png',
         alt: 'The Configuration card',
         label: 'After: the Configuration card',
       };
     });
-    const slide = findSlide(page, 'pr-screenshots-nodes-sample-node');
-    assert.match(slide, /After: the Configuration card/);
-    assert.match(slide, /src="crops\/nodes-sample-node-card.png"/);
-    assert.equal(countMatches(slide, /<img /g), 2);
+    const shots = findPart(
+      cropped,
+      'The node page shows each line with its cut-off level',
+    );
+    assert.match(shots, /After: the Configuration card/);
+    assert.equal([...shots.matchAll(/<img /g)].length, 2);
   });
 
-  it('says on the cover’s notes which images were made elsewhere, apart from what changed since capture', () => {
-    const page = renderEdited((storyboard) => {
-      storyboard.stale = [{ id: 'loading-state', isReadyMade: true }];
-      storyboard.readyMade = [
-        { id: 'loading-state', commit: '0ddc0de', isStale: true },
-      ];
+  it('says which images were made elsewhere, apart from what was captured', () => {
+    const madeElsewhere = renderEdited((edited) => {
+      const scene = findScene(edited, 'pr-screenshots-nodes-sample-node');
+      Object.assign(scene.evidence[0], {
+        isReadyMade: true,
+        isStale: true,
+        isCapturedAtHead: false,
+        commit: '0ddc0de',
+      });
     });
     assert.match(
-      page,
-      /Made elsewhere, not captured by ptah: loading-state \(posted at 0ddc0de/,
+      madeElsewhere,
+      /Made elsewhere, not captured by ptah: pr-screenshots \(posted at 0ddc0de, and what it shows may have changed since\)/,
     );
-    assert.doesNotMatch(page, /Changed since capture/);
+    assert.doesNotMatch(
+      madeElsewhere,
+      /Captured earlier[^.]*pr-screenshots|Everything here was captured/,
+    );
   });
 
-  it('labels ready-made images as made elsewhere, whole or cropped, and never as captured at a commit', () => {
-    const markReadyMade = (storyboard) => {
-      const scene = storyboard.scenes.find(
-        ({ id }) => id === 'pr-screenshots-nodes-sample-node',
+  it('never says ready-made images were captured at head when there is nothing else', () => {
+    const onlyMadeElsewhere = renderEdited((edited) => {
+      const scene = findScene(edited, 'pr-screenshots-nodes-sample-node');
+      Object.assign(scene.evidence[0], {
+        isReadyMade: true,
+        isStale: false,
+        isCapturedAtHead: true,
+        commit: HEAD,
+      });
+      edited.scenes = [edited.scenes[0], scene];
+      edited.lesson = { whyNone: null };
+    });
+    assert.match(
+      onlyMadeElsewhere,
+      /Made elsewhere, not captured by ptah: pr-screenshots \(posted at/,
+    );
+    assert.doesNotMatch(
+      onlyMadeElsewhere,
+      /captured at <code>|Captured earlier/,
+    );
+  });
+
+  it('labels ready-made images as made elsewhere, whole, cropped or alone', () => {
+    const renderShots = (change) =>
+      findPart(
+        renderEdited((edited) => {
+          const { content } = findScene(
+            edited,
+            'pr-screenshots-nodes-sample-node',
+          );
+          Object.assign(content, { isReadyMade: true, ...change });
+        }),
+        'The node page shows each line with its cut-off level',
       );
-      scene.content.isReadyMade = true;
-      Object.assign(scene.evidence[0], { isReadyMade: true, isStale: false });
-      return scene;
-    };
-    const findShots = (page) =>
-      findSlide(page, 'pr-screenshots-nodes-sample-node');
-
-    const whole = findShots(renderEdited(markReadyMade));
-    assert.match(whole, /Before · made elsewhere/);
-    assert.match(whole, /After · made elsewhere/);
-    assert.match(whole, /pr-screenshots, made elsewhere, posted at/);
-    assert.doesNotMatch(whole, /captured at/);
-
-    const cropped = findShots(
-      renderEdited((storyboard) => {
-        markReadyMade(storyboard).content.focus = {
-          url: 'crops/card.png',
-          alt: 'The card',
-          label: 'After: the card',
-        };
-      }),
-    );
-    assert.match(cropped, /After: the card · made elsewhere/);
-
-    const alone = findShots(
-      renderEdited((storyboard) => {
-        markReadyMade(storyboard).content.hasBefore = false;
-      }),
-    );
-    assert.match(alone, /<p class="side-label">Made elsewhere<\/p>/);
+    const whole = renderShots({});
+    assert.match(whole, />Before, made elsewhere</);
+    assert.match(whole, />After, made elsewhere, on a phone</);
+    const focus = { url: 'crops/a.png', alt: 'A card', label: 'After: a card' };
+    assert.match(renderShots({ focus }), />After: a card, made elsewhere</);
+    const alone = renderShots({ hasBefore: false });
+    assert.match(alone, />Made elsewhere</);
+    assert.doesNotMatch(alone, /As it is now/);
   });
 
-  it('ends a long finding at a sentence', () => {
-    const page = renderEdited((storyboard) => {
-      const [finding] = storyboard.scenes.find((scene) => scene.id === 'review')
-        .content.findings;
-      finding.fix =
-        'The card now reads the revision from the node state. It also refetches every send whenever the socket brings a new outcome, so a stale list never shows after a reconnect or a reload of the page.';
+  it('escapes markup in what it shows', () => {
+    assert.equal(escapeHtml('<b> & </b>'), '&lt;b&gt; &amp; &lt;/b&gt;');
+    const page = renderEdited((edited) => {
+      edited.title = 'Show <script> tags';
     });
-    assert.match(
-      findSlide(page, 'review'),
-      /<b>Fixed:<\/b> The card now reads the revision from the node state\.<\/p>/,
-    );
-  });
-
-  it('says on the cover where the story came from', () => {
-    const withPlan = renderEdited();
-    assert.match(
-      findSlide(withPlan, 'cover'),
-      /from the showcase plan on #244 and the evidence/,
-    );
-    const withoutPlan = renderEdited((storyboard) => {
-      storyboard.issue = null;
-    });
-    assert.match(
-      findSlide(withoutPlan, 'cover'),
-      /from the PR body and the evidence/,
-    );
-  });
-
-  it('says a review stopped at the cap, and links the gate run', () => {
-    const page = renderEdited((storyboard) => {
-      storyboard.scenes.find(
-        (scene) => scene.id === 'verified',
-      ).content.reviewNote = 'Review stopped at the round-3 cap';
-    });
-    const slide = findSlide(page, 'verified');
-    assert.match(slide, /<b>Review stopped at the round-3 cap\.<\/b>/);
-    assert.match(
-      slide,
-      /<a href="https:\/\/github.com\/owner\/repo\/actions\/runs\/1\/job\/2">See the run<\/a>/,
-    );
+    assert.match(page, /<h1>Show &lt;script&gt; tags<\/h1>/);
   });
 });
 
-describe('a terminal slide', () => {
-  function renderTerminalSlide(files) {
-    const storyboard = buildStoryboard(
+describe('what review found', () => {
+  function renderReview(comments) {
+    return findPart(
+      renderPage(buildStoryboardForPage({ comments })),
+      'What review found',
+    );
+  }
+
+  it('gives each finding with its answer', () => {
+    assert.match(
+      renderReview(buildCommentsAnsweredAs('**Important, partly fixed.**')),
+      /<strong>Partly fixed:<\/strong> The card now reads the revision from the node's state\./,
+    );
+    assert.match(
+      renderReview(buildCommentsAnsweredAs('**Important, left.**')),
+      /<strong>Left:<\/strong>/,
+    );
+  });
+
+  it('says so when a finding has no answer', () => {
+    const comments = buildInputs().comments.filter(
+      (comment) => comment.id !== 3,
+    );
+    assert.match(renderReview(comments), /The answer is not on the PR\./);
+  });
+});
+
+describe('a terminal recording', () => {
+  function buildTerminalStoryboard(files) {
+    return buildStoryboard(
       buildInputs({
         evidence: [{ ...TERMINAL_ITEM, files }],
         evidenceData: { [TERMINAL_ITEM.files.data]: TERMINAL_SESSION },
       }),
     );
-    return {
-      slide: findSlide(renderDeck(storyboard)['index.html'], 'agent-update'),
-      media: listDeckMedia(storyboard),
-    };
   }
 
-  it('plays the session’s mp4 on its last screen, beside the command and how it ended', () => {
-    const { slide, media } = renderTerminalSlide(TERMINAL_ITEM.files);
+  it('plays muted, with its command and how it ended', () => {
+    const page = renderPage(buildTerminalStoryboard(TERMINAL_ITEM.files));
     assert.match(
-      slide,
-      new RegExp(
-        `<video[^>]+src="${TERMINAL_ITEM.files.mp4}" poster="${TERMINAL_ITEM.files.poster}"`,
-      ),
+      page,
+      new RegExp(`<video controls muted[^>]+src="${TERMINAL_ITEM.files.mp4}"`),
     );
-    assert.match(
-      slide,
-      /<p class="command">\$ tools\/agent-update.sh --dry-run<\/p>/,
-    );
-    assert.match(slide, /Exited 0/);
-    assert.match(slide, new RegExp(`href="${TERMINAL_ITEM.files.player}"`));
-    assert.deepEqual(
-      media.map((medium) => medium.role),
-      ['image', 'video'],
-    );
+    assert.match(page, /<code>\$ tools\/agent-update.sh --dry-run<\/code>/);
+    assert.match(page, /Exited 0/);
   });
 
   it('shows the still and the end of the transcript when there is no video', () => {
-    const { slide } = renderTerminalSlide({
-      ...TERMINAL_ITEM.files,
-      mp4: undefined,
-    });
-    assert.doesNotMatch(slide, /<video/);
-    assert.match(
-      slide,
-      new RegExp(
-        `<img class="video-frame" src="${TERMINAL_ITEM.files.poster}"`,
-      ),
+    const page = renderPage(
+      buildTerminalStoryboard({ ...TERMINAL_ITEM.files, mp4: undefined }),
     );
+    assert.doesNotMatch(page, /<video/);
+    assert.ok(page.includes(`src="${TERMINAL_ITEM.files.poster}"`));
     assert.match(
-      slide,
-      /<pre class="transcript">\$ tools\/agent-update.sh --dry-run\nnow 1.3.0<\/pre>/,
+      page,
+      /<pre>\$ tools\/agent-update.sh --dry-run\nnow 1.3.0<\/pre>/,
     );
+  });
+});
+
+describe('the media the page needs', () => {
+  it('lists each file once, the lesson’s first', () => {
+    const media = listDeckMedia(buildStoryboardForPage());
+    assert.deepEqual(
+      media.slice(0, 2).map(({ url }) => url),
+      [`${MEDIA}/configure-a-node.poster.png`, `${MEDIA}/configure-a-node.mp4`],
+    );
+    assert.equal(media.filter(({ role }) => role === 'video').length, 2);
+    assert.equal(new Set(media.map(({ url }) => url)).size, media.length);
+  });
+
+  it('names a picture shrunk to fit until it is cropped', () => {
+    const storyboard = structuredClone(buildStoryboardForPage());
+    const listSceneIds = () =>
+      listPicturesToCrop(storyboard).map(({ sceneId }) => sceneId);
+    assert.deepEqual(listSceneIds(), ['pr-screenshots-nodes-sample-node']);
+    findScene(storyboard, 'pr-screenshots-nodes-sample-node').content.focus =
+      {};
+    assert.deepEqual(listSceneIds(), []);
   });
 });

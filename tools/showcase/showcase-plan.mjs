@@ -1,3 +1,4 @@
+import { checkLesson, renderPlannedLesson } from './plan-lesson.mjs';
 import { parseCommandLines } from './typed-steps.mjs';
 
 export const PLAN_MARKER = '<!-- showcase-plan -->';
@@ -79,6 +80,7 @@ const PLAN_KEYS = [
   'models',
   'noShowcase',
   'story',
+  'lesson',
   'evidence',
   'buildObligations',
 ];
@@ -147,6 +149,7 @@ export function validatePlan(plan) {
     ...checkKindOfWork(plan),
     ...checkModels(plan.models),
     ...checkStory(plan.story),
+    ...checkLesson(plan.lesson),
     ...checkEvidenceList(plan),
     ...checkBuildObligations(plan.buildObligations),
   ];
@@ -501,6 +504,7 @@ function renderShowcase(plan) {
     `For ${plan.audience}. Decided before building, so the implementation builds what the evidence needs.`,
     renderStory(plan.story),
     ...renderCycle(plan),
+    ...renderPlannedLesson(plan.lesson),
     '### Evidence',
     renderEvidenceTable(plan.evidence),
     '### Capture now',

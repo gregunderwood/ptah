@@ -19,6 +19,9 @@
     "change": "The boxes are listed with their status.",
     "why": "A box left waiting is noticed."
   },
+  "lesson": {
+    "whyNone": "Nobody uses this app: it only shows a slow start."
+  },
   "evidence": [
     {
       "id": "boxes-listed",

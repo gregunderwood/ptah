@@ -15,9 +15,10 @@ Four pieces make a showcase, each run by a skill:
 3. **Review**: `ptah:review-round` checks the evidence against the plan. Missing planned evidence
    is important, and evidence that shows wrong behaviour is blocking. The reviewer may add items
    to the plan.
-4. **Present**, after review: `ptah:present` builds a deck from the plan and the evidence,
-   publishes it to the PR's media folder, and posts its link on the PR. The same storyboard also
-   renders to a reel that plays by itself.
+4. **Present**, after review: `ptah:present` builds one page from the plan and the evidence,
+   publishes it to the PR's media folder, and puts its link in the PR's description. It opens on a
+   short [lesson](#the-lesson) for somebody new, with the reviewer's proof below it. The same
+   storyboard also renders to a reel that plays by itself.
 
 Every tool is `ptah <command>`, from the ptah tools installed once per machine, run in the
 project's checkout. Each reads the project's adapter, `ptah.config.json` or `ptah.config.mjs` at
@@ -45,7 +46,7 @@ its own item. A project captures only the kinds its adapter lists in `evidenceKi
 ## The plan
 
 `ptah:plan-showcase` posts one comment on the issue. It starts with the marker
-`<!-- showcase-plan -->`, then the readable sections (the story, the cycle, the evidence table,
+`<!-- showcase-plan -->`, then the readable sections (the story, the cycle, the lesson, the evidence table,
 what to capture now, the build obligations), then a fenced block tagged `json showcase-plan`
 holding:
 
@@ -64,6 +65,14 @@ holding:
     "before": "…pain before…",
     "change": "…what changes…",
     "why": "…why it matters…"
+  },
+  "lesson": {
+    "audience": "who it teaches",
+    "outcome": "what they will be able to do",
+    "words": ["up to three words to explain first"],
+    "steps": ["what a person does", "in order"],
+    "script": "<walkthroughs.folder>/<name>.lesson<walkthroughs.suffix>",
+    "app": "left out, the default app"
   },
   "evidence": [
     {
@@ -92,6 +101,10 @@ holding:
 | `scenario-comparison` | `{ "scenarios": ["cold-start"] }`, names of files in the adapter's `scenarios.folder`                                             |
 | `event-timeline`      | `{}` for now, described in `proves` and `setup`                                                                                   |
 | `terminal`            | `{}` for a typed session, or `{ "steps": ["say …", "timelapse …"] }` for a plain command's lines; `setup` names the command       |
+
+`lesson` may instead be `{ "whyNone": "one sentence" }`, when a person does nothing differently.
+`check` and `post` ask every plan with a showcase for one or the other. A plan posted before
+lessons still reads, and its PR is still captured and presented, with no lesson.
 
 Three conventions the format leaves to prose:
 
@@ -134,7 +147,8 @@ ptah plan read <issue>               # prints the issue's plan as JSON
 - **Both halves of the comment are rendered from the JSON**, so they cannot disagree. Change the
   plan by changing the file and posting again, never by editing the comment.
 - **The check refuses** an unknown kind, a missing field, a plan without `kindOfWork` or `models`
-  or with a model other than `sonnet` or `opus`, a docs-only plan with a showcase, an id that is
+  or with a model other than `sonnet` or `opus`, a showcase with no `lesson` nor a reason for none, a
+  lesson that names an issue, a commit or a test, a docs-only plan with a showcase, an id that is
   not kebab-case or is repeated, a key the plan does not take, a screenshot page written as a route
   pattern, a kind the adapter's `evidenceKinds` leaves out, an `app` the adapter does not name or on
   a kind that takes none, an app with no start command for screenshots or API examples, and a
@@ -198,7 +212,7 @@ the command for each, at any point in review. The manifest lives only in the che
 captured, so `present` elsewhere reads the same items back from the PR's marked comments.
 
 A Screenshots comment carries its plan item's id in its marker, `<!-- pr-screenshots:<id> -->`, and
-a walkthrough recorded for a plan item names it in its section, so a deck built from comments reads
+a walkthrough recorded for a plan item names it in its section, so a page built from comments reads
 the same ids as one built from the manifest. An older unnamed `<!-- pr-screenshots -->` comment is
 still read, as the item `pr-screenshots`, matched to plan items by page; a page it shares with a
 capture under its plan item's id, as after a reshoot from the plan, is dropped from it, so the page
@@ -244,7 +258,7 @@ ptah screenshots --images dist/refused --item users-refused 138   # images shot 
   `<page>-<desktop|phone>-<before|after>.png`, with the page's slashes as dashes, such as
   `users-ada-phone-after.png`. An `after-only` item needs no `before`. A missing image, one that is
   a link, over 10 MB or not a whole PNG, one shot given for both widths, or a picture the item does not
-  have is refused by name, and nothing is posted. The comment, the manifest, the deck and the reel say
+  have is refused by name, and nothing is posted. The comment, the manifest, the page and the reel say
   the images were made elsewhere, never which commit, clock or colour scheme they show, since ptah
   cannot know.
 - **`details.clock` sets the time an item is shot at**, a date and time with its UTC offset, such as
@@ -360,8 +374,8 @@ ptah video 164 [spec...]                  # the end-to-end specs at test speed
 - **A walkthrough whose setup needs the project's own fixtures** passes its own `test`, or calls
   `recordWalkthrough(page, browser, script)` from one. `PTAH_WALKTHROUGH_TEMPO=present` records
   at the slower presenting tempo.
-- **`ptah/...` resolves to this machine's install in what `ptah walkthrough` runs**, and in any other
-  command run as `ptah exec -- <command>`. It needs Node 22.15 or later. The ptah README's "Scripts
+- **`ptah/...` resolves to this machine's install in what `ptah walkthrough` and `ptah lesson` run**,
+  and in any other command run as `ptah exec -- <command>`. It needs Node 22.15 or later. The ptah README's "Scripts
   that import ptah" says how to keep these files out of a CI typecheck.
 - **The adapter's `walkthroughs.record` runs them.** It gets the script paths as arguments, with
   `FFMPEG` and `PTAH_RECORDINGS_FOLDER` set, and is usually `npx playwright test --config <its
@@ -416,13 +430,14 @@ steps, and [the lines given to a plain command](#lines-for-a-plain-command).
 - **A step is held until its line has been said**, as in `ptah demo`: the frame stops while the
   caption is still shown, so no line is cut or runs into the next. A sped-up wait stays sped up,
   under its line. The captions file, the chapters and the length are moved to match.
-- **The voice is added at capture**, so the player page, the mp4 and the deck all have it.
+- **The voice is added at capture**, so the player page and the mp4 have it. On the presentation's
+  page a recording starts muted, since only the lesson is there to be listened to.
   A clip is named by a hash of its words and voice and kept in
   `dist/showcase/<pr>/spoken-captions/`, so a recapture during review voices only captions whose
   words changed.
 - **A capture speaks only in a voice somebody chose.** With neither the adapter's
   `narration.provider` nor `PTAH_NARRATION_PROVIDER` set, the video is silent and the run says which
-  to set, since the default voice is paid. A deck, a reel and a demo still use that default.
+  to set, since the default voice is paid. A reel and a demo still use that default.
 - **A video with no lines warns**, saying where to add them.
 - **A capture never fails for want of a voice.** When any caption cannot be voiced, as with an
   expired AWS sign-in, the run warns and posts the video silent, with its captions. Run it again
@@ -701,14 +716,14 @@ agents reach capture together, the tools queue instead of refusing.
 
 ## Where PR media is stored
 
-Screenshots, GIFs, mp4s, players and decks go to an S3 bucket and are served from S3's own HTTPS
+Screenshots, GIFs, mp4s, players and presentations go to an S3 bucket and are served from S3's own HTTPS
 address. Nothing is committed to git.
 
 - **The adapter's `media` names the bucket's CloudFormation stack, its region and the AWS
   profile.** `ptah media-deploy` creates or updates it from ptah's template.
 - **Each repo uploads under its own prefix**, `pr/<repository>` unless `media.prefix` says
   otherwise, so PR numbers from different repos never share a folder. Each run uploads to
-  `<prefix>/<pr>/<commit>-<time>/`, never replacing a file. A PR's deck is the one exception: it
+  `<prefix>/<pr>/<commit>-<time>/`, never replacing a file. A PR's presentation is the one exception: it
   lives in `<prefix>/<pr>/deck/` with `no-cache`, so a rerun replaces it under the same URL.
 - **A lifecycle rule deletes media `media.retentionDays` days after upload**, 180 by default.
 - **The media is public by URL**, since GitHub fetches comment images through its own proxy.
@@ -716,27 +731,138 @@ address. Nothing is committed to git.
 - **Uploading needs AWS credentials.** Sign in with `aws login`; the tools use `media.profile`
   unless `AWS_PROFILE` is set.
 
+## The lesson
+
+```bash
+ptah lesson --local [name]                # records, voices and renders it, into dist/showcase/local/lesson/; posts nothing
+ptah lesson <pr>                          # the same for the plan's lesson, uploaded and posted on the PR
+ptah lesson packet <pr>                   # what a newcomer is given: the lesson's pictures and words, and nothing else
+ptah lesson answer <pr> <answer.json>     # judges what they wrote, and records it on the PR
+```
+
+A lesson is one spoken video, three minutes at most, that teaches somebody who has never seen the
+project one task. Its steps are taught in full, once, and it says nothing a viewer would need the
+code or the issue to follow.
+
+Its script sits beside the walkthroughs, as `<name>.lesson<walkthroughs.suffix>`, and is played by the
+same `walkthroughs.record` command, so a project that records walkthroughs needs no new section:
+
+```js
+import { lesson, line, outline, press, step, typeText } from 'ptah/lesson';
+
+lesson({
+  name: 'add-a-note',
+  title: 'Add a note to your list',
+  startAt: '/notes',
+  outcome: 'In the next minute, you’ll learn how to add a note to your list.',
+  words: [
+    {
+      word: 'A note',
+      meaning: 'One thing to remember.',
+      say: 'A note is one thing to remember.',
+    },
+  ],
+  overview: 'It takes two steps. Type the note. Then add it.',
+  steps: [
+    step('Type the note', 'in the field under the list', [
+      line('Under the list, type the note. We’ll type: Mend the trellis.', [
+        typeText(newNoteField, 'Mend the trellis', { at: 'Mend' }),
+      ]),
+    ]),
+    step('Add it', 'and see it join the list', [
+      line('Now press Add note.', [press(addNoteButton)]),
+      line('And there it is, at the end of the list.', [
+        outline(lastNote, { at: 'there' }),
+      ]),
+    ]),
+  ],
+  trouble: [
+    line('If nothing is added, the field was empty.', [
+      outline(newNoteField, { at: 'field' }),
+    ]),
+  ],
+  recap: 'So: type the note. Then add it.',
+});
+```
+
+- **It always runs in one order**: what you will learn, the words to know, the steps in short, each
+  step, what to do when it goes wrong, and a recap. `notYet` adds a plain notice before the first step
+  when part of it does not work yet, and the page shows it too.
+- **The words are written first, and the picture is made to fit them.** Each `line` is a sentence or two
+  about one thing, voiced as one clip. An action happens on the words its `at` names: `outline` draws
+  round what is being named, `typeText` types, `choose` picks from a list, `change` runs what something
+  outside the page would do, and `goTo` opens an address. `press` waits until its line has been said,
+  then shows what the press did. `runCommand` draws a terminal, alone on its line.
+- **The camera moves by itself** to what a line is about, and cuts to the whole page when a press opens
+  another page or a dialog. `line(say, actions, { wholePage: true })` keeps it back.
+- **The sentence being said is always on screen**, in a bar under the picture, beside the step it
+  belongs to. One too long for the bar is refused. The title shows alone, unspoken, for a moment first,
+  so a browser's own controls cover no words before the video plays.
+- **A lesson is refused** when it would run past three minutes, when a line or a card names an issue, a
+  pull request, a commit or a test, and when an action is timed to words its line never says.
+- **It has to be spoken.** With no voice named in `narration.provider` or `PTAH_NARRATION_PROVIDER` it
+  stops and says so. Its clips are kept as the captured videos' are, so recording it again voices only
+  lines whose words changed.
+- **When a word is said is worked out from the pauses in its clip**, since a voice on this machine does
+  not say. It is usually within a fifth of a second, so time an action to a phrase that starts a
+  clause where it must be exact.
+
+### The newcomer check
+
+A lesson is ready when somebody who has only the lesson can say how to do the task.
+`ptah lesson packet` makes a folder with pictures of every line, the words said, and an answer to
+fill in. Give that folder, and nothing else, to a fresh reader: a person new to the project, or an
+agent started with no other context.
+
+They write, for each numbered step, every thing they would press, choose or type, in order, by the
+words on the screen. `ptah lesson answer` sets that beside what the lesson itself presses and types,
+and fails an answer that leaves one out, puts one out of order or stays vague. It also fails a reader
+who could not do it, met a word they did not understand, or lost the thread.
+
+- **It checks names and order, and nothing else.** Whether the reader understood why is for a person
+  to judge, so the PR comment sets the lesson's own names beside the reader's words, step by step.
+- **A control goes by the words a reader can see on it or beside it.** Text hidden for screen readers
+  and the words an icon font turns into a picture do not count.
+- **An icon with no words is named by calling it an icon**, or by a telling word of its label, so “the
+  menu icon” is right for a button labelled “Open menu”. That it is the right icon is not checked, so
+  the comment gives its label for you to compare.
+- **A field with no words to see, or an icon with no label, is not checked**, and the comment
+  marks it so. A lesson with nothing to check never passes.
+- **An answer in another form than the packet shows is refused**, and nothing is saved or posted.
+- **What would only have helped them fails nothing.** It is printed, and shown on the PR, for you to
+  judge.
+- **The answer is about one video**, so a lesson recorded again is checked again. `ptah present
+publish` waits for a pass.
+
 ## Presenting a PR
 
 ```bash
-ptah present <pr> [--fresh]          # checks, then writes the storyboard and the deck page
-ptah present publish --local <pr>    # voices and renders the deck page again; uploads nothing
-ptah present publish <pr>            # voices, renders, uploads to the PR's deck/ folder and puts it in the PR's description
+ptah present <pr> [--fresh]          # checks, then writes the storyboard and the page
+ptah present publish --local <pr>    # renders the page again; uploads nothing
+ptah present publish <pr>            # checks a newcomer followed the lesson, renders, uploads to the PR's deck/ folder and puts it in the PR's description
 ptah present stale <pr>              # lists stale evidence with the commands that capture it again
-ptah present offline <stub.json>     # builds the storyboard and deck from a stub PR and manifest, touching neither GitHub nor S3
+ptah present offline <stub.json>     # builds the storyboard and page from a stub PR and manifest, touching neither GitHub nor S3
 ```
 
+- **The page opens on the lesson**, with a button for the start, each step and what to do when it goes
+  wrong, and a plain notice of anything that does not work yet. Playing the lesson plays nothing
+  else. With no lesson it says so, with the plan's reason, and opens on the proof.
+- **"Proof for reviewers" is below it, under its own heading**: what changes, before and after side
+  by side, the recordings, which start muted, the API and test tables, one table of safety rules
+  with the proof of each, or that it is not proven yet, what was checked, what review found and what
+  comes next. Each picture is shown whole, however tall, and opens at full size. An issue number, a commit or a test's name appears only there.
+- **`publish` refuses a lesson nobody new has followed**, and a plan whose lesson is not on the PR.
 - **It runs only once review has ended, with the gate green at head**: the check named
   `gate.checkName` must have passed on GitHub at the PR's head.
 - **The presenter's words go in `dist/showcase/<pr>/narration.json`**, never in the storyboard.
-- **`--draft` builds it before review ends**, and `publish --draft <pr>` uploads its page, unvoiced,
-  to the PR's `deck-draft/` folder, posting nothing.
+- **`--draft` builds it before review ends**, and `publish --draft <pr>` uploads its page to
+  the PR's `deck-draft/` folder, posting nothing.
 - **The storyboard** follows one arc: Problem, Change, See it (screenshots, walkthroughs, terminal
   sessions), Under the hood (API examples), Proof (red-green, the safety invariant, the gate and the
   other checks under "Verified locally", bench runs marked), Hardened in review, and What's next
   ("After merge").
 - **A scene with no evidence is left out, never faked.** Planned items nothing captured, and
-  captures no slide could be made from, are listed as left out, each with why.
+  captures nothing could be shown from, are listed on the page as not captured, each with why.
 - **A Verified locally bullet that opens by saying its check was not made is never shown as
   verified**, such as "Not run on a real host", "The phone layout was not checked" or "I could not
   test on hardware". It is printed instead. A bullet whose check ran stays, even if it goes on to
@@ -754,7 +880,7 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
   - **A bench run**, on the host it names, written in the form below.
 - **A proof that ran and failed is shown as failed**, never planned or proven: a scenario that fails
   or does not play at head, a current recording whose command exited with anything but 0, or a run by
-  hand that states `failed`. The slide is headed "Proof failed" and the narration says why.
+  hand that states `failed`. The page says so beside the rule and the proof, with why.
 - **Everything a proof names must have passed.** That is every host, scenario, recording and spec that
   the PR has evidence for or the adapter lists, wherever the proof says its name, after the colon
   and beside a recording's id included. One that failed fails the proof. Separate several runs with
@@ -778,13 +904,15 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
   all, a pass in the comparison included. The draft names each of those, with the form to write.
   Below a fence, `<pre>`, `<details>` or comment that is never closed, a failed run is still heard and
   a pass never counts.
-- **Every full-page screenshot and terminal recording is listed as too small to read** until
-  `narration.json` points its slide at a crop in the deck's `crops/` folder: `content.focus` for a
+- **A planned proof the PR has no evidence for is printed too**, so the presenter can capture it or
+  leave it. The page calls it planned, and its rule not proven yet.
+- **Every full-page screenshot and terminal recording is listed as shrunk to fit** until
+  `narration.json` points the page at a crop in its `crops/` folder: `content.focus` for a
   screenshot, `content.picture` for a recording.
 - **`offline`** takes a JSON file naming `pullRequest` (number, title, body, headSha, headBranch,
   url), `plan` and `manifest` (files beside it), and `comments`. A relative media path in the
-  manifest is read from the deck's folder, as the page loads it.
-- **The deck is linked from the PR's description**, in a `## Presentation` section between
+  manifest is read from the page's folder, as the page loads it.
+- **The page is linked from the PR's description**, in a `## Presentation` section between
   `<!-- showcase-presentation:start sha256=… -->` and `<!-- showcase-presentation:end -->`, before
   `## What changed`. With no such heading it goes before the first heading, and with none at the end.
   A rerun replaces the section where it is and nothing else. Headings in code, comments, quotes and
@@ -792,27 +920,10 @@ ptah present offline <stub.json>     # builds the storyboard and deck from a stu
 - **A section ptah cannot prove is its own is left alone.** It replaces what is between one start
   marker and one end marker only when that still matches the checksum in the start marker, which
   an edit breaks and a release that words the section differently does not. Otherwise it changes
-  nothing, says what to repair and exits with a failure, with the deck already published. A section
-  with no markers is replaced only when a line of it opens with a link to this PR's own deck.
-
-### Listening to a deck
-
-- **Listen** reads the slide's introduction, then plays its video. **Play all** does the same for
-  every slide, and turns a slide only once its video has ended.
-- **The introduction always comes first, with the video still**, so two voices never overlap. A
-  video started by hand cuts it short. A video with no voice plays after it too, with its captions.
-- **The introduction says what to watch for, not what happens**: the video says that itself.
-- **The first press readies every video's sound**, since Safari wants a press for each. Where a browser
-  still blocks a video's sound, the video plays muted with its captions and a **Tap for sound** button.
-- **A video that is missing, or makes no progress for 15 seconds, is skipped with a message**, so Play
-  all never waits on it for ever. One paused by hand is left alone.
-
-### Spoken narration
-
-`publish` and `publish --local` voice each scene's narration in the voice the adapter's
-`narration.provider` names, as [Voices](#voices) describes: Amazon Polly's Ruth, by default. A
-clip is named by a hash of its words and its voice, so publishing again voices only slides whose
-words changed, and changing the voice voices every slide again. Muted, it is the same deck.
+  nothing, says what to repair and exits with a failure, with the page already published. A section
+  with no markers is replaced only when a line of it opens with a link to this PR's own page.
+- **Presentations published before lessons were slide decks.** Each is a page of its own under the same
+  URL, and stays as it was until its PR is published again.
 
 ## A reel that plays by itself
 
@@ -823,15 +934,16 @@ ptah reel --comment-on <other> <pr>   # posts it on another PR
 ```
 
 A 1920 × 1080, 30 fps mp4 of about one to two minutes, made from the storyboard with
-`narration.json` applied and narrated by the deck's clips. A video that speaks its own captions is
+`narration.json` applied, each scene's narration voiced in the adapter's voice. A video that speaks its own captions is
 heard in its own voice instead. It stays under two minutes, keeping the
 title, the story, the first walkthrough and the end card, then the rest by priority. It needs the
 system ffmpeg and ffprobe, and refuses a storyboard not built at the PR's head.
 
 ## Voices
 
-The deck, the reel, `ptah demo` and the videos captured for a PR are voiced through one choice, the
-adapter's `narration.provider`. Left unset, captures stay silent, while the rest use Polly:
+The lesson, the reel, `ptah demo` and the videos captured for a PR are voiced through one choice, the
+adapter's `narration.provider`. Left unset, captures stay silent, a lesson is refused, and the rest
+use Polly:
 
 | `provider`     | The voice                                                                                              | Cost                                                              |
 | -------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |

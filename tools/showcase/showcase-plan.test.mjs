@@ -403,7 +403,7 @@ describe('validatePlan', () => {
       evidence: [buildScreenshots({ setpu: 'oops' })],
     });
     assert.deepEqual(validatePlan(plan), [
-      'the plan has captureNow, but takes only version, issue, audience, kindOfWork, models, noShowcase, story, evidence, buildObligations',
+      'the plan has captureNow, but takes only version, issue, audience, kindOfWork, models, noShowcase, story, lesson, evidence, buildObligations',
       'story has moral, but takes only before, change, why',
       'evidence[0] (configuration-card) has setpu, but takes only id, kind, app, proves, setup, capture, details',
     ]);

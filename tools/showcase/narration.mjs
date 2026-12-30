@@ -50,7 +50,7 @@ export function readNarratedStoryboard({ storyboard, narration }) {
 
 export function describeOrphanedEdits(orphanedEdits) {
   if (orphanedEdits.length === 0) return null;
-  return `${NARRATION_FILE} has edits for scenes the storyboard no longer has, so no slide shows them: ${orphanedEdits.join(', ')}. Move each to its scene's new id, or delete it.`;
+  return `${NARRATION_FILE} has edits for scenes the storyboard no longer has, so none of them is shown: ${orphanedEdits.join(', ')}. Move each to its scene's new id, or delete it.`;
 }
 
 export function warnOfOrphanedEdits({ storyboard, orphanedEdits }) {
@@ -65,7 +65,10 @@ function applySceneEdit(scene, edit) {
     ...scene,
     ...(edit.narration === undefined
       ? {}
-      : { narration: limitNarration(edit.narration) }),
+      : {
+          narration: limitNarration(edit.narration),
+          pageText: limitNarration(edit.narration),
+        }),
     ...(edit.onScreen === undefined ? {} : { onScreen: edit.onScreen }),
     content: { ...scene.content, ...edit.content },
   });

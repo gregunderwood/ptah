@@ -12,7 +12,7 @@ import {
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
-import { escapeHtml } from './deck.mjs';
+import { escapeHtml } from './html-text.mjs';
 import { delayOutput } from './terminal-marks.mjs';
 import {
   SESSION_FILES,

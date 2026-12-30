@@ -1,3 +1,7 @@
+import {
+  LESSON_KIND,
+  describeLessonForPage,
+} from '../lesson/lesson-evidence.mjs';
 import { isAsExpected } from './api-examples.mjs';
 import { findClosedIssue } from './capture-plan.mjs';
 import { findReviewRoundCap } from './showcase-plan.mjs';
@@ -94,12 +98,14 @@ const HOME_PAGE_ARGUMENT = '/';
 const GATE_CHECK = /\bgate\b|run-many/i;
 const CHECK_START = /^[A-Z0-9`]/;
 const STARTS_WITH_WATCH = /^watch\b/i;
+const VIDEO_INTRODUCTION = 'Watch for this.';
+export const INTRODUCES_VIDEO = new RegExp(`^${VIDEO_INTRODUCTION} `);
 const SLIDE_ID_UNSAFE = /[^A-Za-z0-9_-]+/g;
 const PLAN_EVIDENCE_ID = 'showcase-plan';
+const NOTHING_TO_SHOW_REASON =
+  'captured, but its picture, video or data could not be read, so it is not on the page';
 const NOT_CAPTURED_REASON =
   'planned, but nothing on the PR or in this checkout’s manifest captured it';
-const NOTHING_TO_SHOW_REASON =
-  'captured, but its picture, video or data could not be read, so it has no slide';
 const INSTALLED_PACKAGES = 'package-lock.json';
 // A kind the project's adapter names no files for counts the whole checkout, so no change that alters it is missed.
 const WHOLE_CHECKOUT = '';
@@ -120,6 +126,8 @@ const RECAPTURE_COMMANDS = {
   // Every walkthrough shares one comment, so recording only the stale one would drop the others from it.
   walkthrough: (context) =>
     `ptah walkthrough ${describePlanOption(context)}${context.pullRequest.number}`,
+  [LESSON_KIND]: (context) =>
+    `ptah lesson ${describePlanOption(context)}${context.pullRequest.number}`,
   'api-examples': (context) =>
     `ptah api-examples ${context.pullRequest.number}`,
   'red-green': (context) => `ptah red-green ${context.pullRequest.number}`,
@@ -140,6 +148,11 @@ const EVIDENCE_DEPENDENCIES = {
     ...listProjectDependencies(context, item),
     INSTALLED_PACKAGES,
     ...listWalkthroughScripts(context, item),
+  ],
+  [LESSON_KIND]: (context, item) => [
+    ...listLessonDependencies(context, item),
+    INSTALLED_PACKAGES,
+    item.script,
   ],
   'api-examples': (context, item) => [
     ...listProjectDependencies(context, item),
@@ -203,6 +216,7 @@ export function buildStoryboard(inputs) {
     issueRelation: describeIssueRelation(inputs),
     audience: inputs.plan?.audience ?? 'developers and product owners',
     builtAt: inputs.builtAt,
+    lesson: buildLesson(context),
     scenes,
     stale,
     readyMade: listReadyMadeEvidence(context),
@@ -214,6 +228,23 @@ export function buildStoryboard(inputs) {
     uncountedRuns: listUncountedRuns(context),
     unprovenProofs: listUnprovenProofs(context),
   };
+}
+
+function findLessonItem(context) {
+  return context.evidence.find((item) => item.kind === LESSON_KIND) ?? null;
+}
+
+// What opens the page, or why nothing does: a plan older than lessons has no word on either.
+function buildLesson(context) {
+  const item = findLessonItem(context);
+  const lessonData = context.evidenceData[item?.files.data];
+  if (lessonData) {
+    return {
+      ...describeLessonForPage(item, lessonData),
+      ...describeFreshness(context, item),
+    };
+  }
+  return { whyNone: context.plan?.lesson?.whyNone ?? null };
 }
 
 function describeIssueRelation({ pullRequest, plan }) {
@@ -445,6 +476,11 @@ function listProjectDependencies(context, item) {
   return appDependencies ?? evidenceDependencies[item.kind] ?? [WHOLE_CHECKOUT];
 }
 
+// A lesson is played on the same app as a walkthrough, so what changes one changes the other.
+function listLessonDependencies(context, item) {
+  return listProjectDependencies(context, { ...item, kind: 'walkthrough' });
+}
+
 function findEvidenceApp(context, item) {
   return (
     item.app ?? findPlanItem(context, item)?.app ?? context.project.defaultApp
@@ -580,6 +616,7 @@ function listRecapturePages(context, item) {
 }
 
 function listLeftOutEvidence(context, scenes) {
+  const lesson = listLeftOutLesson(context);
   const planned = (context.plan?.evidence ?? []).flatMap((planItem) => {
     const reason = findLeftOutReason(context, scenes, planItem);
     return reason ? [{ id: planItem.id, kind: planItem.kind, reason }] : [];
@@ -592,13 +629,22 @@ function listLeftOutEvidence(context, scenes) {
         !hasScene(scenes, item),
     )
     .map(({ id, kind }) => ({ id, kind, reason: NOTHING_TO_SHOW_REASON }));
-  return [...planned, ...unplanned];
+  return [...lesson, ...planned, ...unplanned];
+}
+
+function listLeftOutLesson(context) {
+  const isPlanned = Boolean(context.plan?.lesson?.script);
+  const item = findLessonItem(context);
+  if (context.evidenceData[item?.files.data]) return [];
+  if (!isPlanned && !item) return [];
+  const reason = item ? NOTHING_TO_SHOW_REASON : NOT_CAPTURED_REASON;
+  return [{ id: LESSON_KIND, kind: LESSON_KIND, reason }];
 }
 
 function findLeftOutReason(context, scenes, planItem) {
   if (planItem.kind === 'safety') return null;
   if (!CAPTURED_KINDS.includes(planItem.kind)) {
-    return findSlidelessReason(context, planItem);
+    return findNotOnPageReason(context, planItem);
   }
   const captures = context.evidence.filter((item) =>
     listPlanItemsFor(context, item).includes(planItem),
@@ -610,7 +656,7 @@ function findLeftOutReason(context, scenes, planItem) {
   return isShown ? null : NOTHING_TO_SHOW_REASON;
 }
 
-function findSlidelessReason(context, planItem) {
+function findNotOnPageReason(context, planItem) {
   if (planItem.kind !== SCENARIO_COMPARISON_KIND) {
     return 'no capture tool records this kind yet';
   }
@@ -618,7 +664,7 @@ function findSlidelessReason(context, planItem) {
     listPlanItemsFor(context, item).includes(planItem),
   );
   return isCaptured
-    ? 'captured, but this kind has no slide of its own; its comment is on the PR'
+    ? 'captured, but the page has no part for this kind; its comment is on the PR'
     : NOT_CAPTURED_REASON;
 }
 
@@ -736,6 +782,7 @@ function createScene({
   layout,
   onScreen,
   narration,
+  pageText = narration,
   evidence,
   content,
 }) {
@@ -745,6 +792,7 @@ function createScene({
     layout,
     onScreen: limitWords(onScreen, ON_SCREEN_WORDS_AT_MOST),
     narration: limitNarration(narration),
+    pageText: limitNarration(pageText),
     evidence,
     content,
   };
@@ -794,6 +842,12 @@ function referToEvidence(context, item) {
   return {
     id: item.id,
     kind: item.kind,
+    ...describeFreshness(context, item),
+  };
+}
+
+function describeFreshness(context, item) {
+  return {
     commit: item.commit ?? null,
     isStale: isStale(context, item),
     isCapturedAtHead: isCapturedAt(item, context.headSha),
@@ -967,7 +1021,7 @@ function describeScreenshotSource(item, hasBefore) {
 // Said before the video plays, so it tells the viewer what to look for and leaves what happens to the video.
 function introduceVideo(proves) {
   if (STARTS_WITH_WATCH.test(proves)) return proves;
-  return `Watch for this. ${proves}`;
+  return `${VIDEO_INTRODUCTION} ${proves}`;
 }
 
 function buildWalkthroughScenes(context, item) {
@@ -986,6 +1040,7 @@ function buildWalkthroughScenes(context, item) {
     act: ACTS.seeIt,
     layout: 'walkthrough',
     onScreen: makeHeadline(proves, ON_SCREEN_WORDS_AT_MOST),
+    pageText: proves,
     narration: files.mp4
       ? introduceVideo(proves)
       : `${proves}${chapterList ? ` It runs in ${chapters.length} chapters: ${chapterList}.` : ''} Real waits are sped up and labelled with their real length.`,
@@ -1055,6 +1110,7 @@ function buildApiScenes(context, item) {
         act: ACTS.underTheHood,
         layout: 'api-examples',
         onScreen: makeHeadline(captured.proves, ON_SCREEN_WORDS_AT_MOST),
+        pageText: captured.proves,
         narration: `${captured.proves} ${requestsShown.map(narrateRequest).join(' ')} Every request and response is in api.json.`,
         evidence: [referToEvidence(context, item)],
         content: {
@@ -1095,6 +1151,7 @@ function buildRedGreenScenes(context, item) {
       act: ACTS.proof,
       layout: 'red-green',
       onScreen: makeHeadline(proven.proves, ON_SCREEN_WORDS_AT_MOST),
+      pageText: proven.proves,
       narration: `${proven.proves} ${specs.map((spec) => `${spec.spec}: ${spec.base} at the base, ${spec.head} at head.`).join(' ')}`,
       evidence: [referToEvidence(context, item)],
       content: { base: proof.base, head: proof.head, specs },
@@ -1117,6 +1174,7 @@ function buildTerminalScenes(context, item) {
       act: ACTS.seeIt,
       layout: 'terminal',
       onScreen: makeHeadline(proves, ON_SCREEN_WORDS_AT_MOST),
+      pageText: proves,
       narration: files.mp4
         ? introduceVideo(proves)
         : `${proves} ${narrateSession(session)}`.trim(),

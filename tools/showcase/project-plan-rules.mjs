@@ -14,6 +14,10 @@ import {
   listKnownScenarioNames,
 } from './known-scenarios.mjs';
 import { KINDS_TAKING_AN_APP } from './showcase-plan.mjs';
+import {
+  describeLessonScript,
+  nameLessonScript,
+} from '../lesson/lesson-files.mjs';
 
 const APP_ITEM_CHECKS = {
   screenshots: checkAppStarts,
@@ -26,12 +30,34 @@ const APP_ITEM_CHECKS = {
 
 // What a valid plan may still get wrong for this project: a kind it does not capture, an app it does not have, or a script or path outside that app's layout.
 export function findProjectPlanProblems(plan, config) {
-  return plan.evidence.flatMap((item) => {
+  const evidenceProblems = plan.evidence.flatMap((item) => {
     if (!config.evidenceKinds.includes(item.kind)) {
       return [describeUncapturedKind(item, config)];
     }
     return checkItemApp(item, config);
   });
+  return [...checkLessonScript(plan.lesson, config), ...evidenceProblems];
+}
+
+function checkLessonScript(lesson, config) {
+  if (!lesson?.script) return [];
+  const appName = lesson.app ?? config.defaultApp;
+  if (!config.apps[appName]) {
+    return [`lesson: ${describeUnknownApp(config, appName)}`];
+  }
+  const app = findApp(config, appName);
+  if (!app.walkthroughs) {
+    return [
+      `lesson: ${describeAppName(app, config)} has no walkthroughs section, which a lesson is recorded with. Say why there is none in lesson.whyNone`,
+    ];
+  }
+  const { script } = lesson;
+  const name = nameLessonScript(script, app.walkthroughs);
+  const expectedScript = describeLessonScript(name, app.walkthroughs);
+  if (script === expectedScript) return [];
+  return [
+    `lesson: script must be ${describeLessonScript('<name>', app.walkthroughs)}`,
+  ];
 }
 
 // Pages, routes and scenarios a plan names that this checkout lacks, fine only when the issue adds them; each item is looked up in its own app's routes.
