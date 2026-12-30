@@ -153,6 +153,33 @@ describe('where each clip is laid', () => {
     }
   });
 
+  it('lets a video that speaks its captions be heard from its first frame, with nothing read over it', () => {
+    const spokenStoryboard = {
+      ...STORYBOARD,
+      scenes: STORYBOARD.scenes.map((scene) =>
+        scene.id === WALKTHROUGH_ID
+          ? { ...scene, content: { ...scene.content, isSpoken: true } }
+          : scene,
+      ),
+    };
+    const plan = planReel(
+      spokenStoryboard,
+      {
+        ...downloadEverything(),
+        [WALKTHROUGH_ITEM.files.mp4]: {
+          file: '/reel/media/walkthrough.mp4',
+          seconds: WALKTHROUGH_SECONDS,
+        },
+      },
+      clipFor(WALKTHROUGH_ID, WALKTHROUGH_SECONDS * 2),
+    );
+    const segment = findSegment(plan, WALKTHROUGH_ID);
+    assert.equal(segment.seconds, WALKTHROUGH_SECONDS);
+    assert.deepEqual(listNarrationPlacements(plan), [
+      { file: '/reel/media/walkthrough.mp4', startsAt: segment.startsAt },
+    ]);
+  });
+
   it('ends each clip before the next part starts', () => {
     const plan = planReel(STORYBOARD, downloadEverything(), {
       ...clipFor('problem', 12),

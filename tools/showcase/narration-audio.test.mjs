@@ -282,7 +282,7 @@ describe('voicing a deck', () => {
     assert.equal(attempts, 1);
     assert.match(
       warn.mock.calls[0].arguments[0],
-      /Polly could not voice problem, so it and the slides after it stay muted: not signed in/,
+      /Polly could not voice problem, so it and any line after it stay silent: not signed in/,
     );
     assert.deepEqual(outcome.unvoiced, ['problem', 'change', 'see-it']);
     assert.deepEqual(findVoicedClips(STORYBOARD, deckDir), {});

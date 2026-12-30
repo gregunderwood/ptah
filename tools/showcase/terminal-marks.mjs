@@ -1,7 +1,9 @@
 // Places a step script's say and timelapse steps on a recorded terminal session, by lining its type, wait and key steps up with what the recording printed.
 // Usage, from ptah terminal:
 //   terminal-marks.mjs place --session-dir <dir> --steps <steps file>     refuse a steps file the recording does not match
-//   terminal-marks.mjs place-recorded --session-dir <dir> -- <command>...  place a typed session's own steps, warning when they do not match
+//   terminal-marks.mjs check-lines --steps <steps file> -- <command>...     refuse lines a plain command cannot take, before it runs
+//   terminal-marks.mjs place-recorded --session-dir <dir> [--steps <steps file>] -- <command>...
+//                                                                         place a plain command's lines, or a typed session's own steps, warning when they do not match
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,10 +19,14 @@ import {
   SESSION_FILES,
   findTypedSession,
   formatSeconds,
+  isOpeningWithCommand,
+  roundToMilliseconds,
 } from './terminal-session.mjs';
-import { parseTypedSteps } from './typed-steps.mjs';
+import { parseCommandLines, parseTypedSteps } from './typed-steps.mjs';
 
 const MILLISECONDS_PER_SECOND = 1000;
+// Marks printed in one burst leave a caption no time of its own, so the output after it waits this long: enough to see it, and a frame to hold while it is spoken.
+export const CAPTION_SHOWN_MILLISECONDS_AT_LEAST = 1000;
 // Event times are kept to the millisecond, so output may land a hair before the runner's pauses add up.
 const TIMING_SLACK_SECONDS = 0.05;
 // Readline draws a wrapped line as a space and a carriage return, which the typed text never holds.
@@ -38,6 +44,7 @@ const NOT_PRINTED = new RegExp(
   ].join('|'),
   'g',
 );
+const LINES_NOT_PLACED_EXIT_CODE = 3;
 const WORD_CHARACTER = /\w/;
 const SHOWN_TEXT_CHARACTERS = 60;
 
@@ -56,7 +63,8 @@ const STEP_PLACERS = {
 
 const USAGE = `Usage, from ptah terminal:
   terminal-marks.mjs place --session-dir <dir> --steps <steps file>
-  terminal-marks.mjs place-recorded --session-dir <dir> -- <command>...`;
+  terminal-marks.mjs check-lines --steps <steps file> -- <command>...
+  terminal-marks.mjs place-recorded --session-dir <dir> [--steps <steps file>] -- <command>...`;
 
 export function hasMarkSteps(steps) {
   return steps.some((step) => step.kind === 'say' || step.kind === 'timelapse');
@@ -66,15 +74,24 @@ export function hasMarkSteps(steps) {
 export function readPrintedText(events) {
   const outputEvents = events.filter((event) => event.type === 'o');
   const raw = outputEvents.map((event) => event.text).join('');
-  const rawEventIndexes = outputEvents.flatMap((event, eventIndex) =>
-    new Array(event.text.length).fill(eventIndex),
+  const rawPlaces = outputEvents.flatMap((event, eventIndex) =>
+    Array.from({ length: event.text.length }, (unused, offset) => ({
+      eventIndex,
+      offset,
+    })),
   );
-  const printed = { text: '', eventIndexes: [], outputEvents };
+  const printed = {
+    text: '',
+    eventIndexes: [],
+    offsetsInEvent: [],
+    outputEvents,
+  };
   let copiedUpTo = 0;
   const copyUpTo = (end) => {
     printed.text += raw.slice(copiedUpTo, end);
     for (let position = copiedUpTo; position < end; position += 1) {
-      printed.eventIndexes.push(rawEventIndexes[position]);
+      printed.eventIndexes.push(rawPlaces[position].eventIndex);
+      printed.offsetsInEvent.push(rawPlaces[position].offset);
     }
   };
   for (const match of raw.matchAll(NOT_PRINTED)) {
@@ -87,17 +104,36 @@ export function readPrintedText(events) {
 
 // Each step moves a cursor through the recording: a type to its echo, a wait to its text, a key to the first output after the pauses before it.
 export function placeSteps(session, steps) {
+  const printed = readPrintedText(session.events);
   const placing = {
-    printed: readPrintedText(session.events),
-    cursor: { textIndex: 0, eventIndex: -1, seconds: 0, line: null },
+    printed,
+    cursor: findStart(session, printed),
     pausedSeconds: 0,
     captions: [],
     timelapses: [],
+    outputDelays: [],
+    delayedMilliseconds: 0,
+    previousCaptionSeenAt: null,
   };
   for (const step of steps) {
     STEP_PLACERS[step.kind]?.(step, placing);
   }
-  return { captions: placing.captions, timelapses: placing.timelapses };
+  const { captions, timelapses, outputDelays } = placing;
+  return { captions, timelapses, outputDelays };
+}
+
+// A plain command is shown above its output, and a word of it is not a mark in what it printed.
+function findStart(session, printed) {
+  const start = { textIndex: 0, eventIndex: -1, seconds: 0, line: null };
+  if (!isOpeningWithCommand(session)) return start;
+  const outputStartsAt = printed.eventIndexes.findIndex(
+    (eventIndex) => eventIndex > 0,
+  );
+  return {
+    ...start,
+    textIndex: outputStartsAt === -1 ? printed.text.length : outputStartsAt,
+    eventIndex: 0,
+  };
 }
 
 function placeFoundText(step, placing) {
@@ -157,14 +193,25 @@ function moveCursorPast(placing, textIndex, line) {
 
 // The stretch runs from the first thing printed after the last key, such as the Enter's new line, until the text appears.
 function placeTimelapse(step, placing) {
-  const fromSeconds = findFirstOutputAfterCursor(placing);
+  const firstOutputMilliseconds = toDelayedMilliseconds(
+    findFirstOutputAfterCursor(placing),
+    placing,
+  );
+  const fromMilliseconds = Math.max(
+    firstOutputMilliseconds,
+    placing.captions.at(-1)?.fromMilliseconds ?? 0,
+  );
   placeFoundText(step, placing);
-  const realMilliseconds = toMilliseconds(placing.cursor.seconds - fromSeconds);
+  const foundMilliseconds = toDelayedMilliseconds(
+    placing.cursor.seconds,
+    placing,
+  );
+  const realMilliseconds = foundMilliseconds - fromMilliseconds;
   const timelapse = planTimelapse(realMilliseconds);
   if (!timelapse) return;
   placing.timelapses.push({
-    fromMilliseconds: toMilliseconds(fromSeconds),
-    toMilliseconds: toMilliseconds(placing.cursor.seconds),
+    fromMilliseconds,
+    toMilliseconds: foundMilliseconds,
     speed: timelapse.speed,
     label: timelapse.label,
     line: step.line,
@@ -221,13 +268,93 @@ function addPause(step, placing) {
 }
 
 function placeCaption(step, placing) {
-  const seconds =
+  const seconds = Math.max(
     placing.cursor.seconds +
-    Math.min(placing.pausedSeconds, PAUSE_SECONDS_AT_MOST);
+      Math.min(placing.pausedSeconds, PAUSE_SECONDS_AT_MOST),
+    placing.printed.outputEvents[0]?.seconds ?? 0,
+  );
+  delayOutputForPreviousCaption(
+    toDelayedMilliseconds(seconds, placing),
+    placing,
+  );
   placing.captions.push({
-    fromMilliseconds: toMilliseconds(seconds),
+    fromMilliseconds: toDelayedMilliseconds(seconds, placing),
     text: step.text,
     line: step.line,
+  });
+  placing.previousCaptionSeenAt = Math.max(placing.cursor.textIndex - 1, 0);
+}
+
+function delayOutputForPreviousCaption(nextCaptionMilliseconds, placing) {
+  const previousCaption = placing.captions.at(-1);
+  if (!previousCaption) return;
+  const milliseconds =
+    previousCaption.fromMilliseconds +
+    CAPTION_SHOWN_MILLISECONDS_AT_LEAST -
+    nextCaptionMilliseconds;
+  if (milliseconds <= 0) return;
+  placing.outputDelays.push({
+    ...findEndOfPreviousCaptionLine(placing),
+    milliseconds,
+  });
+  placing.delayedMilliseconds += milliseconds;
+}
+
+// The rest of the line a mark is on belongs with it, even when written in pieces, so a caption never shows half a line.
+function findEndOfPreviousCaptionLine(placing) {
+  const { printed, cursor, previousCaptionSeenAt } = placing;
+  const lineEndsAt = printed.text.indexOf('\n', previousCaptionSeenAt);
+  const isWholeBeforeNextMark =
+    lineEndsAt !== -1 && lineEndsAt < cursor.textIndex;
+  if (!isWholeBeforeNextMark) return findEndOfWrite(placing);
+  return {
+    eventIndex: printed.eventIndexes[lineEndsAt],
+    offset: printed.offsetsInEvent[lineEndsAt] + 1,
+  };
+}
+
+// Two marks on one line: it is cut only where one write ended, or at its own end.
+function findEndOfWrite({ printed, previousCaptionSeenAt }) {
+  const eventIndex = printed.eventIndexes[previousCaptionSeenAt] ?? 0;
+  const eventText = printed.outputEvents[eventIndex]?.text ?? '';
+  const lineEndsAt = eventText.indexOf(
+    '\n',
+    printed.offsetsInEvent[previousCaptionSeenAt] ?? 0,
+  );
+  return {
+    eventIndex,
+    offset: lineEndsAt === -1 ? eventText.length : lineEndsAt + 1,
+  };
+}
+
+function toDelayedMilliseconds(seconds, { delayedMilliseconds }) {
+  return toMilliseconds(seconds) + delayedMilliseconds;
+}
+
+// The session as it is shown: what was printed after a crowded caption's own line comes later, an event split where one write held both.
+export function delayOutput(events, outputDelays = []) {
+  let outputIndex = -1;
+  let delayedMilliseconds = 0;
+  const delayed = (event, text) => ({
+    ...event,
+    seconds: roundToMilliseconds(
+      event.seconds + delayedMilliseconds / MILLISECONDS_PER_SECOND,
+    ),
+    text,
+  });
+  return events.flatMap((event) => {
+    if (event.type !== 'o') return [delayed(event, event.text)];
+    outputIndex += 1;
+    const pieces = [];
+    let shownUpTo = 0;
+    for (const delay of outputDelays) {
+      if (delay.eventIndex !== outputIndex) continue;
+      pieces.push(delayed(event, event.text.slice(shownUpTo, delay.offset)));
+      shownUpTo = delay.offset;
+      delayedMilliseconds += delay.milliseconds;
+    }
+    pieces.push(delayed(event, event.text.slice(shownUpTo)));
+    return pieces.filter((piece) => piece.text !== '');
   });
 }
 
@@ -326,21 +453,32 @@ function placeStepsFile(options) {
 
 // The session already ran, so steps that no longer line up leave the recording as it is, to be placed again with --replace-steps.
 function placeRecordedSteps(options, commandWords) {
-  const typedSession = findTypedSession(commandWords);
-  if (!typedSession) return;
+  const stepsFile =
+    options.steps ?? findTypedSession(commandWords)?.stepsFile ?? null;
+  if (stepsFile === null) return;
   try {
-    const { steps } = parseTypedSteps(
-      readFileSync(typedSession.stepsFile, 'utf8'),
-    );
+    const { steps } = parseTypedSteps(readFileSync(stepsFile, 'utf8'));
     if (hasMarkSteps(steps)) markSession(options['session-dir'], steps);
   } catch (error) {
     console.error(
-      `terminal: the captions and timelapses were not placed: ${error.message}. The recording is kept without them; fix the steps and run ptah terminal --local --replace-steps.`,
+      `terminal: the captions and timelapses were not placed: ${error.message}. The recording is kept without them, so its video is silent; fix the steps, trying them on a --local recording with --replace-steps.`,
     );
+    process.exitCode = LINES_NOT_PLACED_EXIT_CODE;
   }
 }
 
+// Read before the command runs, so a long recording is not made only to find its lines cannot be used.
+function checkLines(options, commandWords) {
+  if (findTypedSession(commandWords)) {
+    throw new Error(
+      "a typed session's lines are the say steps of its own steps file, so it takes no others",
+    );
+  }
+  parseCommandLines(readFileSync(options.steps, 'utf8'));
+}
+
 const COMMANDS = {
+  'check-lines': checkLines,
   place: placeStepsFile,
   'place-recorded': placeRecordedSteps,
 };
@@ -356,7 +494,8 @@ function main() {
   });
   const [commandName, ...commandWords] = positionals;
   const command = COMMANDS[commandName];
-  if (!command || !values['session-dir']) throw new Error(USAGE);
+  if (!command || !(values['session-dir'] || values.steps))
+    throw new Error(USAGE);
   command(values, commandWords);
 }
 

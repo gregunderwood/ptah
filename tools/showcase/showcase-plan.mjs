@@ -1,3 +1,5 @@
+import { parseCommandLines } from './typed-steps.mjs';
+
 export const PLAN_MARKER = '<!-- showcase-plan -->';
 export const PLAN_FENCE_TAG = 'json showcase-plan';
 export const PLAN_VERSION = 1;
@@ -63,7 +65,7 @@ const DETAILS_KEYS = {
   safety: ['invariant', 'provenBy'],
   'event-timeline': [],
   'scenario-comparison': ['scenarios'],
-  terminal: [],
+  terminal: ['steps'],
 };
 const PLAN_KEYS = [
   'version',
@@ -103,6 +105,7 @@ const DETAILS_CHECKERS = {
   'red-green': checkRedGreenDetails,
   safety: checkSafetyDetails,
   'scenario-comparison': checkScenarioComparisonDetails,
+  terminal: checkTerminalDetails,
 };
 
 const CAPTURE_TOOLS = {
@@ -127,7 +130,10 @@ const DETAILS_DESCRIBERS = {
     'socket and message events in order, during the walkthrough',
   'scenario-comparison': (details) =>
     `${formatCodeList(details.scenarios)} played on the merge-base and on head, side by side`,
-  terminal: () => 'the commands and their output',
+  terminal: (details) =>
+    details.steps
+      ? 'the commands and their output, with lines spoken at marks in it'
+      : 'the commands and their output',
 };
 
 export function validatePlan(plan) {
@@ -423,6 +429,20 @@ function checkScenarioComparisonDetails(details) {
   return isListOfFilledStrings(details.scenarios)
     ? []
     : ['details.scenarios must list at least one scenario name'];
+}
+
+// A typed session keeps its lines in its own steps file; these are for a plain command.
+function checkTerminalDetails(details) {
+  if (details.steps === undefined) return [];
+  if (!isListOfFilledStrings(details.steps)) {
+    return ['details.steps must list at least one line, such as "say …"'];
+  }
+  try {
+    parseCommandLines(details.steps.join('\n'));
+    return [];
+  } catch (error) {
+    return [`details.steps ${error.message}`];
+  }
 }
 
 function checkSafetyDetails(details) {

@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readEvidenceFromComments } from './evidence-comments.mjs';
+import { SPOKEN_VIDEO_NOTE } from './spoken-captions.mjs';
 import {
   buildManifestItems,
   buildPlayerEntry,
@@ -92,6 +94,43 @@ describe('renderWalkthroughComment', () => {
 
     assert.ok(comment.includes('1. 0:00 Every load needs a cut-off choice'));
     assert.ok(comment.includes('2. 0:48 Send'));
+  });
+});
+
+describe('a walkthrough that speaks its captions', () => {
+  function buildSpokenPlayerData() {
+    const playerData = buildPlayerData();
+    return {
+      ...playerData,
+      videos: playerData.videos.map((video) => ({
+        ...video,
+        isSpoken: true,
+        spokenCaptions: 'node-configuration.spoken-captions.json',
+      })),
+    };
+  }
+
+  it('says under its silent GIF that the player and the mp4 have sound', () => {
+    const comment = renderWalkthroughComment(
+      buildSpokenPlayerData(),
+      MEDIA,
+      MARKER,
+    );
+    assert.ok(comment.includes(`.gif" width="800">\n\n${SPOKEN_VIDEO_NOTE}\n`));
+    assert.ok(
+      comment.includes(`(${MEDIA}/node-configuration.spoken-captions.json)`),
+    );
+  });
+
+  it('is known to speak from the manifest and from its comment alike, and a silent one from neither', () => {
+    const readBoth = (playerData) => [
+      buildManifestItems(playerData, MEDIA, MARKER, 'now')[0].isSpoken,
+      readEvidenceFromComments([
+        { body: renderWalkthroughComment(playerData, MEDIA, MARKER) },
+      ])[0].isSpoken,
+    ];
+    assert.deepEqual(readBoth(buildSpokenPlayerData()), [true, true]);
+    assert.deepEqual(readBoth(buildPlayerData()), [undefined, undefined]);
   });
 });
 

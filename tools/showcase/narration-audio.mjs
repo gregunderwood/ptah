@@ -257,7 +257,7 @@ async function voiceEachScene({
     } catch (error) {
       if (!isSilenceAllowed) throw error;
       console.warn(
-        `warning: ${provider.title} could not voice ${narratedScene.sceneId}, so it and the slides after it stay muted: ${error.message}`,
+        `warning: ${provider.title} could not voice ${narratedScene.sceneId}, so it and any line after it stay silent: ${error.message}`,
       );
       outcome.unvoiced.push(narratedScene.sceneId);
       continue;
