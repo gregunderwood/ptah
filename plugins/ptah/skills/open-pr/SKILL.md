@@ -185,13 +185,23 @@ directly. Then run the gate, push, and [refresh the evidence](#refresh-the-evide
 your PR would merge into the lower branch, never reach `main`, and leave its issue open. If the lower
 branch was deleted, GitHub has already changed the base, but nothing else: take the steps all the same.
 
+Run one command block at a time, and go on only once its merge is committed.
+
 1. Merge in the lower PR's last commit, in case it gained some you never took. Otherwise step 3 can
-   undo them. Note both commits this prints, the lower PR's last and then yours, for step 4:
+   undo them:
 
    ```bash
    git fetch origin pull/<lower PR>/head
    git merge --signoff FETCH_HEAD
-   git rev-parse FETCH_HEAD HEAD
+   ```
+
+   A conflict here is a real one, between the lower PR's last change and yours. Keep both, and finish
+   with `git commit -s`. If you deleted what it changed, move its change to wherever that now lives, or
+   keep the deletion if nothing needs it. Then print the lower PR's last commit and yours, in that
+   order, and note them for step 4. This prints nothing until the merge is committed:
+
+   ```bash
+   git merge-base --is-ancestor FETCH_HEAD HEAD && git rev-parse FETCH_HEAD HEAD
    ```
 
 2. Change the base, then merge `main` in. Never rebase instead: it replaces the commits the review
@@ -204,8 +214,8 @@ branch was deleted, GitHub has already changed the base, but nothing else: take 
    ```
 
 3. Resolve any conflict, and finish with `git commit -s`. After a squash merge, `main` holds the lower
-   PR's lines as one new commit, so git can report a conflict on lines you already have. Keep your
-   side of those, and keep both sides of any other change on `main`.
+   PR's lines as one new commit, so git can report a conflict on lines step 1 already settled. Keep
+   your side of those, and keep both sides of any other change on `main`.
 4. Check that only your PR's change is left, by comparing it before and after the merge. This works
    however often the lower branch was merged in:
 
