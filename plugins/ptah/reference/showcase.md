@@ -762,9 +762,14 @@ who could not do it, met a word they did not understand, or lost the thread.
 
 - **It checks names and order, and nothing else.** Whether the reader understood why is for a person
   to judge, so the PR comment sets the lesson's own names beside the reader's words, step by step.
-- **A control with no name on the screen is not checked**, such as a button that is only an icon, and
-  a step with none that has a name is marked as unchecked there. A lesson with none at all never
-  passes.
+- **A control goes by the words a reader can see on it or beside it.** Text hidden for screen readers
+  and the words an icon font turns into a picture do not count.
+- **An icon with no words is named by calling it an icon**, or by a telling word of its label, so “the
+  menu icon” is right for a button labelled “Open menu”. That it is the right icon is not checked, so
+  the comment gives its label for you to compare.
+- **A field with no words to see, or an icon with no label, is not checked**, and a step with nothing
+  else is marked as unchecked there. A lesson with nothing to check never passes.
+- **An answer in another form than the packet shows is refused**, and nothing is saved or posted.
 - **What would only have helped them fails nothing.** It is printed, and shown on the PR, for you to
   judge.
 - **The answer is about one video**, so a lesson recorded again is checked again. `ptah present

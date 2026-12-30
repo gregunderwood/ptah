@@ -1,8 +1,16 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { applyDefaults } from '../config/project-config.mjs';
 import {
   combineEvidence,
@@ -194,4 +202,43 @@ describe('choosing the lesson to record', () => {
       );
     });
   });
+});
+
+describe('an answer in the wrong form', () => {
+  for (const changes of [
+    { wouldHaveHelped: 'a bigger button' },
+    { steps: undefined },
+  ]) {
+    it(`is refused with nothing saved, when it has ${JSON.stringify(changes)}`, () => {
+      const folder = mkdtempSync(join(tmpdir(), 'lesson-answer-'));
+      try {
+        const answerFile = join(folder, 'answer.json');
+        writeFileSync(join(folder, 'lesson.json'), JSON.stringify(LESSON));
+        writeFileSync(
+          answerFile,
+          JSON.stringify({
+            video: LESSON.videoKey,
+            canDoIt: true,
+            steps: [],
+            wordsNotUnderstood: [],
+            partsNotFollowed: [],
+            ...changes,
+          }),
+        );
+        const { status, stderr } = spawnSync(
+          process.execPath,
+          [
+            fileURLToPath(new URL('./lesson-media.mjs', import.meta.url)),
+            ...['answer', folder, answerFile],
+          ],
+          { encoding: 'utf8' },
+        );
+        assert.equal(status, 1);
+        assert.match(stderr, /not in the form the packet shows/);
+        assert.equal(existsSync(join(folder, 'newcomer.json')), false);
+      } finally {
+        rmSync(folder, { recursive: true });
+      }
+    });
+  }
 });

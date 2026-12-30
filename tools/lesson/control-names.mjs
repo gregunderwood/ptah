@@ -3,53 +3,239 @@
 const USED_BY_HAND = ['press', 'choose', 'typeText', 'runCommand'];
 const ASIDE = /\s*\([^)]*\)\s*$/;
 const LETTERS_AND_DIGITS = /[\p{L}\p{N}]+/gu;
+const PICTURE_WORDS = new Set(['icon', 'picture', 'image', 'symbol', 'logo']);
+// Words of a label that would match an answer about anything.
+const TELLS_LITTLE = new Set(
+  'a an and at for from go in of on open or page press show the this to toggle with you your'.split(
+    ' ',
+  ),
+);
 
-// Runs inside the page. A name only a screen reader hears is left out, since a reader of the picture cannot know it.
-export function readNameOnScreen(element) {
-  const fieldSelector = 'input, select, textarea';
-  const buttonSelector =
+// Runs inside the page, so every helper it needs is inside it. The label is what a screen reader hears, given only for a control with no words to see.
+export function readControlOnScreen(element) {
+  const FIELDS = 'input, select, textarea';
+  const BUTTON_FIELDS =
     'input[type=submit], input[type=button], input[type=reset]';
-  const isSeen = (candidate) => candidate && candidate.offsetWidth > 1;
-  const readBesideField = (label) =>
-    [...label.childNodes]
+  const SMALLEST_SEEN_PIXELS = 2;
+  const PICTURE_WIDTH_SHARE = 0.55;
+  const ICON_FONT = /^[^,]*(icon|symbol|glyph|awesome)/i;
+  const HAS_LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+
+  const collapse = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
+  const hasWords = (text) => HAS_LETTER_OR_DIGIT.test(text);
+
+  function listAncestors(node) {
+    const ancestors = [];
+    for (let ancestor = node.parentElement; ancestor;) {
+      ancestors.push(ancestor);
+      ancestor = ancestor.parentElement;
+    }
+    return ancestors;
+  }
+
+  function overlap(box, other) {
+    return {
+      left: Math.max(box.left, other.left),
+      top: Math.max(box.top, other.top),
+      right: Math.min(box.right, other.right),
+      bottom: Math.min(box.bottom, other.bottom),
+    };
+  }
+
+  function isLargeEnoughToSee({ left, top, right, bottom }) {
+    return (
+      right - left >= SMALLEST_SEEN_PIXELS &&
+      bottom - top >= SMALLEST_SEEN_PIXELS
+    );
+  }
+
+  function isCutToNothing({ clip, clipPath }) {
+    const [top, right, bottom, left] = (clip.match(/-?[\d.]+/g) ?? []).map(
+      Number,
+    );
+    const isClipEmpty =
+      left !== undefined && !isLargeEnoughToSee({ left, top, right, bottom });
+    const insetPercent = /^inset\(([\d.]+)%/.exec(clipPath)?.[1] ?? 0;
+    return isClipEmpty || Number(insetPercent) >= 50;
+  }
+
+  function findSeenBox(textNode) {
+    const range = document.createRange();
+    range.selectNodeContents(textNode);
+    const wholePage = {
+      left: -scrollX,
+      top: -scrollY,
+      right: Infinity,
+      bottom: Infinity,
+    };
+    return listAncestors(textNode)
       .filter(
-        (node) =>
-          !node.matches?.(fieldSelector) &&
-          !node.querySelector?.(fieldSelector),
+        (ancestor) =>
+          ancestor !== document.body &&
+          ancestor !== document.documentElement &&
+          /hidden|clip/.test(getComputedStyle(ancestor).overflow),
       )
-      .map((node) => node.innerText ?? node.textContent)
-      .join(' ');
+      .map((ancestor) => ancestor.getBoundingClientRect())
+      .reduce(overlap, overlap(range.getBoundingClientRect(), wholePage));
+  }
+
+  function isSeen(textNode) {
+    return (
+      textNode.parentElement.checkVisibility({
+        opacityProperty: true,
+        visibilityProperty: true,
+      }) &&
+      !listAncestors(textNode).some((ancestor) =>
+        isCutToNothing(getComputedStyle(ancestor)),
+      ) &&
+      isLargeEnoughToSee(findSeenBox(textNode))
+    );
+  }
+
+  function measureWidth(pieces, { fontFamily, fontSize, fontWeight }) {
+    const probe = document.createElement('span');
+    Object.assign(probe.style, {
+      ...{ fontFamily, fontSize, fontWeight },
+      position: 'absolute',
+      whiteSpace: 'pre',
+    });
+    for (const piece of pieces) {
+      const box = document.createElement('span');
+      box.style.display = 'inline-block';
+      box.textContent = piece;
+      probe.append(box);
+    }
+    document.body.append(probe);
+    const { width } = probe.getBoundingClientRect();
+    probe.remove();
+    return width;
+  }
+
+  // An icon font turns a whole word, such as arrow_back, into one picture no wider than a letter or two.
+  function isDrawnAsPicture(textNode) {
+    const style = getComputedStyle(textNode.parentElement);
+    const text = collapse(textNode.data);
+    return (
+      ICON_FONT.test(style.fontFamily) ||
+      measureWidth([text], style) <
+        measureWidth([...text], style) * PICTURE_WIDTH_SHARE
+    );
+  }
+
+  function findRowOf(textNode) {
+    return listAncestors(textNode).find(
+      (ancestor) =>
+        !/^(inline|contents)$/.test(getComputedStyle(ancestor).display),
+    );
+  }
+
+  function listTextNodes(container) {
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    const textNodes = [];
+    while (walker.nextNode()) textNodes.push(walker.currentNode);
+    return textNodes.filter(
+      ({ parentElement }) => !parentElement.closest(`${FIELDS}, script, style`),
+    );
+  }
+
+  function joinRows(textNodes) {
+    const rows = [];
+    for (const textNode of textNodes) {
+      const row = findRowOf(textNode);
+      if (rows.at(-1)?.row !== row) rows.push({ row, text: '' });
+      const isAfterLineBreak = textNode.previousSibling?.nodeName === 'BR';
+      rows.at(-1).text += `${isAfterLineBreak ? ' ' : ''}${textNode.data}`;
+    }
+    return rows.map(({ text }) => collapse(text));
+  }
+
+  // A picture's stand-in text is marked aria-hidden, so words without that mark are preferred.
+  function listSeenRows(container) {
+    const seen = listTextNodes(container).filter(
+      (textNode) =>
+        !hasWords(textNode.data) ||
+        (isSeen(textNode) && !isDrawnAsPicture(textNode)),
+    );
+    const isMarkedHidden = ({ parentElement }) =>
+      parentElement.closest('[aria-hidden="true"]') !== null;
+    return [
+      ...joinRows(seen.filter((textNode) => !isMarkedHidden(textNode))),
+      ...joinRows(seen.filter(isMarkedHidden)),
+    ];
+  }
+
+  function listWordsHeard() {
+    const pictures = [...element.querySelectorAll('img[alt], [aria-label]')];
+    return [
+      element.getAttribute('aria-label'),
+      ...describedBy.map((label) => label.textContent),
+      listTextNodes(element)
+        .filter(
+          (textNode) =>
+            !textNode.parentElement.closest('[aria-hidden="true"]') &&
+            !isDrawnAsPicture(textNode),
+        )
+        .map(({ data }) => data)
+        .join(' '),
+      ...pictures.map(
+        (picture) => picture.getAttribute('aria-label') ?? picture.alt,
+      ),
+      element.getAttribute('alt'),
+      element.getAttribute('title'),
+    ];
+  }
+
+  const findFirstWords = (texts) => texts.map(collapse).find(hasWords) ?? '';
   const describedBy = (element.getAttribute('aria-labelledby') ?? '')
     .split(/\s+/)
-    .map((elementId) => document.getElementById(elementId));
-  const candidates = [
-    element.matches(buttonSelector) ? element.value : '',
-    ...[...(element.labels ?? [])].filter(isSeen).map(readBesideField),
-    ...describedBy.filter(isSeen).map((label) => label.innerText),
-    element.matches(fieldSelector) ? '' : element.innerText,
-    element.placeholder ?? '',
-  ];
-  const rows = candidates.flatMap((text) => (text ?? '').split('\n'));
-  return rows.map((row) => row.trim()).find((row) => row !== '') ?? '';
+    .map((elementId) => document.getElementById(elementId))
+    .filter(Boolean);
+  const isField =
+    element.matches(FIELDS) && !element.matches('input[type=image]');
+  const name = findFirstWords([
+    element.matches(BUTTON_FIELDS) ? element.value : '',
+    ...[...(element.labels ?? [])].flatMap(listSeenRows),
+    ...describedBy.flatMap(listSeenRows),
+    ...(isField ? [] : listSeenRows(element)),
+    element.placeholder,
+  ]);
+  const isPictureOnly = name === '' && !isField;
+  return { name, label: isPictureOnly ? findFirstWords(listWordsHeard()) : '' };
 }
 
 export function listControlsUsed(actions) {
   return actions
     .filter(({ verb }) => USED_BY_HAND.includes(verb))
-    .map(({ verb, name, command }) => ({ verb, name: name ?? command ?? '' }));
+    .map(({ verb, name, label, command }) => ({
+      verb,
+      name: name ?? command ?? '',
+      ...(label ? { label } : {}),
+    }));
 }
 
 // One control used twice running is named once by anybody telling the story.
 export function listNamedControls(lines) {
-  const names = lines
+  const controls = lines
     .flatMap(({ uses }) => uses)
-    .map(({ name }) => name.replace(ASIDE, ''))
-    .filter((name) => listWords(name).length > 0);
-  return names.filter((name, index) => name !== names[index - 1]);
+    .map(({ name, label = '' }) => ({ name: name.replace(ASIDE, ''), label }))
+    .filter(({ name, label }) => listWords(name || label).length > 0);
+  return controls.filter(
+    (control, index) =>
+      describeControl(control) !== describeControl(controls[index - 1]),
+  );
 }
 
-// Finds the name as whole words, whatever its capitals and punctuation, and says where it ends.
-export function findNameOf(name, text) {
+export function describeControl(control) {
+  if (!control) return '';
+  return control.name || `the icon for “${control.label}”`;
+}
+
+// Finds where the text names the control, whatever its capitals and punctuation, and says where that ends.
+export function findNameOf({ name, label }, text) {
+  return name ? findWords(name, text) : findIconOf(label, text);
+}
+
+function findWords(name, text) {
   const wanted = listWords(name).map(({ word }) => word);
   const written = listWords(text);
   const position = written.findIndex((unused, start) =>
@@ -57,6 +243,22 @@ export function findNameOf(name, text) {
   );
   if (wanted.length === 0 || position === -1) return null;
   return { end: written[position + wanted.length - 1].end };
+}
+
+// Nobody can read an icon's label, so calling it an icon is enough, and so is a telling word of its label.
+function findIconOf(label, text) {
+  const labelWords = listWords(label).map(({ word }) => word);
+  const tellingWords = labelWords.filter((word) => !TELLS_LITTLE.has(word));
+  const written = listWords(text);
+  const position = written.findIndex(
+    ({ word }) => PICTURE_WORDS.has(word) || tellingWords.includes(word),
+  );
+  if (position === -1) return null;
+  const isPartOfTheIcon = ({ word }) =>
+    PICTURE_WORDS.has(word) || labelWords.includes(word);
+  let last = position;
+  while (written[last + 1] && isPartOfTheIcon(written[last + 1])) last += 1;
+  return { end: written[last].end };
 }
 
 function listWords(text) {

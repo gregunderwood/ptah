@@ -7,6 +7,7 @@
 //   lesson-media.mjs comment <lesson folder>                                               print the PR comment
 //   lesson-media.mjs manifest <lesson folder> <pr>                                         record the manifest's item
 //   lesson-media.mjs packet <lesson folder>                                                make what a newcomer is given
+//   lesson-media.mjs require-answer-form <answer.json>                                     refuse an answer the packet's form does not fit
 //   lesson-media.mjs answer <lesson folder> <answer.json>                                  judge their answer
 
 import {
@@ -50,6 +51,7 @@ import {
   listPacketFrames,
   renderComparison,
   renderPacketInstructions,
+  requireAnswerForm,
 } from './newcomer-check.mjs';
 
 const FIELD_SEPARATOR = '\t';
@@ -68,6 +70,8 @@ const COMMANDS = {
   comment: printComment,
   manifest: recordManifestItem,
   packet: writePacket,
+  'require-answer-form': ([answerFile]) =>
+    requireAnswerForm(readJson(answerFile)),
   answer: recordAnswer,
 };
 
@@ -329,6 +333,7 @@ function writePacket([lessonFolder]) {
 function recordAnswer([lessonFolder, answerFile]) {
   const lesson = readJson(join(lessonFolder, LESSON_FILES.result));
   const answer = readJson(answerFile);
+  requireAnswerForm(answer);
   const newcomer = judgeAnswer(lesson, answer);
   writeJson(join(lessonFolder, NEWCOMER_FILE), { ...newcomer, answer });
   console.log(describeNewcomerCheck(newcomer));

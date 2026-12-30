@@ -1,7 +1,11 @@
 // Whether somebody who has only the lesson can say how to do the task: what they are given, and how their answer is judged.
 
 import { formatClock } from '../showcase/walkthrough-media.mjs';
-import { findNameOf, listNamedControls } from './control-names.mjs';
+import {
+  describeControl,
+  findNameOf,
+  listNamedControls,
+} from './control-names.mjs';
 
 export const PACKET_FOLDER = 'newcomer-packet';
 export const NEWCOMER_FILE = 'newcomer.json';
@@ -64,7 +68,7 @@ export function renderPacketInstructions(lesson) {
     '```',
     '',
     '- `canDoIt`: whether you could now do this yourself, without asking anybody.',
-    '- `steps`: one entry for each numbered step the dark bar shows, in order. In `actions`, write each thing you would press, choose or type in that step, one at a time and in order. Call every button, link, field and command by the words the screen shows on it or beside it.',
+    '- `steps`: one entry for each numbered step the dark bar shows, in order. In `actions`, write each thing you would press, choose or type in that step, one at a time and in order. Call every button, link, field and command by the words the screen shows on it or beside it. When it shows only a picture, call it an icon and say what it looks like, as in “press the menu icon”.',
     '- `wordsNotUnderstood`: every word the lesson used and did not explain, that you did not know.',
     '- `partsNotFollowed`: every place where you lost the thread and could not tell what to do, with its time and what was missing.',
     '- `wouldHaveHelped`: anything else you missed or wondered about, though you could do the task without it. These do not count against the lesson.',
@@ -74,29 +78,28 @@ export function renderPacketInstructions(lesson) {
 
 // It checks what the reader would press or type. Whether the rest of what they wrote makes sense is for a person to read.
 export function judgeAnswer(lesson, answer) {
-  const problems = findAnswerShapeProblems(answer);
-  if (problems.length === 0) {
-    problems.push(
-      ...findWrongVideo(lesson, answer),
-      ...findNothingToJudge(lesson),
-      ...findStepProblems(lesson, answer.steps),
-      ...answer.wordsNotUnderstood.map(
-        (word) => `they did not understand “${word}”`,
-      ),
-      ...answer.partsNotFollowed.map((part) => `they lost the thread: ${part}`),
-    );
-    if (!answer.canDoIt) problems.push('they could not do it themselves');
-  }
+  const controls = listAllControls(lesson);
+  const problems = [
+    ...findWrongVideo(lesson, answer),
+    ...findNothingToJudge(controls),
+    ...findStepProblems(lesson, answer.steps),
+    ...answer.wordsNotUnderstood.map(
+      (word) => `they did not understand “${word}”`,
+    ),
+    ...answer.partsNotFollowed.map((part) => `they lost the thread: ${part}`),
+    ...(answer.canDoIt ? [] : ['they could not do it themselves']),
+  ];
   return {
     hasPassed: problems.length === 0,
     videoKey: lesson.videoKey,
     problems,
-    judgedCount: listAllControls(lesson).length,
+    judgedCount: controls.length,
+    iconCount: controls.filter(({ name }) => name === '').length,
   };
 }
 
-function findAnswerShapeProblems(answer) {
-  const isAnswered =
+export function requireAnswerForm(answer) {
+  const isInForm =
     typeof answer?.video === 'string' &&
     typeof answer.canDoIt === 'boolean' &&
     Array.isArray(answer.steps) &&
@@ -106,10 +109,10 @@ function findAnswerShapeProblems(answer) {
     isTextList(answer.wordsNotUnderstood) &&
     isTextList(answer.partsNotFollowed) &&
     isTextList(answer.wouldHaveHelped ?? []);
-  if (isAnswered) return [];
-  return [
-    'the answer needs video, canDoIt, steps with a number and actions each, and the lists wordsNotUnderstood, partsNotFollowed and wouldHaveHelped, as the packet shows',
-  ];
+  if (isInForm) return;
+  throw new Error(
+    'the answer is not in the form the packet shows, so it was not judged and nothing was saved. It needs video, canDoIt, steps with a number and actions each, and the lists wordsNotUnderstood, partsNotFollowed and wouldHaveHelped',
+  );
 }
 
 function isTextList(candidate) {
@@ -138,8 +141,8 @@ function listStepControls(lesson, stepNumber) {
   );
 }
 
-function findNothingToJudge(lesson) {
-  if (listAllControls(lesson).length > 0) return [];
+function findNothingToJudge(controls) {
+  if (controls.length > 0) return [];
   return [
     'the lesson presses and types nothing that has a name on the screen, so no answer can be checked against it',
   ];
@@ -162,17 +165,19 @@ function findStepProblems(lesson, answeredSteps) {
     );
     if (!missed) return [];
     return [
-      `in step ${index + 1}, “${title}”, they did not name “${missed}” where the lesson uses it`,
+      `in step ${index + 1}, “${title}”, they did not name ${missed} where the lesson uses it`,
     ];
   });
 }
 
 // Each name is looked for after the one before it, so the right names in the wrong order are not enough.
-function findFirstMissed(controlNames, actions) {
+function findFirstMissed(controls, actions) {
   let rest = actions.join('\n');
-  for (const name of controlNames) {
-    const found = findNameOf(name, rest);
-    if (found === null) return name;
+  for (const control of controls) {
+    const found = findNameOf(control, rest);
+    if (found === null) {
+      return control.name ? `“${control.name}”` : describeControl(control);
+    }
     rest = rest.slice(found.end);
   }
   return null;
@@ -187,7 +192,12 @@ export function renderComparison(lesson, answer) {
     '```text',
     ...lesson.steps.flatMap(({ title }, index) => [
       `${index + 1}. ${title}`,
-      `   the lesson uses: ${listStepControls(lesson, index + 1).join(', ') || 'nothing with a name on the screen, so this step was not checked'}`,
+      `   the lesson uses: ${
+        listStepControls(lesson, index + 1)
+          .map(describeControl)
+          .join(', ') ||
+        'nothing with a name on the screen, so this step was not checked'
+      }`,
       `   the reader: ${flattenText(answer.steps[index]?.actions.join('; ') ?? 'nothing')}`,
     ]),
     ...renderSuggestionsInBlock(answer),
@@ -229,12 +239,16 @@ export function describeNewcomerCheck(newcomer) {
   return `Newcomer check: passed for video \`${newcomer.videoKey}\`. ${describePass(newcomer)}`;
 }
 
-export function describePass({ judgedCount }) {
+export function describePass({ judgedCount, iconCount = 0 }) {
   const named =
     judgedCount === 1
       ? 'the one thing it presses or types'
       : `each of the ${judgedCount} things it presses or types, step by step and in order`;
-  return `A reader who had only the lesson named ${named}, by the words on the screen, and says they could do it themselves.`;
+  const byWhat =
+    iconCount === 0
+      ? 'by the words on the screen'
+      : 'by the words on the screen, or as an icon where it shows none';
+  return `A reader who had only the lesson named ${named}, ${byWhat}, and says they could do it themselves.`;
 }
 
 export function readNewcomerCheck(commentText) {
