@@ -97,7 +97,7 @@ capture_checkout() {
   local checkout=$1 label=$2
   say "API examples $label$(describe_on_app), from $(git -C "$checkout" rev-parse --short HEAD)"
   local ready_urls
-  mapfile -t ready_urls < <(list_api_ready_urls)
+  mapfile -t ready_urls < <(list_api_ready_urls "$checkout")
   start_app "$checkout" "$label" "${ready_urls[@]}"
   say "Sending the planned requests"
   node "$API_CAPTURE" run --items "$WORK_DIR/items.json" --app "$PTAH_APP_NAME" --port "$SERVER_PORT" \
