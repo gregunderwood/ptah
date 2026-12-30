@@ -416,7 +416,8 @@ bin/ptah present offline fixture/showcase/stub-pull-request.json
 ```
 
 `ptah present offline` builds `fixture/dist/showcase/101/deck/index.html` from the stub manifest in
-[fixture/showcase](fixture/showcase). The step scripts in
+[fixture/showcase](fixture/showcase). `stacked-pull-request.json` there is a stub of a stacked PR
+whose issue has no plan, so its problem slide comes from its description. The step scripts in
 [fixture/typed-sessions](fixture/typed-sessions) type into a local shell, list the notes with `say`
 captions and a `timelapse` over a slow check, which `--replace-steps` places again on the recording
 without running it, answer a menu, sign in
