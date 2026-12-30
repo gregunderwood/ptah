@@ -627,6 +627,14 @@ describe('validatePlan on the size rating', () => {
     );
   });
 
+  it('says only that the kind of work is missing, not which models it would need', () => {
+    const plan = buildPlan({ size: rate('normal'), models: DOCS_ONLY_MODELS });
+    delete plan.kindOfWork;
+    assert.deepEqual(validatePlan(plan), [
+      'kindOfWork is missing: say whether the change is docs-only or code',
+    ]);
+  });
+
   it('keeps the first reviewer, and Fable, for a large issue', () => {
     const problem = 'models.firstReviewer is only for an issue rated large';
     assert.deepEqual(validatePlan(buildPlan({ models: LARGE_MODELS })), [

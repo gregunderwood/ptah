@@ -144,7 +144,7 @@ function listEveryonesComments(issueNumber) {
     '--paginate',
     `repos/{owner}/{repo}/issues/${issueNumber}/comments`,
     '--jq',
-    '.[] | {id, body, url: .html_url, author: (.user.login // "ghost"), authorAssociation: .author_association} | @json',
+    '.[] | {id, body, url: .html_url, author: (.user.login // "ghost"), authorAssociation: .author_association, createdAt: .created_at, updatedAt: .updated_at} | @json',
   ]);
 }
 

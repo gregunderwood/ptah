@@ -1,5 +1,16 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { fetchPlan, parseArguments, publishPlan } from './plan-comment.mjs';
 import { renderPlanComment } from './showcase-plan.mjs';
 
@@ -121,6 +132,21 @@ describe('publishPlan', () => {
     );
   });
 
+  it('refuses to drop the rating of a rated plan whose comment was broken by hand', async () => {
+    const broken = renderPlanComment(buildPlan()).replace(
+      '"version": 1,',
+      '"version": 1,,',
+    );
+    await assert.rejects(
+      publishPlan(
+        ISSUE,
+        buildUnratedPlan(),
+        createFakeIssueComments([{ id: 2, body: broken }]),
+      ),
+      /size is missing/,
+    );
+  });
+
   it('refuses to post a plan written for another issue', async () => {
     await assert.rejects(
       publishPlan(244, buildPlan(), createFakeIssueComments([])),
@@ -175,5 +201,64 @@ describe('fetchPlan', () => {
       fetchPlan(ISSUE, createFakeIssueComments([])),
       /#259 has no comment starting with/,
     );
+  });
+});
+
+describe('ptah plan ready', () => {
+  const planCommentScript = fileURLToPath(
+    new URL('./plan-comment.mjs', import.meta.url),
+  );
+  const fixtureRoot = fileURLToPath(new URL('../../fixture', import.meta.url));
+  const largePlan = JSON.parse(
+    readFileSync(join(fixtureRoot, 'showcase/large-plan.json'), 'utf8'),
+  );
+  const unansweredDesign = [
+    renderPlanComment(largePlan),
+    '## Design\n\nThe parts.',
+  ];
+
+  function runReady(bodies) {
+    const workDir = mkdtempSync(join(tmpdir(), 'plan-ready-'));
+    const ghStandIn = join(workDir, 'gh');
+    const commentLines = bodies.map((body) =>
+      JSON.stringify({ body, authorAssociation: 'OWNER' }),
+    );
+    writeFileSync(join(workDir, 'comments'), commentLines.join('\n'));
+    writeFileSync(
+      ghStandIn,
+      '#!/usr/bin/env bash\ncat "$(dirname "$0")/comments"\n',
+    );
+    chmodSync(ghStandIn, 0o755);
+    try {
+      return spawnSync(
+        process.execPath,
+        [planCommentScript, 'ready', String(largePlan.issue)],
+        {
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            PATH: `${workDir}:${process.env.PATH}`,
+            PTAH_PROJECT_ROOT: fixtureRoot,
+          },
+        },
+      );
+    } finally {
+      rmSync(workDir, { recursive: true });
+    }
+  }
+
+  it('exits 1 while a large issue waits for its design check', () => {
+    const { status, stderr } = runReady(unansweredDesign);
+    assert.equal(status, 1);
+    assert.match(stderr, /#3 is not ready to build: no "## Design check"/);
+  });
+
+  it('exits 0 once its design is checked', () => {
+    const { status, stdout } = runReady([
+      ...unansweredDesign,
+      '## Design check\n\nCount: 0 blocking, 0 important, 0 nits.',
+    ]);
+    assert.equal(status, 0);
+    assert.match(stdout, /#3 is ready to build/);
   });
 });
