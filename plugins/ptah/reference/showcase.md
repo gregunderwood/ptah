@@ -262,6 +262,12 @@ ptah video 164 [spec...]                  # the end-to-end specs at test speed
   makes it a test that records a paced screencast with chapter cards, captions placed clear of
   their subject, a drawn cursor, spotlights and time-lapses. Every pause comes from the pacing
   module, so a script never writes a wait.
+- **A `waitFor` has one timeout for its target and its text**, 30 s unless the step gives
+  `timeoutMilliseconds`, so a target that appears only later, such as a list shown after signing
+  in, needs no longer `actionTimeout` for the whole script. The two waits share that timeout, so a
+  step that gives a short one must leave room for the target to appear and its text to arrive.
+  Scrolling to the target and waiting for the page to settle use it up too. `0` waits without
+  limit. `timelapse: true` squeezes the wait for the target too.
 - **A scene that repeats an earlier one can play fast**: `scene(title, description, steps,
 { fast: true })`. Its title card keeps its full length; the steps after it play sped up, under a
   badge with the speed, so the whole scene takes about 8 s at the review tempo. The speed stops at
@@ -434,6 +440,33 @@ ptah terminal --local --replace-steps <id> <steps file>    # the captions placed
   `sh -c` script is refused, since it could not be masked.
 - **A command that names a host in the adapter's `terminal.refusedHosts` is refused**, in any case
   and inside an address, even under `--local`.
+- **A command that gives a host by number is refused**, even under `--local`, since it could be any
+  box. The rule catches an accident, such as recording `ssh 10.0.0.50`, not somebody hiding an
+  address. A typed session's text is held to it too. It refuses:
+  - **a whole address anywhere in the text**, inside quotes and scripts too: four numbers with
+    dots, in decimal, octal or hexadecimal, or an IPv6 address, such as `[fe80::1]` or
+    `::ffff:10.0.0.50`. A version such as `1.2.3.4` reads the same, so it is refused too;
+  - **one to three numbers, such as `10.50` or `167772210`, only where a host stands**: after
+    `://`; after `user@` when it is a single number or a colon follows; in `/dev/tcp/` and
+    `/dev/udp/`; in a `socat` address such as `TCP:10.50:80`; as the value of `--host`,
+    `--hostname`, `--proxy`, `--preproxy`, a `--socks` option, `-connect`, `HostName` or
+    `ProxyJump`; as the value of the one-letter host or proxy option of a client the rule lists,
+    such as `ssh -J`, `curl -x` or `psql -h`; or as the first operand of a listed client that takes
+    a host there, such as `ssh`, `scp`, `rsync`, `ping`, `curl` or `nc`.
+    `tools/showcase/short-addresses.mjs` has the list. A number after an option counts as that
+    operand too, unless the option is one listed there as taking a decimal, such as `curl -m`, so
+    `curl --silent 10.50` is refused, and so is a decimal after an option not listed or after
+    joined ones, such as `curl -sm 2.5`.
+- **What still records:** a loopback address, such as `127.0.0.1` or `::1`; `0.0.0.0` and `::`, by
+  which a server listens on its own machine; and a decimal anywhere else, such as
+  `mosquitto_pub -m 21.5` or `ssh bench-box sleep 1.5`.
+- **What the rule does not see:** one to three numbers held in a variable, in a here-document,
+  inside a forwarding such as `-L`, after a first operand, as in `scp notes.txt 10.50:` or
+  `dig notes.example @10.50`, or given to a client it does not list, such as
+  `git clone 167772210:notes`; an address a script builds from parts or breaks up with quotes; an
+  IPv6 address with no digit in it outside a URL, which reads as a name such as `db::add`; and what
+  a script file the command runs does. For a number that is no host but is refused, put the command
+  in a script and record that.
 - **A dev box, one the adapter lists in `demos.devBoxes`, is reached only under `--local`**, which
   uploads and posts nothing. A PR recording that names one is refused. A loopback name such as
   `localhost` is this machine, never a dev box for this rule, so a PR recording against the local
