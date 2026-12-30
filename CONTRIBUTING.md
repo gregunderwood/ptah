@@ -22,4 +22,6 @@ each commit message:
 Signed-off-by: Your Name <you@example.com>
 ```
 
-`git commit -s` adds it for you. A pull request whose commits lack it can't be merged.
+`git commit -s` adds it for you, and `git merge --signoff` adds it to a merge. This repository is
+public, so use your GitHub noreply address. A pull request with a commit that isn't signed off can't
+be merged.
