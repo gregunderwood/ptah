@@ -509,6 +509,9 @@ describe('a fix that opens with a bare link', () => {
       [`${comment}, which says why.`, 'A linked comment says why.'],
       [`${comment} now loads.`, 'A linked comment now loads.'],
       [`${comment} now the page loads.`, 'Now the page loads.'],
+      [`${comment} we now wait.`, 'We now wait.'],
+      [`${comment} its retry waits.`, 'Its retry waits.'],
+      [`<${comment}> \`code\` waits.`, 'Code waits.'],
     ]) {
       assert.equal(readFix(answer), fix, answer);
     }
@@ -902,6 +905,8 @@ describe('the outcome of each answer the review-round skill offers', () => {
   it('takes a remark that says nothing alone off with its outcome word', () => {
     for (const [answer, fix] of [
       ['Fixed here. It retries.', 'It retries.'],
+      ['Fixed in tools/showcase/. It retries.', 'It retries.'],
+      ['Fixed in PR 33. It retries.', 'It retries.'],
       ['Declined for now. It is slow.', 'It is slow.'],
       ['**Declined** for now. It is slow.', 'It is slow.'],
       ['Declined for now.', 'Declined for now.'],

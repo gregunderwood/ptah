@@ -20,11 +20,11 @@ const EXACT_REFERENCES = {
   codeSpan: /^`[^`]*`/,
   link: /^\[[^\]]+\]\(https?:\/\/[^)\s]+\)/,
   url: /^<?https?:\/\/[^\s<>]*[^\s<>.,:;)]>?/,
-  issue: /^(?:(?:PR|[Pp]ull request|[Ii]ssue) )?#\d+/,
+  issue: /^(?:(?:PR|[Pp]ull request|[Ii]ssue) #?|#)\d+/,
   commit: /^(?:[Cc]ommits? )?(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/,
   version: /^v?\d+(?:\.\d+)+/,
   file: /^(?:[A-Z][\w-]* ){0,3}[\w/-]+(?:\.[\w-]+)*\.[A-Za-z][\w-]+/,
-  folder: /^[\w-]+(?:\/[\w.-]*[\w-])+/,
+  folder: /^[\w-]+(?:(?:\/[\w.-]*[\w-])+\/?|\/)/,
 };
 const NAMED_THING =
   /^the(?: (?!(?:and|by|so|to|with|because|since|now|as)\b)\w[\w-]*){1,3}/;

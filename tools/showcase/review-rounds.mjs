@@ -92,8 +92,10 @@ const ANSWER_RATING_REACH = 40;
 const AUTOLINK = /<(https?:\/\/[^\s<>]+)>/g;
 const LEADING_URL = /^(https?:\/\/\S+?)([.,:;]?)(?=\s|$)\s*/;
 const SENTENCE_GLUE = /^[:;,—-]\s*/;
-// A word such as "says" goes on from the link, while a file name or an article opens a sentence of its own.
-const GOES_ON_FROM_LINK =
+// One link takes a verb such as "says", while "we" or a file name opens a sentence of its own.
+const GOES_ON_FROM_ONE_LINK =
+  /^(?:now )?(?!(?:its|this|as)\b)[a-z]+s(?=[\s,;.])/;
+const GOES_ON_FROM_LINKS =
   /^(?!(?:now )?(?:the|an?|it|this)\b)[a-z]+(?=[\s,;]|\.(?:\s|$))/;
 const RELATIVE_CLAUSE = /^which\s+/;
 const OPENS_WITH_PLAIN_WORD = /^[a-z]+(?=[\s,;])/;
@@ -458,7 +460,7 @@ function describeFix(answerText) {
       `${linkedThings} ${afterUrls.replace(RELATIVE_CLAUSE, '')}`,
     );
   }
-  if (isUrlTheSubject(separator, afterUrls)) {
+  if (isLinkTheSubject(urls, separator, afterUrls)) {
     return readFirstSentence(`${linkedThings} ${afterUrls}`);
   }
   const fix = readFirstSentence(afterUrls.replace(SENTENCE_GLUE, ''));
@@ -488,8 +490,9 @@ function describeLinkedThings(urls) {
   return `${urls.length} linked ${sharedName}s`;
 }
 
-function isUrlTheSubject(separator, afterUrl) {
-  return separator === '' && GOES_ON_FROM_LINK.test(afterUrl);
+function isLinkTheSubject(urls, separator, afterUrls) {
+  const goesOn = urls.length === 1 ? GOES_ON_FROM_ONE_LINK : GOES_ON_FROM_LINKS;
+  return separator === '' && goesOn.test(afterUrls);
 }
 
 function nameLinkedThing(url) {
