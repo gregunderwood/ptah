@@ -25,6 +25,7 @@ import {
   describeStoryboardProblem,
   describeUnclearChecks,
   describeUncountedRuns,
+  describeUnreadProofs,
   findGateRun,
   findMediaProblem,
   mediaFileName,
@@ -687,6 +688,19 @@ describe('what the draft tells the presenter', () => {
       }),
       [
         'No bench run on host-four proves a safety item, since this one does not open with **Bench run on host-four: passed.** or **Bench run on host-four: failed.**, followed by what was seen: Bench run on host-four: pending.',
+      ],
+    );
+  });
+
+  it('names a safety proof with a part nothing answers', () => {
+    assert.deepEqual(
+      describeUnreadProofs({
+        unreadProofs: [
+          { proof: 'host-four and host-five', unread: ['host-five'] },
+        ],
+      }),
+      [
+        'A safety proof stays planned, since nothing on the PR answers "host-five". Give each run a proof of its own: host-four and host-five',
       ],
     );
   });

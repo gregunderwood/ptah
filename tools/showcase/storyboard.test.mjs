@@ -1986,6 +1986,45 @@ describe('a bench run in the PR body', () => {
     assert.notEqual(findBenchProof(bullets), null);
   });
 
+  it('proves nothing while another host the proof names has no run', () => {
+    for (const proof of [
+      'runs on host-four and host-five',
+      'host-four, host-five',
+      'the bench run on host-four and one on host-five',
+      'bench run on host-four: each line fell, and host-five',
+      'bench run on host-four and apps/api/src/x.spec.ts',
+    ]) {
+      const plan = planProvenBy(proof);
+      assert.equal(findBenchProof([PASSED], plan), null, proof);
+      const [unreadProof] = buildWithBullets([PASSED], plan).unreadProofs;
+      assert.equal(unreadProof.proof, proof);
+    }
+    const bothPassed = [PASSED, PASSED.replace('host-four', 'host-five')];
+    assert.equal(
+      findBenchProof(
+        bothPassed,
+        planProvenBy('runs on host-four and host-five'),
+      ),
+      'the bench run on host-four in Verified locally, and the bench run on host-five in Verified locally',
+    );
+  });
+
+  it('is stopped by a failed one that is nested, numbered or worded otherwise', () => {
+    for (const line of [
+      `- The rest:\n  - ${FAILED}`,
+      `1. ${FAILED}`,
+      '- **Second bench run on host-four: failed.** Stuck.',
+      '- **Bench test of host-four: failed.** Stuck.',
+    ]) {
+      const [first, ...others] = line.replace(/^- /, '').split('\n');
+      const bullets = line.startsWith('- ')
+        ? [PASSED, [first, ...others].join('\n')]
+        : [`${PASSED}\n${line}`];
+      assert.equal(findBenchProof(bullets), null, line);
+      assert.equal(buildWithBullets(bullets).uncountedRuns.length, 1, line);
+    }
+  });
+
   it('counts only for a proof naming that very host', () => {
     for (const host of ['host-three', 'host', 'four', 'host-four-b']) {
       const bullet = PASSED.replace('host-four', host);

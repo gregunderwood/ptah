@@ -19,8 +19,6 @@ const FAILING_OUTCOMES = [
   SCENARIO_OUTCOMES.failsAtHead,
   SCENARIO_OUTCOMES.unplayedAtHead,
 ];
-const SCENARIO_NAME = '[A-Za-z0-9][\\w-]*';
-const REGULAR_EXPRESSION_SYNTAX = /[.*+?^${}()|[\]\\]/g;
 
 export function hasPassedAtHead(compared) {
   return PASSING_OUTCOMES.includes(compared.outcome);
@@ -28,18 +26,4 @@ export function hasPassedAtHead(compared) {
 
 export function hasFailedAtHead(compared) {
   return FAILING_OUTCOMES.includes(compared.outcome);
-}
-
-// A proof names a scenario only through the project's own command for playing one, never in prose.
-export function readScenariosNamed(proof, runCommand) {
-  if (!runCommand) return [];
-  const command = runCommand.replace(REGULAR_EXPRESSION_SYNTAX, '\\$&');
-  const namedRuns = proof
-    .replaceAll('`', '')
-    .matchAll(new RegExp(`(?<![\\w./-])${command}\\s+(${SCENARIO_NAME})`, 'g'));
-  return [...new Set([...namedRuns].map(([, scenario]) => scenario))];
-}
-
-export function isSameScenario(name, scenario) {
-  return name.toLowerCase() === scenario.toLowerCase();
 }

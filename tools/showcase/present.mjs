@@ -650,6 +650,7 @@ function reportGathered(storyboard, paths) {
     ...describeNotRun(storyboard),
     ...describeUnclearChecks(storyboard),
     ...describeUncountedRuns(storyboard),
+    ...describeUnreadProofs(storyboard),
     ...describePicturesToCrop(storyboard),
   ]);
   console.log(
@@ -704,6 +705,13 @@ function describeUnstatedResult({ runKind, name, bullet }) {
 
 function describeRunsOf({ lead }, name) {
   return `${lead.toLowerCase()} ${name}`;
+}
+
+export function describeUnreadProofs(storyboard) {
+  return (storyboard.unreadProofs ?? []).map(
+    ({ proof, unread }) =>
+      `A safety proof stays planned, since nothing on the PR answers "${unread.join('", "')}". Give each run a proof of its own: ${proof}`,
+  );
 }
 
 export function describeUnclearChecks(storyboard) {

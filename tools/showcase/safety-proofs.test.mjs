@@ -15,10 +15,13 @@ import {
   buildPlanProvenBy,
   buildScenarioCapture,
 } from './scenario-proof-fixtures.mjs';
+import { VERDICTS } from './red-green-proof.mjs';
 import { buildStoryboard } from './storyboard.mjs';
 import {
   HEAD,
   OLD_COMMIT,
+  RED_GREEN_ITEM,
+  RED_GREEN_PROOF,
   TERMINAL_COMMENT,
   TERMINAL_ITEM,
   TERMINAL_PLAN_ITEM,
@@ -45,12 +48,13 @@ function readOnlyProof(storyboard) {
 describe('a safety proof that names a scenario', () => {
   function buildWithScenario({
     proof = SCENARIO_PROOF,
+    plan = buildPlanProvenBy(proof),
     capture = null,
     body = describeBody(),
     ...overrides
   } = {}) {
     const inputs = buildInputs({
-      plan: buildPlanProvenBy(proof),
+      plan,
       project: SCENARIO_PROJECT,
     });
     return buildStoryboard({
@@ -239,8 +243,72 @@ describe('a safety proof that names a scenario', () => {
       }
     });
 
+    for (const bullet of [
+      `**Scenario run of ${SCENARIO_COMMAND} ${SCENARIO}: failed.** Nothing was raised.`,
+      `**Scenario run for ${SCENARIO}: failed.** Nothing was raised.`,
+      `**Scenario run of (${SCENARIO}): failed.** Nothing was raised.`,
+      `**Scenario run of "${SCENARIO}": failed.** Nothing was raised.`,
+      `**Scenario run of [${SCENARIO}](https://example.com): failed.** Stuck.`,
+      `**Second scenario run of ${SCENARIO}: failed.** Nothing was raised.`,
+      `**Scenario ${SCENARIO} failed.** Nothing was raised.`,
+      `\`${SCENARIO_COMMAND} ${SCENARIO}\` failed on the branch.`,
+      `**Scenario run of ${OTHER_SCENARIO}: passed.** Unlike ${SCENARIO}, it played.`,
+    ]) {
+      it(`stops every pass however it is worded, and is named: ${bullet}`, () => {
+        const storyboard = buildWithScenario({
+          body: describeBody(PASSED, bullet),
+          capture: buildScenarioCapture(),
+        });
+        assert.equal(readOnlyProof(storyboard).shownBy, null);
+        assert.equal(storyboard.uncountedRuns.length, 1);
+      });
+    }
+
+    it('has failed from a nested, numbered or plain line too', () => {
+      for (const line of [
+        `- The rest:\n  - ${FAILED}`,
+        `- The rest:\n  1. ${FAILED}`,
+        `1. ${FAILED}`,
+        `* The rest:\n\n    ${FAILED}`,
+        FAILED,
+        `> ${FAILED}`,
+      ]) {
+        const storyboard = buildWithScenario({
+          body: `## Verified locally\n\n- ${PASSED}\n\n${line}\n`,
+          capture: buildScenarioCapture(),
+        });
+        assert.notEqual(readOnlyProof(storyboard).failedBy, null, line);
+        assert.equal(storyboard.uncountedRuns[0].hasFailed, true, line);
+      }
+    });
+
+    it('is not proven by a pass in a comment, in code or under another item', () => {
+      for (const body of [
+        `<!--\n- ${PASSED}\n-->`,
+        `\`\`\`markdown\n- ${PASSED}\n\`\`\``,
+        `- Still to do:\n  - ${PASSED}`,
+      ]) {
+        const storyboard = buildWithScenario({
+          body: `## Verified locally\n\n${body}\n`,
+        });
+        assert.equal(readOnlyProof(storyboard).shownBy, null, body);
+      }
+    });
+
+    it('leaves a comparison bullet and a longer name alone', () => {
+      const storyboard = buildWithScenario({
+        body: describeBody(
+          `**Scenario comparison.** ${SCENARIO} fails on main and passes here.`,
+          `**Scenario run of ${SCENARIO}-twice: failed.** Stuck.`,
+        ),
+        capture: buildScenarioCapture(),
+      });
+      assert.notEqual(readOnlyProof(storyboard).shownBy, null);
+      assert.deepEqual(storyboard.uncountedRuns, []);
+    });
+
     it('still needs the bench run the same proof names', () => {
-      const proof = `${SCENARIO_PROOF}, on host-four`;
+      const proof = `${SCENARIO_COMMAND} ${SCENARIO}, on host-four`;
       const buildWithBench = (result) =>
         readOnlyProof(
           buildWithScenario({
@@ -309,6 +377,70 @@ describe('a safety proof that names a scenario', () => {
     assert.equal(findSafetyScene(withOneFailed).content.isFailed, true);
   });
 
+  for (const extra of [
+    ` and ${OTHER_SCENARIO}`,
+    ' and apps/api/src/x.spec.ts',
+    ' and a bench run on host-four',
+    ', host-four',
+    '.slow',
+    ' on the old firmware',
+    `: nothing is sent, and ${OTHER_SCENARIO}`,
+    `: nothing is sent, and the ${OTHER_SCENARIO} scenario`,
+    ': nothing is sent, and apps/api/src/x.spec.ts',
+    ': nothing is sent, nor in the bench run',
+    `: nothing is sent, as ${TERMINAL_PLAN_ITEM.id} shows`,
+  ]) {
+    it(`stays planned while something else it names is not shown: "${extra}"`, () => {
+      const proof = `${SCENARIO_COMMAND} ${SCENARIO}${extra}`;
+      const plan = buildPlanProvenBy(proof);
+      plan.evidence.push(TERMINAL_PLAN_ITEM);
+      const capture = buildScenarioCapture();
+      const storyboard = buildWithScenario({ capture, plan });
+      assert.deepEqual(readOnlyProof(storyboard), {
+        proof,
+        shownBy: null,
+        failedBy: null,
+      });
+      if (extra === '.slow') return;
+      assert.equal(storyboard.unreadProofs[0].proof, proof);
+    });
+  }
+
+  it('is proven with a green spec named beside it', () => {
+    const [{ spec }] = RED_GREEN_PROOF.items[0].specs;
+    const { item, comparison } = buildScenarioCapture();
+    const buildWithVerdict = (verdict) => {
+      const redGreenProof = structuredClone(RED_GREEN_PROOF);
+      redGreenProof.items[0].specs[0].verdict = verdict;
+      return buildWithScenario({
+        proof: `${SCENARIO_COMMAND} ${SCENARIO} and ${spec}`,
+        evidence: [item, { ...RED_GREEN_ITEM, commit: HEAD }],
+        evidenceData: {
+          [SCENARIOS_DATA_URL]: comparison,
+          [RED_GREEN_ITEM.files.data]: redGreenProof,
+        },
+      });
+    };
+    assert.match(
+      readOnlyProof(buildWithVerdict(VERDICTS.proven)).shownBy,
+      /scenario comparison, and green at head/,
+    );
+    assert.equal(
+      readOnlyProof(buildWithVerdict(VERDICTS.failsAtHead)).shownBy,
+      null,
+    );
+  });
+
+  it('is planned when the same scenario passed once and once ended as ptah does not know', () => {
+    const { item, comparison } = buildScenarioCapture();
+    comparison.items[0].scenarios.push({
+      scenario: SCENARIO,
+      outcome: 'undecided',
+    });
+    const storyboard = buildWithScenario({ capture: { item, comparison } });
+    assert.equal(readOnlyProof(storyboard).shownBy, null);
+  });
+
   it('says where the comparison is, since it has no slide of its own', () => {
     const storyboard = buildWithScenario({ capture: buildScenarioCapture() });
     assert.equal(
@@ -327,6 +459,7 @@ describe('a safety proof that names a terminal item of the plan', () => {
     commit = HEAD,
     evidence,
     planItems = [TERMINAL_PLAN_ITEM],
+    changedFile = 'tools/agent-update.sh',
   } = {}) {
     const plan = buildPlanProvenBy(proof);
     plan.evidence.push(...planItems);
@@ -336,7 +469,7 @@ describe('a safety proof that names a terminal item of the plan', () => {
       evidenceData: {
         [TERMINAL_ITEM.files.data]: { ...TERMINAL_SESSION, exitCode },
       },
-      changedFilesSinceCapture: { [OLD_COMMIT]: ['tools/agent-update.sh'] },
+      changedFilesSinceCapture: { [OLD_COMMIT]: [changedFile] },
     });
   }
 
@@ -383,6 +516,38 @@ describe('a safety proof that names a terminal item of the plan', () => {
         { shownBy, failedBy },
         { shownBy: null, failedBy: null },
       );
+    }
+  });
+
+  it('is stale as a proof once a spec changes, and is to be captured again', () => {
+    const buildAfterChange = (changedFile, proof) =>
+      buildWithRecording({ commit: OLD_COMMIT, changedFile, proof });
+    const afterSpec = buildAfterChange('tools/agent-update.test.mjs');
+    assert.equal(readOnlyProof(afterSpec).shownBy, null);
+    assert.deepEqual(
+      afterSpec.stale.map(({ id }) => id),
+      [TERMINAL_PLAN_ITEM.id],
+    );
+    const afterDocs = buildAfterChange('docs/agent.md');
+    assert.notEqual(readOnlyProof(afterDocs).shownBy, null);
+    const asPicture = buildAfterChange(
+      'tools/agent-update.test.mjs',
+      'agent-update.spec.ts',
+    );
+    assert.deepEqual(asPicture.stale, []);
+  });
+
+  it('stays planned while something else it names is not shown', () => {
+    for (const proof of [
+      `${TERMINAL_PLAN_ITEM.id}: the update, and apps/api/x.spec.ts`,
+      `${TERMINAL_PLAN_ITEM.id} and apps/api/x.spec.ts`,
+      `apps/api/x.spec.ts and the update check (${TERMINAL_PLAN_ITEM.id})`,
+      `apps/api/x.spec.ts (${TERMINAL_PLAN_ITEM.id})`,
+      `${TERMINAL_PLAN_ITEM.id}: the update, and host-five`,
+    ]) {
+      const storyboard = buildWithRecording({ proof });
+      assert.equal(readOnlyProof(storyboard).shownBy, null, proof);
+      assert.equal(readOnlyProof(storyboard).failedBy, null, proof);
     }
   });
 

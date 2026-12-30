@@ -62,7 +62,8 @@ The plan decides how much cycle the change needs, in two fields `ptah plan check
 - **`kindOfWork`**: `docs-only` when only docs, plans or process text change, even a doc that
   cites code; otherwise `code`. A docs-only change has no showcase, no presentation and at most 2
   review rounds: once round 2's findings are fixed, the PR is ready to merge. Code keeps the full
-  cycle, up to 3 rounds and a deck.
+  cycle, up to 3 rounds and a deck, though with no showcase it has no deck and is ready to merge
+  once review ends.
 - **`models`**: a `builder` and a `reviewer`, each `{ "model": "sonnet" | "opus", "reason": "…" }`,
   the reason one line naming what decided it. Choose by how deep into code the work must dig:
   - **Sonnet** for docs, plans and process text, and for small changes contained in one place.
@@ -106,6 +107,7 @@ These rules are not optional:
 - **A safety proof can also be a scenario or a recording.** Name each scenario as its own
   command, `<scenarios.runCommand> <name>`, when the adapter sets one, and a check run as a
   `terminal` item of this plan by that item's id. The command must exit 0 only when the check passes.
+  Give each run a proof of its own.
 - **A rule or control change gets a scenario comparison** when the adapter has `scenarios`: the
   same scenarios run on the base and the branch, named in `details.scenarios` from its
   `scenarios.folder`.

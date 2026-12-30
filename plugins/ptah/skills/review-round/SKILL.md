@@ -167,8 +167,8 @@ refuses it, saying whether review has ended.
 
 Once the loop has ended for any other PR, with a round that found nothing, a `Nits addressed`, or
 an answered round 3, build the deck with the `ptah:present` skill. One with a round-3 finding
-declined at the cap goes to merge without a deck. A plan with no showcase still gives the story;
-with no plan, the deck tells it from the PR body. Either way it shows the checks and what review
+declined at the cap goes to merge without a deck. One whose plan has no showcase is ready to
+merge too, with no deck. With no plan, the deck tells the story from the PR body. Either way it shows the checks and what review
 hardened. If `ptah present` says review has not ended, it names the round and why: fix the
 comment's format or finish the loop, never present around it. Then, if a reel is wanted, make it
 with `ptah reel`, as that skill's last step says.
