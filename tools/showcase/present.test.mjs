@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import {
   PRESENTATION_MARKER,
   PRESENTATION_POINTER,
-  describeDocsOnlyRefusal,
+  describeNoShowcaseRefusal,
   describeEvidenceFreshness,
   describeGateProblem,
   describeLeftOut,
@@ -67,6 +67,13 @@ It was then run at this PR's head, \`3820697\`. Every test's result: [red-green.
 
 ### \`rules-fix\`
 `;
+
+const DOCS_ONLY_PLAN = {
+  ...PLAN,
+  kindOfWork: 'docs-only',
+  noShowcase: true,
+  evidence: [],
+};
 
 describe('reading evidence back from the PR’s comments', () => {
   const items = readEvidenceFromComments([
@@ -357,7 +364,7 @@ describe('publishing the presentation', () => {
 
 describe('a docs-only PR', () => {
   it('is refused with a message saying there is no presentation, and that review has ended', () => {
-    const message = describeDocsOnlyRefusal({
+    const message = describeNoShowcaseRefusal(DOCS_ONLY_PLAN, {
       hasEnded: true,
       isCapped: true,
       reason:
@@ -370,7 +377,7 @@ describe('a docs-only PR', () => {
   });
 
   it('is refused while review is still open, saying why it is open', () => {
-    const message = describeDocsOnlyRefusal({
+    const message = describeNoShowcaseRefusal(DOCS_ONLY_PLAN, {
       hasEnded: false,
       isCapped: false,
       reason: 'there is no "Review round" comment yet',
@@ -381,25 +388,30 @@ describe('a docs-only PR', () => {
       /Review has not ended: there is no "Review round" comment yet\.$/,
     );
   });
+
+  it('is refused the same for code whose plan has no showcase', () => {
+    const message = describeNoShowcaseRefusal(
+      { ...DOCS_ONLY_PLAN, kindOfWork: 'code' },
+      { hasEnded: false, reason: 'there is no "Review round" comment yet' },
+    );
+    assert.match(
+      message,
+      /^the showcase plan says this PR has no showcase, so it has no presentation and review stops at round 3 at the latest\./,
+    );
+  });
 });
 
 describe('reading the plan of the issue a PR closes', () => {
   const closingBody = `Closes #${PLAN.issue}.`;
-  const docsOnlyPlan = {
-    ...PLAN,
-    kindOfWork: 'docs-only',
-    noShowcase: true,
-    evidence: [],
-  };
   function listingOnly(comments) {
     return { list: async () => comments };
   }
 
   it('reads a valid plan', async () => {
-    const comments = [{ id: 1, body: renderPlanComment(docsOnlyPlan) }];
+    const comments = [{ id: 1, body: renderPlanComment(DOCS_ONLY_PLAN) }];
     assert.deepEqual(
       await readPlanIfAny(closingBody, listingOnly(comments)),
-      docsOnlyPlan,
+      DOCS_ONLY_PLAN,
     );
   });
 
@@ -411,7 +423,7 @@ describe('reading the plan of the issue a PR closes', () => {
   });
 
   it('fails, naming what is wrong, when the plan comment does not validate', async () => {
-    const brokenComment = renderPlanComment(docsOnlyPlan).replace(
+    const brokenComment = renderPlanComment(DOCS_ONLY_PLAN).replace(
       '"model": "opus"',
       '"model": "opsu"',
     );

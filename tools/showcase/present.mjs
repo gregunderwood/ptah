@@ -5,8 +5,6 @@ import { pathToFileURL } from 'node:url';
 import { RUN_RESULTS, describeRunLead } from './run-results.mjs';
 import { findClosedIssue, readCapturePlan } from './capture-plan.mjs';
 import {
-  KINDS_OF_WORK,
-  REVIEW_ROUND_CAPS,
   assertValidPlan,
   findReviewRoundCap,
   isDocsOnly,
@@ -242,11 +240,14 @@ function describeBuildTime(builtAt) {
   return `${day} at ${time.slice(0, 'HH:MM'.length)} UTC`;
 }
 
-export function describeDocsOnlyRefusal(reviewState) {
+export function describeNoShowcaseRefusal(plan, reviewState) {
   const reviewNote = reviewState.hasEnded
     ? `Review has ended, so it is ready to merge: ${reviewState.reason}.`
     : `Review has not ended: ${reviewState.reason}.`;
-  return `the showcase plan says this PR is docs-only, so it has no presentation and review stops at round ${REVIEW_ROUND_CAPS[KINDS_OF_WORK.docsOnly]} at the latest. ${reviewNote}`;
+  const kindOfPullRequest = isDocsOnly(plan)
+    ? 'is docs-only'
+    : 'has no showcase';
+  return `the showcase plan says this PR ${kindOfPullRequest}, so it has no presentation and review stops at round ${findReviewRoundCap(plan)} at the latest. ${reviewNote}`;
 }
 
 // The description is read just before it is written, so an edit somebody made since the deck was built stays.
@@ -301,7 +302,7 @@ async function gatherAndRender(
   const pullRequest = readPullRequest(pullRequestNumber);
   const comments = await gitHubIssueComments.list(pullRequestNumber);
   const plan = await readPresentedPlan(pullRequest, planFile);
-  refuseDocsOnly(plan, comments);
+  refuseNoShowcase(plan, comments);
   const paths = describePresentPaths(pullRequestNumber);
   const gate = isDraft
     ? skipReviewChecks()
@@ -344,7 +345,7 @@ async function listStaleEvidence(pullRequestNumber, { planFile, config }) {
   const pullRequest = readPullRequest(pullRequestNumber);
   const comments = await gitHubIssueComments.list(pullRequestNumber);
   const plan = await readPresentedPlan(pullRequest, planFile);
-  refuseDocsOnly(plan, comments);
+  refuseNoShowcase(plan, comments);
   requireHeadPushedAndClean(pullRequest);
   const storyboard = await buildStoryboardFromEvidence({
     pullRequest,
@@ -366,10 +367,10 @@ async function readPresentedPlan(pullRequest, planFile) {
     : readPlanIfAny(pullRequest.body);
 }
 
-function refuseDocsOnly(plan, comments) {
-  if (!isDocsOnly(plan)) return;
+function refuseNoShowcase(plan, comments) {
+  if (!plan?.noShowcase) return;
   const reviewState = describeReviewState(comments, findReviewRoundCap(plan));
-  throw new Error(describeDocsOnlyRefusal(reviewState));
+  throw new Error(describeNoShowcaseRefusal(plan, reviewState));
 }
 
 async function buildStoryboardFromEvidence({
@@ -587,7 +588,7 @@ async function buildOfflineDeck(stubFile, config) {
     ? assertValidPlan(readJson(resolve(stubDir, stub.plan)))
     : null;
   const comments = stub.comments ?? [];
-  refuseDocsOnly(plan, comments);
+  refuseNoShowcase(plan, comments);
   const evidence = readJson(resolve(stubDir, stub.manifest)).items ?? [];
   const storyboard = buildStoryboard({
     pullRequest: stub.pullRequest,

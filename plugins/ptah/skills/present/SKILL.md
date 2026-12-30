@@ -12,8 +12,8 @@ anything made up. How the pieces fit is in [the showcase
 reference](${CLAUDE_PLUGIN_ROOT}/reference/showcase.md#presenting-a-pr). Follow these steps in order.
 
 A PR whose showcase plan says `"kindOfWork": "docs-only"` is never presented. `ptah present`
-refuses it, `--draft` and `stale` included, and says whether its review has ended, at round 2 at
-the latest. Tell the user it is ready to merge once it has, and stop.
+refuses it, as it does any plan with `"noShowcase": true`, `--draft` and `stale` included, and says
+whether its review has ended, at round 2 for docs-only at the latest. Tell the user it is ready to merge once it has, and stop.
 
 The deck is built on the plan's `models.builder.model`, since presenting writes rather than
 reviews. With no plan, say which model and why when starting it.
