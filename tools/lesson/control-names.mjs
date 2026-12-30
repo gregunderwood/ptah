@@ -3,6 +3,11 @@
 const USED_BY_HAND = ['press', 'choose', 'typeText', 'runCommand'];
 const ASIDE = /\s*\([^)]*\)\s*$/;
 const LETTERS_AND_DIGITS = /[\p{L}\p{N}]+/gu;
+const UNNAMED_CONTROLS = {
+  press: 'a button or link with no words',
+  choose: 'a list with no words beside it',
+  typeText: 'a field with no words beside it',
+};
 const PICTURE_WORDS = new Set(['icon', 'picture', 'image', 'symbol', 'logo']);
 // Words of a label that would match an answer about anything.
 const TELLS_LITTLE = new Set(
@@ -18,10 +23,11 @@ export function readControlOnScreen(element) {
     'input[type=submit], input[type=button], input[type=reset]';
   const SMALLEST_SEEN_PIXELS = 2;
   const PICTURE_WIDTH_SHARE = 0.55;
-  const ICON_FONT = /^[^,]*(icon|symbol|glyph|awesome)/i;
+  const ICON_FONT = /^[^,]*\b(icons?|symbols?|glyphs?|glyphicons|awesome)\b/i;
   const HAS_LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 
   const collapse = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
+  const splitCamelCase = (text) => text.replace(/([a-z])([A-Z])/g, '$1 $2');
   const hasWords = (text) => HAS_LETTER_OR_DIGIT.test(text);
 
   function listAncestors(node) {
@@ -116,7 +122,7 @@ export function readControlOnScreen(element) {
     const style = getComputedStyle(textNode.parentElement);
     const text = collapse(textNode.data);
     return (
-      ICON_FONT.test(style.fontFamily) ||
+      ICON_FONT.test(splitCamelCase(style.fontFamily)) ||
       measureWidth([text], style) <
         measureWidth([...text], style) * PICTURE_WIDTH_SHARE
     );
@@ -217,17 +223,35 @@ export function listControlsUsed(actions) {
 export function listNamedControls(lines) {
   const controls = lines
     .flatMap(({ uses }) => uses)
-    .map(({ name, label = '' }) => ({ name: name.replace(ASIDE, ''), label }))
-    .filter(({ name, label }) => listWords(name || label).length > 0);
+    .filter(isCheckable)
+    .map(({ name, label = '' }) => ({ name: name.replace(ASIDE, ''), label }));
   return controls.filter(
     (control, index) =>
       describeControl(control) !== describeControl(controls[index - 1]),
   );
 }
 
+export function isCheckable({ name, label = '' }) {
+  return listWords(name.replace(ASIDE, '') || label).length > 0;
+}
+
 export function describeControl(control) {
   if (!control) return '';
   return control.name || `the icon for “${control.label}”`;
+}
+
+// Everything the lesson uses, for a person to compare, with what no answer was checked for marked.
+export function describeAllControls(lines) {
+  const descriptions = lines
+    .flatMap(({ uses }) => uses)
+    .map((control) =>
+      isCheckable(control)
+        ? describeControl(listNamedControls([{ uses: [control] }])[0])
+        : `${UNNAMED_CONTROLS[control.verb]} (not checked)`,
+    );
+  return descriptions.filter(
+    (description, index) => description !== descriptions[index - 1],
+  );
 }
 
 // Finds where the text names the control, whatever its capitals and punctuation, and says where that ends.

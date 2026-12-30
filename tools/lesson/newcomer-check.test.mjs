@@ -258,6 +258,23 @@ describe('what was compared', () => {
     );
   });
 
+  it('marks what was not checked in a step that has more, and does not count it', () => {
+    const lines = LESSON.lines.map((line) =>
+      line.stepNumber === 2
+        ? { ...line, uses: uses('', 'Send message') }
+        : line,
+    );
+    const lesson = { ...LESSON, lines };
+    assert.match(
+      renderComparison(lesson, ANSWER).join('\n'),
+      /the lesson uses: a button or link with no words \(not checked\), Send message\n/,
+    );
+    assert.match(
+      describeNewcomerCheck(judgeAnswer(lesson, ANSWER)),
+      /each of the 6 things this check could look for, with 1 more not checked/,
+    );
+  });
+
   it('keeps what the reader wrote inside its block', () => {
     const comparison = renderComparison(LESSON, {
       ...ANSWER,

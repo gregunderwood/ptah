@@ -2,8 +2,10 @@
 
 import { formatClock } from '../showcase/walkthrough-media.mjs';
 import {
+  describeAllControls,
   describeControl,
   findNameOf,
+  isCheckable,
   listNamedControls,
 } from './control-names.mjs';
 
@@ -94,6 +96,7 @@ export function judgeAnswer(lesson, answer) {
     videoKey: lesson.videoKey,
     problems,
     judgedCount: controls.length,
+    uncheckedCount: countUnchecked(lesson),
     iconCount: controls.filter(({ name }) => name === '').length,
   };
 }
@@ -136,9 +139,18 @@ function listAllControls(lesson) {
 }
 
 function listStepControls(lesson, stepNumber) {
-  return listNamedControls(
-    lesson.lines.filter((line) => line.stepNumber === stepNumber),
-  );
+  return listNamedControls(listStepLines(lesson, stepNumber));
+}
+
+function listStepLines(lesson, stepNumber) {
+  return lesson.lines.filter((line) => line.stepNumber === stepNumber);
+}
+
+function countUnchecked(lesson) {
+  return lesson.steps
+    .flatMap((unused, index) => listStepLines(lesson, index + 1))
+    .flatMap(({ uses }) => uses)
+    .filter((control) => !isCheckable(control)).length;
 }
 
 function findNothingToJudge(controls) {
@@ -192,12 +204,7 @@ export function renderComparison(lesson, answer) {
     '```text',
     ...lesson.steps.flatMap(({ title }, index) => [
       `${index + 1}. ${title}`,
-      `   the lesson uses: ${
-        listStepControls(lesson, index + 1)
-          .map(describeControl)
-          .join(', ') ||
-        'nothing with a name on the screen, so this step was not checked'
-      }`,
+      `   the lesson uses: ${describeStepControls(lesson, index + 1)}`,
       `   the reader: ${flattenText(answer.steps[index]?.actions.join('; ') ?? 'nothing')}`,
     ]),
     ...renderSuggestionsInBlock(answer),
@@ -206,6 +213,13 @@ export function renderComparison(lesson, answer) {
     '</details>',
     '',
   ];
+}
+
+function describeStepControls(lesson, stepNumber) {
+  if (listStepControls(lesson, stepNumber).length === 0) {
+    return 'nothing with a name on the screen, so this step was not checked';
+  }
+  return describeAllControls(listStepLines(lesson, stepNumber)).join(', ');
 }
 
 function renderSuggestionsInBlock({ wouldHaveHelped = [] }) {
@@ -239,11 +253,19 @@ export function describeNewcomerCheck(newcomer) {
   return `Newcomer check: passed for video \`${newcomer.videoKey}\`. ${describePass(newcomer)}`;
 }
 
-export function describePass({ judgedCount, iconCount = 0 }) {
+export function describePass({
+  judgedCount,
+  iconCount = 0,
+  uncheckedCount = 0,
+}) {
+  const what =
+    uncheckedCount === 0
+      ? 'it presses or types'
+      : `this check could look for, with ${uncheckedCount} more not checked`;
   const named =
     judgedCount === 1
-      ? 'the one thing it presses or types'
-      : `each of the ${judgedCount} things it presses or types, step by step and in order`;
+      ? `the one thing ${what}`
+      : `each of the ${judgedCount} things ${what}, step by step and in order`;
   const byWhat =
     iconCount === 0
       ? 'by the words on the screen'
