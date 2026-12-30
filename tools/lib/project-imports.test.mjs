@@ -18,7 +18,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PACKAGE_ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const SHIPPED_PATHS = ['package.json', 'bin', 'tools'];
+const SHIPPED_PATHS = ['package.json', 'bin', 'tools', 'plugins'];
 const PLAYWRIGHT_PACKAGES = [
   '@playwright/test',
   'playwright',
