@@ -1018,15 +1018,15 @@ card. A cloned voice took 0.43 s of compute a second of speech on a GTX 1650 wit
 still chooses the voice, and nothing about the server goes in `ptah.config`, so a project voices the
 same for people who have none.
 
-- **The server needs** the NVIDIA driver, about 10 GB of disk, and SSH access from this machine with a
-  key, since ptah never answers a password prompt. Setup installs the rest in the account's own
-  folders, with this machine's `uv` if the server has none and is the same kind of machine.
+- **The server needs** the NVIDIA driver, about 10 GB of disk, five minutes or so for the first download, and SSH access from this machine with a
+  key, since ptah never answers a password prompt. Setup installs the rest in
+  `~/.local/share/ptah-voice-server`, apart from any ptah that machine uses itself, with this machine's `uv` if the server has none and is the same kind of machine.
 - **`--host` takes what `ssh` takes**: a host name, `user@host` or an alias from `~/.ssh/config`. It is
   kept in `~/.local/share/ptah/voice/server.json`, and `PTAH_VOICE_HOST` overrides it for one run,
   `none` for no server.
-- **The voice sample is copied there**, readable only by your account. After changing the sample, run
-  the setup again: a server with another sample is not used, since its clips would go by the wrong
-  name.
+- **The voice sample is copied there**, readable only by your account and named by a hash of its
+  content, so one voice never speaks for another. After changing the sample, run the setup again: a
+  server without it is not used. The old one stays until the folder is removed.
 - **A clip has the same name wherever it was voiced**, so clips voiced in one place are reused in the
   other.
 - **A server that does not answer, or has under 3.5 GB of GPU memory free, is not used**, and the run
@@ -1035,8 +1035,7 @@ same for people who have none.
 - **A connection lost partway keeps the finished clips**, and the rest are voiced the same way.
 - **One narration has the card at a time.** Another waits, saying so.
 - **To take it all off the server**, run `ptah voice setup --host none`, then the `ssh` command it
-  prints. The model's weights stay in the server's `~/.cache/huggingface`, which other programs may
-  share.
+  prints. It removes that one folder, which holds everything setup put there.
 
 A new provider is one module under `tools/showcase/voices/` and one entry in `VOICE_PROVIDERS`:
 it says whether it can run here, voices text into a clip, names its voice for the clip key, and

@@ -1,5 +1,5 @@
 # Voices clips with Chatterbox Turbo for ptah: one JSON request a line on stdin, one JSON answer a line on stdout.
-# Usage: chatterbox-worker.py [--sample <wav>] [--send-audio] [--load-only]
+# Usage: chatterbox-worker.py [--sample <wav>] [--send-audio [--seconds-forgotten <n>]] [--load-only]
 # With --send-audio, for a worker reached over SSH, each answer carries its wav instead of saving it.
 
 import argparse
@@ -15,7 +15,7 @@ import torchaudio
 from chatterbox.tts_turbo import ChatterboxTurboTTS
 
 # A connection that drops without closing would otherwise leave the worker holding the card.
-SECONDS_WITHOUT_A_REQUEST_AT_MOST = 120
+SECONDS_FORGOTTEN_AT_MOST = 120
 
 
 def main():
@@ -29,22 +29,27 @@ def main():
     if arguments.load_only:
         return
     if arguments.send_audio:
-        stop_when_forgotten()
+        stop_when_forgotten(arguments.seconds_forgotten)
     for line in sys.stdin:
         signal.alarm(0)
-        answer(voice_request(model, json.loads(line)))
+        voiced = voice_request(model, json.loads(line))
         if arguments.send_audio:
-            stop_when_forgotten()
+            stop_when_forgotten(arguments.seconds_forgotten)
+        answer(voiced)
 
 
-def stop_when_forgotten():
-    signal.alarm(SECONDS_WITHOUT_A_REQUEST_AT_MOST)
+# Covers sending an answer as well as waiting for the next request.
+def stop_when_forgotten(seconds):
+    signal.alarm(seconds)
 
 
 def parse_arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument("--sample")
     parser.add_argument("--send-audio", action="store_true")
+    parser.add_argument(
+        "--seconds-forgotten", type=int, default=SECONDS_FORGOTTEN_AT_MOST
+    )
     parser.add_argument("--load-only", action="store_true")
     return parser.parse_args()
 

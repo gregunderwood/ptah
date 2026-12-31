@@ -284,7 +284,8 @@ async function voiceEachScene({
     outcome.characters += [...narratedScene.spokenText].length;
     outcome.spokenSeconds += voicing?.spokenSeconds ?? 0;
     outcome.computeSeconds +=
-      (Date.now() - startedAt) / MILLISECONDS_PER_SECOND;
+      (Date.now() - startedAt) / MILLISECONDS_PER_SECOND -
+      (voicing?.waitedSeconds ?? 0);
   }
   removeUnusedClips(deckDir, narratedScenes);
   return outcome;

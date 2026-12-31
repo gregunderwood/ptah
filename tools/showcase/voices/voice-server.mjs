@@ -33,19 +33,29 @@ const SSH_OPTIONS = [
 const SSH_CONNECTION_FAILED = 255;
 const PROBE_TIMEOUT_MILLISECONDS = 20_000;
 const BYTES_PER_MEBIBYTE = 1024 ** 2;
-const SERVER_DATA_DIR = '$HOME/.local/share/ptah';
+// A folder of its own, apart from any ptah the server's account uses itself, so removing it removes everything put there and nothing else.
+export const SERVER_FOLDER = '.local/share/ptah-voice-server';
+const SERVER_DATA_DIR = `$HOME/${SERVER_FOLDER}`;
 const SERVER_ENVIRONMENT_DIR = `${SERVER_DATA_DIR}/chatterbox`;
-const SERVER_SAMPLE = `${SERVER_DATA_DIR}/${VOICE_FOLDER}/sample.wav`;
+const SERVER_SAMPLES_DIR = `${SERVER_DATA_DIR}/samples`;
+const SERVER_MODEL_DIR = `${SERVER_DATA_DIR}/model`;
 const SERVER_LOCK = `${SERVER_ENVIRONMENT_DIR}/voicing.lock`;
 
-const PROBE_SCRIPT = `
+function buildProbeScript(sampleHash) {
+  return `
 if [ -f "${SERVER_ENVIRONMENT_DIR}/ready.json" ]; then
   echo "installed=$(tr -d '\\n' < "${SERVER_ENVIRONMENT_DIR}/ready.json")"
   ( flock --nonblock 9 || echo "voicing=yes" ) 9>>"${SERVER_LOCK}"
 fi
-[ ! -f "${SERVER_SAMPLE}" ] || echo "sample=$(sha256sum < "${SERVER_SAMPLE}")"
+${sampleHash ? `[ ! -f "${describeServerSample(sampleHash)}" ] || echo "sample=$(sha256sum < "${describeServerSample(sampleHash)}")"` : ''}
 echo "gpu=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -n 1)"
 `;
+}
+
+// Named by its content, so one voice's sample can never stand in for another's.
+function describeServerSample(sampleHash) {
+  return `${SERVER_SAMPLES_DIR}/${sampleHash}.wav`;
+}
 
 // The card holds one narration at a time, so a second one waits for the lock, which the worker holds until it exits.
 const WORKER_LAUNCH_SCRIPT = `
@@ -53,8 +63,9 @@ exec 9>>"${SERVER_LOCK}"
 if ! flock --nonblock 9; then
   echo '{"waiting":true}'
   flock 9
+  echo '{"waiting":false}'
 fi
-exec "${SERVER_ENVIRONMENT_DIR}/bin/python" -c`;
+HF_HOME="${SERVER_MODEL_DIR}" exec "${SERVER_ENVIRONMENT_DIR}/bin/python" -c`;
 
 export class VoiceServerError extends Error {}
 
@@ -101,7 +112,7 @@ export function judgeVoiceServer({
   packageNeeded,
   machine,
 }) {
-  const probe = probeVoiceServer(server, machine);
+  const probe = probeVoiceServer({ server, sampleHash, machine });
   const refusal = findServerRefusal({ probe, sampleHash, packageNeeded });
   if (refusal) {
     return { canVoice: false, reason: refusal, sshMessage: probe.sshMessage };
@@ -139,14 +150,18 @@ function findServerRefusal({ probe, sampleHash, packageNeeded }) {
   return null;
 }
 
-function probeVoiceServer(server, machine) {
-  const probe = spawnSync('ssh', buildSshArguments(server.host, PROBE_SCRIPT), {
-    encoding: 'utf8',
-    env: buildEnvironment(machine),
-    timeout: PROBE_TIMEOUT_MILLISECONDS,
-  });
+function probeVoiceServer({ server, sampleHash, machine }) {
+  const probe = spawnSync(
+    'ssh',
+    buildSshArguments(server.host, buildProbeScript(sampleHash)),
+    {
+      encoding: 'utf8',
+      env: buildEnvironment(machine),
+      timeout: PROBE_TIMEOUT_MILLISECONDS,
+    },
+  );
   if (probe.status !== 0) {
-    return { isAnswering: false, sshMessage: probe.stderr.trim() };
+    return { isAnswering: false, sshMessage: describeSshFailure(probe) };
   }
   const facts = readProbeFacts(probe.stdout);
   return {
@@ -158,6 +173,13 @@ function probeVoiceServer(server, machine) {
     sampleDigest: facts.sample ?? null,
     freeGpuBytes: readFreeGpuBytes(facts.gpu),
   };
+}
+
+// With no ssh installed there is no output at all, only the error of starting it.
+function describeSshFailure(attempt) {
+  return (
+    attempt.stderr?.trim() || attempt.error?.message || 'ssh gave no reason'
+  );
 }
 
 function readProbeFacts(output) {
@@ -179,9 +201,11 @@ function readFreeGpuBytes(freeMebibytes) {
 }
 
 // The worker's source goes with the command, so the server always runs the one this ptah ships.
-export function spawnServerWorker({ server, machine, workerFile, hasSample }) {
+export function spawnServerWorker({ server, machine, workerFile, sampleHash }) {
   const workerSource = quoteForShell(readFileSync(workerFile, 'utf8'));
-  const sampleArguments = hasSample ? ` --sample "${SERVER_SAMPLE}"` : '';
+  const sampleArguments = sampleHash
+    ? ` --sample "${describeServerSample(sampleHash)}"`
+    : '';
   return spawn(
     'ssh',
     buildSshArguments(
@@ -199,34 +223,45 @@ export function isConnectionFailure(exitCode) {
 export function setUpVoiceServer({
   host,
   machine,
-  sampleFile,
+  sample,
   workerFile,
   listInstallCommands,
   describeInstall,
 }) {
   requireHostName(host);
   const { homeDir, platform } = readServerBasics(host, machine);
-  const dataDir = `${homeDir}/.local/share/ptah`;
+  const dataDir = `${homeDir}/${SERVER_FOLDER}`;
   const environmentDir = `${dataDir}/chatterbox`;
   const python = `${environmentDir}/bin/python`;
   const uv = placeUv({ host, machine, platform, dataDir });
   console.log(`Installing Chatterbox Turbo on ${host}, in ${environmentDir}`);
   for (const command of listInstallCommands({ uv, environmentDir, python })) {
     console.log(`$ ${command.join(' ')}`);
-    runOnServer(host, machine, joinForShell(command));
+    runOnServer(
+      host,
+      machine,
+      joinForShell([
+        'env',
+        `UV_CACHE_DIR=${dataDir}/uv-cache`,
+        `UV_PYTHON_INSTALL_DIR=${dataDir}/python`,
+        ...command,
+      ]),
+    );
   }
   console.log('Loading the model once, which downloads its weights');
   runOnServer(
     host,
     machine,
     joinForShell([
+      'env',
+      `HF_HOME=${dataDir}/model`,
       python,
       '-c',
       readFileSync(workerFile, 'utf8'),
       '--load-only',
     ]),
   );
-  if (sampleFile) copySample({ host, machine, sampleFile });
+  if (sample) copySample({ host, machine, sample });
   runOnServer(
     host,
     machine,
@@ -253,7 +288,7 @@ uname -sm`,
   );
   if (answer.status !== 0) {
     throw new Error(
-      `${host} cannot be a voice server: ${answer.stderr.trim() || 'it did not answer in time'}`,
+      `${host} cannot be a voice server: ${describeSshFailure(answer)}`,
     );
   }
   const [homeDir, platform] = answer.stdout.trim().split('\n').slice(-2);
@@ -299,13 +334,15 @@ function findLocalUv(machine) {
   return lookup.stdout.trim();
 }
 
-function copySample({ host, machine, sampleFile }) {
+// Renamed into place once whole, so a narration starting meanwhile never reads half of it.
+function copySample({ host, machine, sample }) {
+  const serverSample = describeServerSample(sample.hash);
   console.log(`Copying the voice sample to ${host}, for your account only`);
   runOnServer(
     host,
     machine,
-    `umask 077 && mkdir -p "$(dirname "${SERVER_SAMPLE}")" && rm -f "${SERVER_SAMPLE}" && cat > "${SERVER_SAMPLE}"`,
-    { input: readFileSync(sampleFile) },
+    `umask 077 && mkdir -p "${SERVER_SAMPLES_DIR}" && cat > "${serverSample}.partial" && mv "${serverSample}.partial" "${serverSample}"`,
+    { input: readFileSync(sample.file) },
   );
 }
 

@@ -57,6 +57,8 @@ const workerArguments = process.argv
   .filter((argument) => argument.startsWith('--'));
 const isOnServer = workerArguments.includes('--send-audio');
 logCall(`started ${workerArguments.join(' ')}`);
+const sampleAt = process.argv.indexOf('--sample');
+if (sampleAt > 0) logCall(`sample ${process.argv[sampleAt + 1]}`);
 answer({ ready: true, device: 'cuda' });
 if (!workerArguments.includes('--load-only')) await answerRequests();
 logCall('stopped');

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import {
   copyFileSync,
   existsSync,
@@ -19,13 +21,17 @@ import {
   describeVoicing,
   voiceNarrationAsConfigured,
 } from './narration-audio.mjs';
-import { CHATTERBOX_PACKAGE } from './voices/chatterbox-provider.mjs';
+import {
+  CHATTERBOX_PACKAGE,
+  CHATTERBOX_WORKER,
+} from './voices/chatterbox-provider.mjs';
 import {
   PROVIDER_OVERRIDE_VARIABLE,
   VOICE_SAMPLE_VARIABLE,
 } from './voices/machine.mjs';
 import { buildVoice } from './voices/voice-providers.mjs';
 import {
+  SERVER_FOLDER,
   VOICE_HOST_VARIABLE,
   findVoiceServer,
   rememberVoiceServer,
@@ -66,7 +72,7 @@ afterEach(() => {
 });
 
 function describeServerPath(...parts) {
-  return join(serverHome, '.local', 'share', 'ptah', ...parts);
+  return join(serverHome, SERVER_FOLDER, ...parts);
 }
 
 function installChatterboxOnServer(packageInstalled = CHATTERBOX_PACKAGE) {
@@ -112,6 +118,16 @@ function readServerLog() {
     : [];
 }
 
+function hashSample(content) {
+  return createHash('sha256').update(content).digest('hex').slice(0, 16);
+}
+
+function copySampleToServer(content) {
+  mkdirSync(describeServerPath('samples'), { recursive: true });
+  const file = describeServerPath('samples', `${hashSample(content)}.wav`);
+  writeFileSync(file, content);
+}
+
 function writeSample(folder, content) {
   mkdirSync(folder, { recursive: true });
   const file = join(folder, 'sample.wav');
@@ -145,15 +161,15 @@ describe('voicing on the voice server', () => {
 
   it('clones the voice sample the server holds when it is the same one', async () => {
     installChatterboxOnServer();
-    writeSample(describeServerPath('voice'), 'ada');
     const sample = writeSample(join(workDir, 'mine'), 'ada');
+    copySampleToServer('ada');
     await voice(buildMachine({ [VOICE_SAMPLE_VARIABLE]: sample }));
     assert.equal(readServerLog()[0], 'started --send-audio --sample');
   });
 
-  it('is refused when it holds another voice sample, which would name clips wrongly', async () => {
+  it('is refused when it holds only another voice sample', async () => {
     installChatterboxOnServer();
-    writeSample(describeServerPath('voice'), 'grace');
+    copySampleToServer('grace');
     const sample = writeSample(join(workDir, 'mine'), 'ada');
     await assert.rejects(
       voice(buildMachine({ [VOICE_SAMPLE_VARIABLE]: sample })),
@@ -306,6 +322,101 @@ describe('two narrations at once', () => {
   });
 });
 
+describe('a narration waiting for the card', () => {
+  it('speaks in its own voice though another sample is set up meanwhile', async () => {
+    installChatterboxOnServer();
+    copySampleToServer('ada');
+    const sample = writeSample(join(workDir, 'mine'), 'ada');
+    const machine = buildMachine({
+      [VOICE_SAMPLE_VARIABLE]: sample,
+      STAND_IN_SECONDS_A_CLIP: '0.2',
+    });
+    const first = voice(machine, { deck: 'first' });
+    const second = voice(machine, { deck: 'second' });
+    copySampleToServer('grace');
+    await Promise.all([first, second]);
+    const samplesSpoken = readServerLog()
+      .filter((entry) => entry.startsWith('sample '))
+      .map((entry) => entry.split('/').at(-1));
+    const ownSample = `${hashSample('ada')}.wav`;
+    assert.deepEqual(samplesSpoken, [ownSample, ownSample]);
+  });
+
+  it('does not count the wait as time spent voicing', async () => {
+    installChatterboxOnServer();
+    const machine = buildMachine({ STAND_IN_SECONDS_A_CLIP: '0.5' });
+    const outcomes = await Promise.all([
+      voice(machine, { deck: 'first' }),
+      voice(machine, { deck: 'second' }),
+    ]);
+    const secondsApart = Math.abs(
+      outcomes[0].computeSeconds - outcomes[1].computeSeconds,
+    );
+    assert.ok(secondsApart < 1, `${secondsApart} s apart`);
+  });
+});
+
+describe('a worker nobody is listening to', () => {
+  const SECONDS_FORGOTTEN = 1;
+  const PYTHON_STUBS = {
+    'torch.py': `
+class cuda:
+    is_available = staticmethod(lambda: False)
+class backends:
+    class mps:
+        is_available = staticmethod(lambda: False)
+class Waveform:
+    shape = (1, 24000)
+def cat(waveforms, dim):
+    return Waveform()
+`,
+    'torchaudio.py': `
+def save(target, waveform, sample_rate, format=None):
+    target.write(bytes(4_000_000))
+`,
+    'chatterbox/__init__.py': '',
+    'chatterbox/tts_turbo.py': `
+class ChatterboxTurboTTS:
+    sr = 24000
+    @classmethod
+    def from_pretrained(cls, device):
+        return cls()
+    def generate(self, text):
+        return None
+`,
+  };
+
+  function startWorker() {
+    const stubsDir = join(workDir, 'stubs');
+    mkdirSync(join(stubsDir, 'chatterbox'), { recursive: true });
+    for (const [name, source] of Object.entries(PYTHON_STUBS)) {
+      writeFileSync(join(stubsDir, name), source);
+    }
+    return spawn(
+      'python3',
+      [
+        CHATTERBOX_WORKER,
+        '--send-audio',
+        '--seconds-forgotten',
+        String(SECONDS_FORGOTTEN),
+      ],
+      { env: { ...process.env, PYTHONPATH: stubsDir } },
+    );
+  }
+
+  it('stops when no request comes', async () => {
+    const [, signal] = await once(startWorker(), 'exit');
+    assert.equal(signal, 'SIGALRM');
+  });
+
+  it('stops while sending an answer nobody reads', async () => {
+    const worker = startWorker();
+    worker.stdin.write('{"texts":["Hello."]}\n');
+    const [, signal] = await once(worker, 'exit');
+    assert.equal(signal, 'SIGALRM');
+  });
+});
+
 describe('ptah voice', () => {
   function runVoiceCommand(commandArguments, env = {}) {
     const machine = buildMachine({
@@ -332,7 +443,10 @@ describe('ptah voice', () => {
       sample,
     ]);
     assert.equal(setup.status, 0, setup.stderr);
-    const serverSample = describeServerPath('voice', 'sample.wav');
+    const serverSample = describeServerPath(
+      'samples',
+      `${hashSample('ada')}.wav`,
+    );
     assert.equal(readFileSync(serverSample, 'utf8'), 'ada');
     assert.equal(statSync(serverSample).mode & 0o777, PRIVATE_FILE_MODE);
 
@@ -348,7 +462,10 @@ describe('ptah voice', () => {
 
     const undo = runVoiceCommand(['setup', '--host', 'none']);
     assert.match(undo.stdout, /Chatterbox runs on this machine again/);
-    assert.match(undo.stdout, /ssh voice-server rm -r/);
+    assert.match(
+      undo.stdout,
+      /ssh voice-server rm -rf \.local\/share\/ptah-voice-server/,
+    );
     assert.match(runVoiceCommand(['check']).stdout, /Voice server: none/);
   });
 
@@ -375,6 +492,39 @@ describe('ptah voice', () => {
       check.stdout,
       /from PTAH_VOICE_HOST: the voice server did not answer\.\n  ssh: connect to host/,
     );
+  });
+
+  it("leaves the server account's own ptah voice alone", () => {
+    const ownVoice = join(serverHome, '.local', 'share', 'ptah', 'voice');
+    const ownSample = writeSample(ownVoice, 'grace');
+    const sample = writeSample(join(workDir, 'mine'), 'ada');
+    const setup = runVoiceCommand([
+      'setup',
+      '--host',
+      'voice-server',
+      '--sample',
+      sample,
+    ]);
+    assert.equal(setup.status, 0, setup.stderr);
+    assert.equal(readFileSync(ownSample, 'utf8'), 'grace');
+  });
+
+  it('says so when ssh is not installed', () => {
+    const onlyNode = join(workDir, 'only-node');
+    mkdirSync(onlyNode);
+    const check = runVoiceCommand(['check'], {
+      [VOICE_HOST_VARIABLE]: 'voice-server',
+      PATH: onlyNode,
+    });
+    assert.equal(check.status, 0, check.stderr);
+    assert.match(check.stdout, /did not answer\.\n  spawnSync ssh ENOENT/);
+  });
+
+  it('says a host named for this run still applies after going back', () => {
+    const undo = runVoiceCommand(['setup', '--host', 'none'], {
+      [VOICE_HOST_VARIABLE]: 'voice-server',
+    });
+    assert.match(undo.stdout, /PTAH_VOICE_HOST still names voice-server/);
   });
 
   it('refuses a host ssh would read as an option', () => {

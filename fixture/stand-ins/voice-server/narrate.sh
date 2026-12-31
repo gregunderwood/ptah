@@ -19,7 +19,7 @@ make_project() {
 
 # Puts Chatterbox's stand-in on the stand-in server, and ssh's stand-in ahead on the PATH.
 use_stand_in_server() {
-  install_stand_in_chatterbox "$STAND_IN_SERVER_HOME/.local/share/ptah"
+  install_stand_in_chatterbox "$STAND_IN_SERVER_HOME/.local/share/ptah-voice-server"
   export PATH="$VOICE_STAND_INS:$PATH"
 }
 

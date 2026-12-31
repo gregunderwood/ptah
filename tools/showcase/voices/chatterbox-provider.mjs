@@ -36,6 +36,7 @@ const COMPUTE_SECONDS_PER_SPOKEN_SECOND = 5;
 const CHARACTERS_PER_REQUEST_AT_MOST = 300;
 const SAMPLE_HASH_LENGTH = 16;
 const STDERR_LINES_KEPT = 20;
+const MILLISECONDS_PER_SECOND = 1000;
 // LAME's variable-bitrate quality 4 keeps speech clear at about 165 kbit/s.
 const MP3_QUALITY = '4';
 
@@ -126,8 +127,9 @@ function openChatterboxVoicer(startWorker) {
   let worker = null;
   return {
     async synthesize({ spokenText, outputFile }) {
+      const isFirstClip = worker === null;
       worker ??= startWorker();
-      await worker.ready;
+      const { waitedSeconds } = await worker.ready;
       const wavFile = `${outputFile}.wav`;
       const { spokenSeconds } = await worker.voice(
         splitForChatterbox(spokenText),
@@ -135,7 +137,10 @@ function openChatterboxVoicer(startWorker) {
       );
       encodeMp3(wavFile, outputFile);
       rmSync(wavFile);
-      return { spokenSeconds };
+      return {
+        spokenSeconds,
+        waitedSeconds: isFirstClip ? waitedSeconds : 0,
+      };
     },
     close() {
       worker?.stop();
@@ -167,7 +172,7 @@ function startServerWorker(voice, machine) {
       server: voice.server,
       machine,
       workerFile: CHATTERBOX_WORKER,
-      hasSample: voice.sampleHash !== null,
+      sampleHash: voice.sampleHash,
     }),
     describeServerStop,
   );
@@ -220,11 +225,16 @@ function talkToWorker(child, describeStop) {
   }
   async function waitUntilReady() {
     const answer = await readAnswer();
-    if (!answer.waiting) return answer;
+    if (!answer.waiting) return { waitedSeconds: 0 };
     console.log(
       'Waiting for the voice server, which is voicing another narration',
     );
-    return waitUntilReady();
+    const waitStartedAt = Date.now();
+    await readAnswer();
+    const waitedSeconds =
+      (Date.now() - waitStartedAt) / MILLISECONDS_PER_SECOND;
+    await readAnswer();
+    return { waitedSeconds };
   }
   return {
     ready: waitUntilReady(),

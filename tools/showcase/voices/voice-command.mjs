@@ -24,6 +24,7 @@ import {
 } from './machine.mjs';
 import {
   NO_VOICE_HOST,
+  SERVER_FOLDER,
   findVoiceServer,
   forgetVoiceServer,
   rememberVoiceServer,
@@ -67,10 +68,12 @@ async function checkVoices() {
     console.log(describeProviderRow(provider, machine));
   }
   console.log(describeSample(machine));
-  console.log(describeServer(machine));
+  const server = findVoiceServer(machine);
+  const serverJudgement = server ? judgeServer(server, machine) : null;
+  console.log(describeServer(server, serverJudgement));
   console.log(`Free memory: ${formatGigabytes(machine.freeMemoryBytes)}.`);
   console.log(await describeProjectChoice(machine));
-  console.log(`Auto picks: ${describeAutoPick(machine)}`);
+  console.log(`Auto picks: ${describeAutoPick(machine, serverJudgement)}`);
 }
 
 function describeProviderRow(provider, machine) {
@@ -83,17 +86,16 @@ function describeProviderRow(provider, machine) {
   ].join('');
 }
 
-function describeServer(machine) {
-  const server = findVoiceServer(machine);
+function describeServer(server, serverJudgement) {
   if (!server) {
     return 'Voice server: none, so Chatterbox runs on this machine. Name one with ptah voice setup --host.';
   }
-  const { reason, sshMessage } = judgeServerNow(server, machine);
+  const { reason, sshMessage } = serverJudgement;
   const sshLines = sshMessage ? `\n  ${sshMessage}` : '';
   return `Voice server: ${server.host}, from ${server.source}: ${reason}.${sshLines}`;
 }
 
-function judgeServerNow(server, machine) {
+function judgeServer(server, machine) {
   const voice = chatterboxProvider.buildVoice({ machine });
   return chatterboxProvider.judgeServer(server, voice, machine);
 }
@@ -115,9 +117,8 @@ async function describeProjectChoice(machine) {
   return `This project's voice: ${choice.name}, from ${choice.source}.`;
 }
 
-function describeAutoPick(machine) {
-  const server = findVoiceServer(machine);
-  if (server && judgeServerNow(server, machine).canVoice) {
+function describeAutoPick(machine, serverJudgement) {
+  if (serverJudgement?.canVoice) {
     return `${chatterboxProvider.title}, on the voice server.`;
   }
   const refusals = [];
@@ -150,10 +151,15 @@ function setUpVoice(options) {
 function voiceHereAgain(machine) {
   const server = findVoiceServer({ ...machine, env: {} });
   forgetVoiceServer(machine);
-  console.log('Chatterbox runs on this machine again.');
+  const serverForThisRun = findVoiceServer(machine);
+  console.log(
+    serverForThisRun
+      ? `${serverForThisRun.source} still names ${serverForThisRun.host}: unset it to have Chatterbox run on this machine again.`
+      : 'Chatterbox runs on this machine again.',
+  );
   if (!server) return;
   console.log(
-    `${server.host} still has Chatterbox and any voice sample copied there. To remove them:\n  ssh ${server.host} rm -r .local/share/ptah/chatterbox .local/share/ptah/voice`,
+    `${server.host} still has Chatterbox and every voice sample copied there. To remove them:\n  ssh ${server.host} rm -rf ${SERVER_FOLDER}`,
   );
 }
 
@@ -163,7 +169,7 @@ function setUpServer(options, machine) {
   setUpVoiceServer({
     host: options.host,
     machine,
-    sampleFile: findVoiceSample(machine)?.file ?? null,
+    sample: readVoiceSample(machine),
     workerFile: CHATTERBOX_WORKER,
     listInstallCommands,
     describeInstall,
@@ -172,6 +178,11 @@ function setUpServer(options, machine) {
   console.log(
     `${options.host} is this machine's voice server. ptah voice check shows whether it is ready.`,
   );
+}
+
+function readVoiceSample(machine) {
+  const { sample, sampleHash } = chatterboxProvider.buildVoice({ machine });
+  return sample ? { file: sample, hash: sampleHash } : null;
 }
 
 function setUpChatterbox(options, machine) {
