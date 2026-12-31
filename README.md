@@ -46,7 +46,8 @@ The tools need:
   [Scripts that import ptah](#scripts-that-import-ptah) describes;
 - ffmpeg and ffprobe, for video;
 - the AWS CLI signed in with `aws login`, for uploads and narration by Amazon Polly;
-- `uv`, for narration by Chatterbox on the machine, installed with `ptah voice setup`.
+- `uv`, for narration by Chatterbox on the machine, installed with `ptah voice setup`, or on another
+  machine with an NVIDIA card, over `ssh`, with `ptah voice setup --host`.
 
 `ptah` with no command lists every command. Each capture command is described in the plugin's
 [showcase reference](plugins/ptah/reference/showcase.md), and `doctor` below.
@@ -455,6 +456,15 @@ with a masked password, and open on `bench-box`, the fixture's dev box, or `prod
 refused host, which are refused as the showcase reference describes. `on-numbered-host` opens on
 a box given by number, which is refused everywhere, and
 `fixture/stand-ins/try-numbered-hosts.sh refused` tries more of those in both recording modes.
+
+[fixture/stand-ins/voice-server](fixture/stand-ins/voice-server) stands in for a voice server, with no
+network or graphics card. One script takes it away in turn, and the other has two narrations share it:
+
+```bash
+fixture/stand-ins/voice-server-away.sh
+fixture/stand-ins/voice-two-narrations.sh
+fixture/stand-ins/voice-on-a-server.sh   # on a real one, which ssh must know as voice-server
+```
 
 Adding four notes repeats one action, so its repeats can play fast. The `adding-notes` walkthrough
 marks them in the script, with `scene(title, description, steps, { fast: true })`; the

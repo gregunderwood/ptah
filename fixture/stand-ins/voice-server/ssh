@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Stands in for ssh to a voice server: runs the command here, in the folder STAND_IN_SERVER_HOME names as if it were the account's home there.
+# STAND_IN_SERVER=off answers like a machine that is switched off.
+set -euo pipefail
+
+readonly CONNECTION_FAILED=255
+readonly REMOTE_COMMAND="${*: -1}"
+
+if [[ "${STAND_IN_SERVER:-on}" == off ]]; then
+  echo "ssh: connect to host voice-server port 22: Connection timed out" >&2
+  exit "$CONNECTION_FAILED"
+fi
+
+cd "$STAND_IN_SERVER_HOME"
+HOME="$STAND_IN_SERVER_HOME" exec sh -c "$REMOTE_COMMAND"

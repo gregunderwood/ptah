@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Stands in for uv: uv venv makes an environment whose Python is the stand-in worker, and uv pip installs nothing.
+set -euo pipefail
+
+if [[ "$1" == venv ]]; then
+  environment_dir="${*: -1}"
+  mkdir -p "$environment_dir/bin"
+  cp "$STAND_IN_PYTHON" "$environment_dir/bin/python"
+fi

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Stands in for the voice server's card, with STAND_IN_FREE_MEBIBYTES of its memory free.
+echo "${STAND_IN_FREE_MEBIBYTES:-3720}"

@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+// Stands in for Chatterbox's Python, here or on the voice server: answers as chatterbox-worker.py does, with a second of quiet tone for each request.
+// STAND_IN_CLIPS_BEFORE_DROP drops the server's connection after that many clips, and STAND_IN_SECONDS_A_CLIP makes each one take that long.
+
+import { appendFileSync, writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const SAMPLE_RATE = 24000;
+const BYTES_PER_SAMPLE = 2;
+const WAV_HEADER_BYTES = 44;
+const TONE_HERTZ = 220;
+const TONE_LEVEL = 2000;
+const CONNECTION_LOST = 255;
+const MILLISECONDS_PER_SECOND = 1000;
+const clipsBeforeDrop = Number(
+  process.env.STAND_IN_CLIPS_BEFORE_DROP ?? Infinity,
+);
+const secondsPerClip = Number(process.env.STAND_IN_SECONDS_A_CLIP ?? 0);
+
+function buildToneWav() {
+  const wav = Buffer.alloc(WAV_HEADER_BYTES + SAMPLE_RATE * BYTES_PER_SAMPLE);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(SAMPLE_RATE, 24);
+  wav.writeUInt32LE(SAMPLE_RATE * BYTES_PER_SAMPLE, 28);
+  wav.writeUInt16LE(BYTES_PER_SAMPLE, 32);
+  wav.writeUInt16LE(BYTES_PER_SAMPLE * 8, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(SAMPLE_RATE * BYTES_PER_SAMPLE, 40);
+  for (let sample = 0; sample < SAMPLE_RATE; sample += 1) {
+    const angle = (2 * Math.PI * TONE_HERTZ * sample) / SAMPLE_RATE;
+    wav.writeInt16LE(
+      Math.round(TONE_LEVEL * Math.sin(angle)),
+      WAV_HEADER_BYTES + sample * BYTES_PER_SAMPLE,
+    );
+  }
+  return wav;
+}
+
+function answer(message) {
+  process.stdout.write(`${JSON.stringify(message)}\n`);
+}
+
+function logCall(entry) {
+  if (process.env.STAND_IN_LOG) {
+    appendFileSync(process.env.STAND_IN_LOG, `${entry}\n`);
+  }
+}
+
+const workerArguments = process.argv
+  .slice(2)
+  .filter((argument) => argument.startsWith('--'));
+const isOnServer = workerArguments.includes('--send-audio');
+logCall(`started ${workerArguments.join(' ')}`);
+answer({ ready: true, device: 'cuda' });
+if (!workerArguments.includes('--load-only')) await answerRequests();
+logCall('stopped');
+
+async function answerRequests() {
+  let clipsVoiced = 0;
+  for await (const line of createInterface({ input: process.stdin })) {
+    const { texts, wavFile } = JSON.parse(line);
+    const isDropped = isOnServer && clipsVoiced >= clipsBeforeDrop;
+    if (isDropped) process.exit(CONNECTION_LOST);
+    await sleep(secondsPerClip * MILLISECONDS_PER_SECOND);
+    clipsVoiced += 1;
+    logCall(`voiced ${texts.join(' ')}`);
+    answer({ spokenSeconds: 1, ...deliverAudio(wavFile) });
+  }
+}
+
+function deliverAudio(wavFile) {
+  if (!wavFile) return { wavBase64: buildToneWav().toString('base64') };
+  writeFileSync(wavFile, buildToneWav());
+  return {};
+}
