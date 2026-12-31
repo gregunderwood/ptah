@@ -1033,7 +1033,8 @@ same for people who have none.
   says why. The narration is then voiced on this machine if `auto` would allow it here. Otherwise the
   run stops, or under `--local` stays muted. It never turns to Polly.
 - **A connection lost partway keeps the finished clips**, and the rest are voiced the same way.
-- **One narration has the card at a time.** Another waits, saying so.
+- **One narration has the card at a time.** Another waits, saying so, and so does setup before it
+  loads the model.
 - **To take it all off the server**, run `ptah voice setup --host none`, then the `ssh` command it
   prints. It removes that one folder, which holds everything setup put there.
 

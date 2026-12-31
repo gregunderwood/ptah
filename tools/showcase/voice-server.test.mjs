@@ -358,6 +358,7 @@ describe('a narration waiting for the card', () => {
 
 describe('a worker nobody is listening to', () => {
   const SECONDS_FORGOTTEN = 1;
+  const STUCK_WORKER = { timeout: 10_000 };
   const PYTHON_STUBS = {
     'torch.py': `
 class cuda:
@@ -386,7 +387,7 @@ class ChatterboxTurboTTS:
 `,
   };
 
-  function startWorker() {
+  function startWorker(signal) {
     const stubsDir = join(workDir, 'stubs');
     mkdirSync(join(stubsDir, 'chatterbox'), { recursive: true });
     for (const [name, source] of Object.entries(PYTHON_STUBS)) {
@@ -400,21 +401,25 @@ class ChatterboxTurboTTS:
         '--seconds-forgotten',
         String(SECONDS_FORGOTTEN),
       ],
-      { env: { ...process.env, PYTHONPATH: stubsDir } },
+      { env: { ...process.env, PYTHONPATH: stubsDir }, signal },
     );
   }
 
-  it('stops when no request comes', async () => {
-    const [, signal] = await once(startWorker(), 'exit');
+  it('stops when no request comes', STUCK_WORKER, async (context) => {
+    const [, signal] = await once(startWorker(context.signal), 'exit');
     assert.equal(signal, 'SIGALRM');
   });
 
-  it('stops while sending an answer nobody reads', async () => {
-    const worker = startWorker();
-    worker.stdin.write('{"texts":["Hello."]}\n');
-    const [, signal] = await once(worker, 'exit');
-    assert.equal(signal, 'SIGALRM');
-  });
+  it(
+    'stops while sending an answer nobody reads',
+    STUCK_WORKER,
+    async (context) => {
+      const worker = startWorker(context.signal);
+      worker.stdin.write('{"texts":["Hello."]}\n');
+      const [, signal] = await once(worker, 'exit');
+      assert.equal(signal, 'SIGALRM');
+    },
+  );
 });
 
 describe('ptah voice', () => {
@@ -467,6 +472,28 @@ describe('ptah voice', () => {
       /ssh voice-server rm -rf \.local\/share\/ptah-voice-server/,
     );
     assert.match(runVoiceCommand(['check']).stdout, /Voice server: none/);
+  });
+
+  it('waits for a narration on the card before loading the model', async () => {
+    installChatterboxOnServer();
+    const narration = spawn('flock', [
+      describeServerPath('chatterbox', 'voicing.lock'),
+      'sh',
+      '-c',
+      'echo speaking; sleep 1; echo "narration ended" >> "$0"',
+      logFile,
+    ]);
+    await once(narration.stdout, 'data');
+    const setup = runVoiceCommand(['setup', '--host', 'voice-server']);
+    assert.equal(setup.status, 0, setup.stderr);
+    assert.match(
+      setup.stdout,
+      /Waiting for the narration voice-server is voicing/,
+    );
+    assert.deepEqual(readServerLog().slice(0, 2), [
+      'narration ended',
+      'started --load-only',
+    ]);
   });
 
   it('keeps the server it had when setting up another fails', () => {

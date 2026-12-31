@@ -57,14 +57,21 @@ function describeServerSample(sampleHash) {
   return `${SERVER_SAMPLES_DIR}/${sampleHash}.wav`;
 }
 
-// The card holds one narration at a time, so a second one waits for the lock, which the worker holds until it exits.
-const WORKER_LAUNCH_SCRIPT = `
+// The card holds one model at a time, so whatever loads a second one waits for the lock, which is held until the process that took it exits.
+function buildCardWait({ sayWaiting, sayFree = ':' }) {
+  return `
 exec 9>>"${SERVER_LOCK}"
 if ! flock --nonblock 9; then
-  echo '{"waiting":true}'
+  ${sayWaiting}
   flock 9
-  echo '{"waiting":false}'
-fi
+  ${sayFree}
+fi`;
+}
+
+const WORKER_LAUNCH_SCRIPT = `${buildCardWait({
+  sayWaiting: `echo '{"waiting":true}'`,
+  sayFree: `echo '{"waiting":false}'`,
+})}
 HF_HOME="${SERVER_MODEL_DIR}" exec "${SERVER_ENVIRONMENT_DIR}/bin/python" -c`;
 
 export class VoiceServerError extends Error {}
@@ -249,18 +256,18 @@ export function setUpVoiceServer({
     );
   }
   console.log('Loading the model once, which downloads its weights');
-  runOnServer(
-    host,
-    machine,
-    joinForShell([
-      'env',
-      `HF_HOME=${dataDir}/model`,
-      python,
-      '-c',
-      readFileSync(workerFile, 'utf8'),
-      '--load-only',
-    ]),
-  );
+  const loadModel = joinForShell([
+    'env',
+    `HF_HOME=${dataDir}/model`,
+    python,
+    '-c',
+    readFileSync(workerFile, 'utf8'),
+    '--load-only',
+  ]);
+  const waitForCard = buildCardWait({
+    sayWaiting: `echo 'Waiting for the narration ${host} is voicing'`,
+  });
+  runOnServer(host, machine, `${waitForCard}\n${loadModel}`);
   if (sample) copySample({ host, machine, sample });
   runOnServer(
     host,
