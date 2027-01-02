@@ -5,6 +5,8 @@ import {
   PLAN_MARKER,
   assertValidPlan,
   findPlanComment,
+  hasSizeRating,
+  isRatedPlanComment,
   parsePlanComment,
   renderPlanComment,
 } from './showcase-plan.mjs';
@@ -12,6 +14,7 @@ import {
   findProjectPlanProblems,
   findProjectPlanWarnings,
 } from './project-plan-rules.mjs';
+import { describeBuildReadiness } from './design-check.mjs';
 import { findMissingLesson } from './plan-lesson.mjs';
 import { keepTrustedComments } from './trusted-comments.mjs';
 import { loadProjectConfig } from '../config/project-config.mjs';
@@ -23,17 +26,22 @@ const NEEDS_PUSH_ACCESS = /Must have push access/;
 const REPAIR_HINT =
   'Copy the JSON block from that comment into a file, fix or add what is named, then run ptah plan check and ptah plan post on it.';
 
+const RATING_NEEDED =
+  'size is missing: rate the issue small, normal or large, with a one-line reason, as step 5 of the ptah:plan-showcase skill says';
+
 const USAGE = `Usage:
   ptah plan check <plan.json>             validate for this project, and warn about pages, routes and scenarios this checkout lacks
   ptah plan render <plan.json>            print the comment the plan becomes
   ptah plan post <issue> <plan.json>      post the plan on the issue, or update its plan comment
-  ptah plan read <issue>                  print the issue's plan as JSON`;
+  ptah plan read <issue>                  print the issue's plan as JSON
+  ptah plan ready <issue>                 fail unless the build can start: a large issue's design must be checked first`;
 
 const COMMANDS = {
   check: { argumentCount: 1, run: checkPlanFile },
   render: { argumentCount: 1, run: renderPlanFile },
   post: { argumentCount: 2, run: postPlanFile },
   read: { argumentCount: 1, run: printIssuePlan },
+  ready: { argumentCount: 1, run: requireReadyToBuild },
 };
 
 export function parseArguments(commandLine) {
@@ -53,12 +61,19 @@ export async function publishPlan(issueNumber, plan, issueComments) {
   const existingComment = findPlanComment(
     await issueComments.list(issueNumber),
   );
+  if (!hasSizeRating(plan) && isRatingNeeded(existingComment)) {
+    throw new Error(RATING_NEEDED);
+  }
   if (existingComment) {
     await issueComments.update(existingComment.id, body);
     return { action: 'updated', commentId: existingComment.id };
   }
   const createdComment = await issueComments.create(issueNumber, body);
   return { action: 'posted', commentId: createdComment.id };
+}
+
+function isRatingNeeded(existingComment) {
+  return !existingComment || isRatedPlanComment(existingComment.body);
 }
 
 export async function fetchPlan(
@@ -222,6 +237,11 @@ async function checkPlanFile(planFile) {
   for (const warning of findProjectPlanWarnings(plan, config)) {
     console.warn(`warning: ${warning}. Fine only if the issue adds it.`);
   }
+  if (!hasSizeRating(plan)) {
+    console.warn(
+      `warning: ${RATING_NEEDED}. Fine only for a plan already on its issue.`,
+    );
+  }
   const problems = findProjectPlanProblems(plan, config);
   if (problems.length > 0) {
     throw new Error(
@@ -250,6 +270,21 @@ async function postPlanFile(issueArgument, planFile) {
 async function printIssuePlan(issueArgument) {
   const plan = await fetchPlan(parseIssueNumber(issueArgument));
   console.log(JSON.stringify(plan, null, 2));
+}
+
+async function requireReadyToBuild(issueArgument) {
+  const issueNumber = parseIssueNumber(issueArgument);
+  const plan = await fetchPlan(issueNumber);
+  const readiness = describeBuildReadiness(
+    plan,
+    await gitHubIssueComments.list(issueNumber),
+  );
+  if (!readiness.isReady) {
+    throw new Error(
+      `#${issueNumber} is not ready to build: ${readiness.reason}`,
+    );
+  }
+  console.log(`#${issueNumber} is ready to build: ${readiness.reason}.`);
 }
 
 function parseIssueNumber(issueArgument) {

@@ -179,8 +179,9 @@ repo with classic Projects. The reviewer rates missing evidence with no reason a
 ## 6. Hand over to review
 
 Review then follows the `ptah:review-round` skill, run by someone other than the author. Start the
-reviewer on the plan's `models.reviewer.model`; with no plan, choose by the `ptah:plan-showcase`
-skill's step 5 and say which model and why. Merging is the user's call: never merge your own PR,
+first reviewer on the plan's `models.firstReviewer.model` when it has one, otherwise on
+`models.reviewer.model`; with no plan, choose by the `ptah:plan-showcase` skill's step 5 and say
+which model and why. Merging is the user's call: never merge your own PR,
 and never push to `main`.
 
 ## A stacked PR

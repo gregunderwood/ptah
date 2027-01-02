@@ -1,3 +1,4 @@
+import { isDesign, isDesignCheck } from './design-check.mjs';
 import { isHandoff } from './handoff-comments.mjs';
 import { isPlanComment } from './showcase-plan.mjs';
 import {
@@ -15,6 +16,8 @@ const READ_SHAPES = [
   { name: '"Nits addressed"', matches: isNitsAddressed },
   { name: 'an answer to a review round', matches: isRoundAnswer },
   { name: 'a showcase plan', matches: isPlanComment },
+  { name: 'a design', matches: isDesign },
+  { name: 'a design check', matches: isDesignCheck },
   { name: 'a handoff', matches: isHandoff },
   {
     name: 'captured evidence or a presentation note',

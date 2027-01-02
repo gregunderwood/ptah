@@ -1,6 +1,6 @@
 ---
 name: plan-showcase
-description: Decide what evidence an issue's PR will show, before it is built, and post it on the issue as one showcase plan comment. Covers the story, sizing the cycle (docs-only or code, and the model the builder and reviewers run on), the evidence list by kind, the build obligations, and what to capture now, within what the project's ptah.config allows. Use when an issue starts, when its scope changes, or when asked what an issue's PR should show.
+description: Decide what evidence an issue's PR will show, before it is built, and post it on the issue as one showcase plan comment. Covers the story, sizing the cycle (docs-only or code, how large the issue is, and the model the builder and reviewers run on), checking a large issue's design before it is built, the evidence list by kind, the build obligations, and what to capture now, within what the project's ptah.config allows. Use when an issue starts, when its scope changes, or when asked what an issue's PR should show.
 ---
 
 # Plan an issue's showcase
@@ -62,23 +62,50 @@ step 5, write the story in step 6, and go to step 9.
 
 ## 5. Size the cycle
 
-The plan decides how much cycle the change needs, in two fields `ptah plan check` requires:
+The plan decides how much cycle the change needs, in three fields:
 
 - **`kindOfWork`**: `docs-only` when only docs, plans or process text change, even a doc that
   cites code; otherwise `code`. A docs-only change has no showcase, no presentation and at most 2
   review rounds: once round 2's findings are fixed, the PR is ready to merge. Code has up to 3
   rounds and a presentation, though with no showcase it has none and is ready to merge once review
   ends.
-- **`models`**: a `builder` and a `reviewer`, each `{ "model": "sonnet" | "opus", "reason": "…" }`,
-  the reason one line naming what decided it. Choose by how deep into code the work must dig:
-  - **Sonnet** for docs, plans and process text, and for small changes contained in one place.
-  - **Opus** for the builder of anything non-trivial, and for reviewers when the change touches
-    auth, infrastructure, hardware control, failsafes or anything else the adapter's
-    `safety.triggers` name. That includes docs whose claims must be checked against safety code.
+- **`size`**: `{ "rating": "small" | "normal" | "large", "reason": "…" }`, the reason one line naming
+  what decided it. Rate how large the work is and what a mistake in it would cost, and take the
+  worse of the two:
+
+  | Rating   | The work                                                                   | A mistake                                                                                                         |
+  | -------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+  | `small`  | In one place, following a pattern the repo already has.                    | Shows at once, and the next release undoes it.                                                                    |
+  | `normal` | In a few places, or a new pattern that stays in one part.                  | Breaks something people use, and the next release undoes it.                                                      |
+  | `large`  | A new design, or a change to something several parts of the project share. | Changes what the adapter's `safety.triggers` name do, or logins, or production, or is hard to undo once released. |
+
+  A small change to something critical is `large`. Reading or describing it, without changing what it
+  does, is not. Judge the work by its parts and how new it is, not by how many lines you expect.
+
+- **`models`**: a `builder` and a `reviewer`, and for a `large` issue a `firstReviewer`, each
+  `{ "model": "…", "reason": "…" }` with a one-line reason. The rating picks them, and
+  `ptah plan check` refuses less:
+
+  | Rating                 | `builder`        | `firstReviewer` | `reviewer`       |
+  | ---------------------- | ---------------- | --------------- | ---------------- |
+  | `small`, or docs-only  | `sonnet`, `opus` | none            | `sonnet`, `opus` |
+  | `normal`               | `opus`           | none            | `opus`           |
+  | `large`, docs included | `opus`           | `fable`         | `opus`           |
+
+  Where both are allowed, choose `sonnet` unless the work digs deep into code. A reviewer that must
+  check claims against anything the adapter's `safety.triggers` name is always on `opus`, docs
+  included.
+
+A plan already on its issue from before ratings stays valid without a `size`, and `check` only warns.
+`post` refuses a new plan without one. Don't rate an older plan while its issue is being built.
+
+**If the issue is `large`, first ask whether it should be split.** If parts of it could be merged and
+used on their own, tell the user which, and plan each as its own issue once they agree.
 
 Whoever starts the builder or the reviewers for the issue starts them on the plan's model for that
-role: anything that builds or fixes runs on the builder's model, and anything that reviews on the
-reviewer's. With no plan, choose by the same rule and say which model and why when starting it.
+role: anything that builds or fixes runs on the builder's model, the design check and round 1 on the
+first reviewer's when there is one, and every other review on the reviewer's. With no plan, choose by
+the same rule and say which model and why when starting it.
 
 ## 6. Write the story
 
@@ -185,5 +212,37 @@ and the same comment is updated.
 ## 10. Hand over
 
 - Capture every `now` item straight away, before any code changes.
+- For a `large` issue, [check its design](#11-check-a-large-issues-design) next.
+- `ptah plan ready <n>` says whether the build can start, and fails while it cannot. Run it before
+  writing any code.
 - The implementation builds the obligations along with the change, on the plan's builder model.
 - When the PR opens, the `ptah:open-pr` skill captures the rest.
+
+## 11. Check a large issue's design
+
+A design problem costs least before any code exists, so a `large` issue has its design read first by
+someone other than its author.
+
+1. **The builder writes the design** as a comment on the issue, about a page, headed `## Design`. It
+   covers the parts and what each does, what is shared, what can fail and how it recovers, and what
+   was considered and dropped.
+2. **A fresh reviewer, on the plan's `models.firstReviewer.model`, answers it** in a comment on the
+   issue, reading the code the design touches. Its findings take the ratings and the shape of a
+   review round, `Count:` line included, under a heading of its own:
+
+   ```markdown
+   ## Design check
+
+   1. **blocking**: **What would go wrong, in one sentence.** Where, and why.
+
+   Count: 1 blocking, 0 important, 0 nits.
+   ```
+
+   Here **blocking** means that code built to this design would have to be built again.
+
+3. **If anything is blocking, the builder posts the whole design again**, as a new `## Design` comment
+   that answers it, and a fresh reviewer checks that one. Never edit a design that was checked, since
+   `ptah plan ready` does not notice: post the changed one as a new comment and have it checked. After
+   a third check with something blocking left, ask the user.
+4. **The build starts once `ptah plan ready <n>` passes.** The builder takes in the important findings
+   while building. If the design has to change later, post and check it again before going on.

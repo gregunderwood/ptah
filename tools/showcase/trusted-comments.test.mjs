@@ -81,6 +81,18 @@ describe('keepTrustedComments', () => {
     );
   });
 
+  it('keeps a design and its check only from people who can write', () => {
+    const cleanCheck =
+      '## Design check\n\nCount: 0 blocking, 0 important, 0 nits.';
+    const byWriter = ['## Design\n\nThe parts.', cleanCheck].map((body) =>
+      writeComment(body, 'writer', 'COLLABORATOR'),
+    );
+    const byStranger = writeComment(cleanCheck, 'reader');
+    const { kept, warnings } = keep([...byWriter, byStranger]);
+    assert.deepEqual(kept, byWriter);
+    assert.match(warnings[0], /^ignored a design check by reader/);
+  });
+
   it('names each shape it ignores, and says nothing about ordinary talk', () => {
     const { warnings } = keep(
       [

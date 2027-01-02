@@ -189,7 +189,7 @@ function dropRating(text) {
 }
 
 // A round whose ratings could not all be read must not pass for a round with no findings.
-function describeUnreadFindings(commentBody) {
+export function describeUnreadFindings(commentBody) {
   const findings = parseFindings(commentBody);
   const hardeningCount = findings.filter(isHardening).length;
   const ratedLineCount = [...commentBody.matchAll(RATED_ITEM_LINE)].length;

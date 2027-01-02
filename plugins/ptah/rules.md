@@ -81,9 +81,11 @@ says how each step applies there: run `ptah config show` to read it.
 
 1. **Issue**: what and why, and how we will know it is done.
 2. **Plan the showcase** with the `ptah:plan-showcase` skill: the evidence the PR will show, posted
-   on the issue before any code. The plan also sizes the cycle: docs-only or code, and the model
-   the builder and the reviewers run on. Start the builder and the reviewers on the plan's model for
-   their role, or, with no plan, say which model and why.
+   on the issue before any code. The plan also sizes the cycle: docs-only or code, how large the
+   issue is, and the model the builder and the reviewers run on. Start the builder and the reviewers
+   on the plan's model for their role, or, with no plan, say which model and why. A `large` issue
+   then has its design checked on the issue by someone other than its author, and no code is written
+   until `ptah plan ready <issue>` passes.
 3. **Build** on the issue's own branch, `<issue#>-<short-slug>`, including the plan's build
    obligations.
 4. **Open the PR** with the `ptah:open-pr` skill: the gate, the PR body, and every planned piece

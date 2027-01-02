@@ -16,8 +16,18 @@ export const EVIDENCE_KINDS = [
   'terminal',
 ];
 export const KINDS_OF_WORK = { docsOnly: 'docs-only', code: 'code' };
-export const AGENT_MODELS = ['sonnet', 'opus'];
+export const SIZE_RATINGS = {
+  small: 'small',
+  normal: 'normal',
+  large: 'large',
+};
 export const AGENT_ROLES = ['builder', 'reviewer'];
+export const FIRST_REVIEWER_ROLE = 'firstReviewer';
+export const MODELS_BY_ROLE = {
+  builder: ['sonnet', 'opus'],
+  reviewer: ['sonnet', 'opus'],
+  [FIRST_REVIEWER_ROLE]: ['fable'],
+};
 export const REVIEW_ROUND_CAPS = {
   [KINDS_OF_WORK.docsOnly]: 2,
   [KINDS_OF_WORK.code]: 3,
@@ -42,6 +52,7 @@ const CLOCK =
   /^(?<day>\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/;
 const VITEST_SPEC = /\.(?:spec|test)\.[cm]?[jt]sx?$/;
 const API_PATH_PREFIX = '/';
+const SHOWS_A_RATING = /^\s*"size"\s*:|^\*\*Rated /m;
 const PLAN_FENCE = new RegExp(
   '```' + PLAN_FENCE_TAG + '\\s*\\r?\\n([\\s\\S]*?)\\r?\\n```',
 );
@@ -77,6 +88,7 @@ const PLAN_KEYS = [
   'issue',
   'audience',
   'kindOfWork',
+  'size',
   'models',
   'noShowcase',
   'story',
@@ -85,9 +97,16 @@ const PLAN_KEYS = [
   'buildObligations',
 ];
 const STORY_KEYS = ['before', 'change', 'why'];
+const SIZE_KEYS = ['rating', 'reason'];
 const MODEL_CHOICE_KEYS = ['model', 'reason'];
-const MODEL_LABELS = { sonnet: 'Sonnet', opus: 'Opus' };
+const MODEL_LABELS = { sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable' };
 const ROLE_LABELS = { builder: 'Builder', reviewer: 'Reviewers' };
+const LARGE_ISSUE_ROLE_LABELS = {
+  builder: 'Builder',
+  [FIRST_REVIEWER_ROLE]: 'Design check and round 1',
+  reviewer: 'Later rounds',
+};
+const LEAST_MODEL_ABOVE_SMALL = 'opus';
 const KIND_OF_WORK_LABELS = {
   [KINDS_OF_WORK.docsOnly]: 'Docs-only',
   [KINDS_OF_WORK.code]: 'Code',
@@ -147,7 +166,9 @@ export function validatePlan(plan) {
   return [
     ...checkPlanHeader(plan),
     ...checkKindOfWork(plan),
+    ...checkSize(plan.size),
     ...checkModels(plan.models),
+    ...checkModelsFitSize(plan),
     ...checkStory(plan.story),
     ...checkLesson(plan.lesson),
     ...checkEvidenceList(plan),
@@ -176,6 +197,10 @@ export function renderPlanComment(plan) {
 }
 
 export function parsePlanComment(commentBody) {
+  return assertValidPlan(readPlanJson(commentBody));
+}
+
+function readPlanJson(commentBody) {
   if (!isPlanComment(commentBody)) {
     throw new Error(`the comment does not start with ${PLAN_MARKER}`);
   }
@@ -183,7 +208,7 @@ export function parsePlanComment(commentBody) {
   if (!fence) {
     throw new Error(`the plan comment has no \`\`\`${PLAN_FENCE_TAG} block`);
   }
-  return assertValidPlan(parsePlanJson(fence[1]));
+  return parsePlanJson(fence[1]);
 }
 
 function parsePlanJson(planJson) {
@@ -191,6 +216,15 @@ function parsePlanJson(planJson) {
     return JSON.parse(planJson);
   } catch (error) {
     throw new Error(`the plan comment's JSON cannot be read: ${error.message}`);
+  }
+}
+
+// A comment broken by hand still shows its rating, so repairing it cannot drop one.
+export function isRatedPlanComment(commentBody) {
+  try {
+    return hasSizeRating(readPlanJson(commentBody));
+  } catch {
+    return SHOWS_A_RATING.test(commentBody);
   }
 }
 
@@ -204,6 +238,14 @@ export function findPlanComment(comments) {
 
 export function isDocsOnly(plan) {
   return plan?.kindOfWork === KINDS_OF_WORK.docsOnly;
+}
+
+export function hasSizeRating(plan) {
+  return plan?.size !== undefined;
+}
+
+export function isRatedLarge(plan) {
+  return plan?.size?.rating === SIZE_RATINGS.large;
 }
 
 export function findReviewRoundCap(plan) {
@@ -250,33 +292,93 @@ function describeKindsOfWork() {
   return Object.values(KINDS_OF_WORK).join(' or ');
 }
 
+// A plan posted before ratings has none and still reads; only posting a new plan asks for one.
+function checkSize(size) {
+  if (size === undefined) return [];
+  if (!isPlainObject(size)) return ['size must have a rating and a reason'];
+  const problems = findUnexpectedKeys(size, SIZE_KEYS, 'size');
+  if (!Object.values(SIZE_RATINGS).includes(size.rating)) {
+    problems.push(
+      `size.rating must be ${Object.values(SIZE_RATINGS).join(', ')}`,
+    );
+  }
+  if (!isOneLine(size.reason)) {
+    problems.push('size.reason must be one line saying why');
+  }
+  return problems;
+}
+
+function checkModelsFitSize(plan) {
+  if (!isPlainObject(plan.models)) return [];
+  const hasFirstReviewer = plan.models[FIRST_REVIEWER_ROLE] !== undefined;
+  if (isRatedLarge(plan) && !hasFirstReviewer) {
+    return [
+      `a large issue needs models.${FIRST_REVIEWER_ROLE}, on ${MODELS_BY_ROLE[FIRST_REVIEWER_ROLE].join(' or ')}, for its design check and round 1`,
+      ...findModelsTooSmall(plan),
+    ];
+  }
+  if (!isRatedLarge(plan) && hasFirstReviewer) {
+    return [
+      `models.${FIRST_REVIEWER_ROLE} is only for an issue rated large`,
+      ...findModelsTooSmall(plan),
+    ];
+  }
+  return findModelsTooSmall(plan);
+}
+
+function findModelsTooSmall(plan) {
+  const isKnownKind = Object.values(KINDS_OF_WORK).includes(plan.kindOfWork);
+  if (!isKnownKind || !needsLargerModels(plan)) return [];
+  return AGENT_ROLES.filter(
+    (role) => plan.models[role]?.model !== LEAST_MODEL_ABOVE_SMALL,
+  ).map(
+    (role) =>
+      `models.${role}.model must be ${LEAST_MODEL_ABOVE_SMALL} for ${plan.kindOfWork} work rated ${plan.size.rating}`,
+  );
+}
+
+function needsLargerModels(plan) {
+  const isNormalCode =
+    plan.size?.rating === SIZE_RATINGS.normal && !isDocsOnly(plan);
+  return isRatedLarge(plan) || isNormalCode;
+}
+
 function checkModels(models) {
   if (models === undefined) {
     return [
-      `models is missing: give a ${AGENT_ROLES.join(' and a ')} model, each ${AGENT_MODELS.join(' or ')} with a one-line reason`,
+      `models is missing: give a ${AGENT_ROLES.join(' and a ')} model, each ${MODELS_BY_ROLE.builder.join(' or ')} with a one-line reason`,
     ];
   }
   if (!isPlainObject(models)) {
     return [`models must have ${AGENT_ROLES.join(' and ')}`];
   }
   return [
-    ...findUnexpectedKeys(models, AGENT_ROLES, 'models'),
-    ...AGENT_ROLES.flatMap((role) => checkModelChoice(models[role], role)),
+    ...findUnexpectedKeys(models, Object.keys(MODELS_BY_ROLE), 'models'),
+    ...listRolesToCheck(models).flatMap((role) =>
+      checkModelChoice(models[role], role),
+    ),
   ];
+}
+
+function listRolesToCheck(models) {
+  return models[FIRST_REVIEWER_ROLE] === undefined
+    ? AGENT_ROLES
+    : [...AGENT_ROLES, FIRST_REVIEWER_ROLE];
 }
 
 function checkModelChoice(choice, role) {
   const label = `models.${role}`;
+  const allowedModels = MODELS_BY_ROLE[role];
   if (!isPlainObject(choice)) {
     return [
-      `${label} is missing: give its model, ${AGENT_MODELS.join(' or ')}, and a one-line reason`,
+      `${label} is missing: give its model, ${allowedModels.join(' or ')}, and a one-line reason`,
     ];
   }
   const problems = findUnexpectedKeys(choice, MODEL_CHOICE_KEYS, label);
-  if (!AGENT_MODELS.includes(choice.model)) {
-    problems.push(`${label}.model must be ${AGENT_MODELS.join(' or ')}`);
+  if (!allowedModels.includes(choice.model)) {
+    problems.push(`${label}.model must be ${allowedModels.join(' or ')}`);
   }
-  if (!isFilledString(choice.reason) || choice.reason.includes('\n')) {
+  if (!isOneLine(choice.reason)) {
     problems.push(`${label}.reason must be one line saying why`);
   }
   return problems;
@@ -530,17 +632,34 @@ function renderCycle(plan) {
   const summary = [
     plan.noShowcase ? 'No presentation' : 'A presentation once review ends',
     `at most ${findReviewRoundCap(plan)} review rounds`,
-    `reviewers on ${MODEL_LABELS[plan.models.reviewer.model]}`,
+    describeReviewers(plan),
   ].join(', ');
-  const roles = AGENT_ROLES.map((role) => {
+  const roleLabels = isRatedLarge(plan) ? LARGE_ISSUE_ROLE_LABELS : ROLE_LABELS;
+  const roles = Object.entries(roleLabels).map(([role, label]) => {
     const choice = plan.models[role];
-    return `- **${ROLE_LABELS[role]} on ${MODEL_LABELS[choice.model]}.** ${choice.reason}`;
+    return `- **${label} on ${MODEL_LABELS[choice.model]}.** ${choice.reason}`;
   });
   return [
     '### Cycle',
     `**${KIND_OF_WORK_LABELS[plan.kindOfWork]}.** ${summary}.`,
+    ...renderSize(plan),
     roles.join('\n'),
   ];
+}
+
+function describeReviewers({ models }) {
+  const laterReviewers = MODEL_LABELS[models.reviewer.model];
+  const firstReviewer = models[FIRST_REVIEWER_ROLE];
+  if (!firstReviewer) return `reviewers on ${laterReviewers}`;
+  return `round 1 on ${MODEL_LABELS[firstReviewer.model]} and later rounds on ${laterReviewers}`;
+}
+
+function renderSize(plan) {
+  if (!hasSizeRating(plan)) return [];
+  const designCheck = isRatedLarge(plan)
+    ? ' Its design is checked on this issue before any code.'
+    : '';
+  return [`**Rated ${plan.size.rating}.** ${plan.size.reason}${designCheck}`];
 }
 
 function renderStory(story) {
@@ -666,6 +785,10 @@ function isPlainObject(candidate) {
 
 function isFilledString(candidate) {
   return typeof candidate === 'string' && candidate.trim() !== '';
+}
+
+function isOneLine(candidate) {
+  return isFilledString(candidate) && !candidate.includes('\n');
 }
 
 function isListOfStrings(candidate) {
