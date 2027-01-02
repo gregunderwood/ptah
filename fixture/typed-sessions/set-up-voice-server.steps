@@ -1,0 +1,18 @@
+# Sets up the voice server ssh knows as voice-server, checks it, and goes back to voicing here, in a data folder of its own.
+timeout 600
+wait $
+type export XDG_DATA_HOME="$(mktemp -d)" PATH="$PWD/bin:$PATH"
+wait $
+say One command sets up a spare machine that ssh can already reach.
+type ptah voice setup --host voice-server
+timelapse is this machine's voice server
+say Everything it needs is now installed there. Next, a check that it is ready.
+type ptah voice check
+wait Voice server: voice-server
+wait Auto picks
+pause 2
+say One more command goes back to voicing on this machine.
+type ptah voice setup --host none
+wait runs on this machine again
+pause 2
+type exit

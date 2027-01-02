@@ -986,15 +986,15 @@ The lesson, the reel, `ptah demo` and the videos captured for a PR are voiced th
 adapter's `narration.provider`. Left unset, captures stay silent, a lesson is refused, and the rest
 use Polly:
 
-| `provider`     | The voice                                                                                              | Cost                                                              |
-| -------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| `polly`, unset | Amazon Polly, in `narration.polly`'s `voiceId`, `engine` and `region` (Ruth, neural, the media region) | $16 a million characters, and an AWS sign-in                      |
-| `chatterbox`   | Chatterbox Turbo on this machine, cloned from its voice sample, or in its stock voice without one      | Free, and about 5 s of compute a second of speech on a laptop CPU |
-| `auto`         | A free voice this machine can run, never a paid one                                                    | Free                                                              |
+| `provider`     | The voice                                                                                                             | Cost                                                              |
+| -------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `polly`, unset | Amazon Polly, in `narration.polly`'s `voiceId`, `engine` and `region` (Ruth, neural, the media region)                | $16 a million characters, and an AWS sign-in                      |
+| `chatterbox`   | Chatterbox Turbo on this machine or its voice server, cloned from its voice sample, or in its stock voice without one | Free, and about 5 s of compute a second of speech on a laptop CPU |
+| `auto`         | A free voice this machine can run, never a paid one                                                                   | Free                                                              |
 
 - **`auto` weighs the speech still to voice**, leaving out clips already voiced, against what the
-  machine can spare. It picks Chatterbox when it is installed, 6 GB of memory is free, and the
-  speech should take under 20 minutes to voice. Otherwise a local render stays muted and a
+  machine can spare. It picks Chatterbox when its voice server is ready, or when it is installed
+  here, 6 GB of memory is free, and the speech should take under 20 minutes to voice. Otherwise a local render stays muted and a
   published one fails. Each run prints the voice, why auto chose it, and what it cost.
 - **A machine keeps its own voice settings**, never in the committed config: Chatterbox in
   `~/.local/share/ptah/chatterbox/`, the voice sample in `~/.local/share/ptah/voice/sample.wav`
@@ -1006,8 +1006,37 @@ use Polly:
 
 ```bash
 ptah voice setup [--sample <wav>]   # installs Chatterbox Turbo for this machine through uv, and keeps a voice sample
-ptah voice check                    # which voices can run here, the voice sample, and what auto picks
+ptah voice setup --host <ssh host> [--sample <wav>]   # installs it on another machine, and voices there from now on
+ptah voice setup --host none        # voices on this machine again
+ptah voice check                    # which voices can run here, the voice sample, the voice server, and what auto picks
 ```
+
+### A voice server
+
+Chatterbox is slow without an NVIDIA card, so a machine can have it run on another one that has a
+card. A cloned voice took 0.43 s of compute a second of speech on a GTX 1650 with 4 GB. The project
+still chooses the voice, and nothing about the server goes in `ptah.config`, so a project voices the
+same for people who have none.
+
+- **The server needs** the NVIDIA driver, about 10 GB of disk, five minutes or so for the first download, and SSH access from this machine with a
+  key, since ptah never answers a password prompt. Setup installs the rest in
+  `~/.local/share/ptah-voice-server`, apart from any ptah that machine uses itself, with this machine's `uv` if the server has none and is the same kind of machine.
+- **`--host` takes what `ssh` takes**: a host name, `user@host` or an alias from `~/.ssh/config`. It is
+  kept in `~/.local/share/ptah/voice/server.json`, and `PTAH_VOICE_HOST` overrides it for one run,
+  `none` for no server.
+- **The voice sample is copied there**, readable only by your account and named by a hash of its
+  content, so one voice never speaks for another. After changing the sample, run the setup again: a
+  server without it is not used. The old one stays until the folder is removed.
+- **A clip has the same name wherever it was voiced**, so clips voiced in one place are reused in the
+  other.
+- **A server that does not answer, or has under 3.5 GB of GPU memory free, is not used**, and the run
+  says why. The narration is then voiced on this machine if `auto` would allow it here. Otherwise the
+  run stops, or under `--local` stays muted. It never turns to Polly.
+- **A connection lost partway keeps the finished clips**, and the rest are voiced the same way.
+- **One narration has the card at a time.** Another waits, saying so, and so does setup before it
+  loads the model.
+- **To take it all off the server**, run `ptah voice setup --host none`, then the `ssh` command it
+  prints. It removes that one folder, which holds everything setup put there.
 
 A new provider is one module under `tools/showcase/voices/` and one entry in `VOICE_PROVIDERS`:
 it says whether it can run here, voices text into a clip, names its voice for the clip key, and

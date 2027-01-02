@@ -2,12 +2,19 @@
 
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { groupSentences } from '../markdown-text.mjs';
 import { findVoiceSample, formatSeconds } from './machine.mjs';
+import {
+  VoiceServerError,
+  findVoiceServer,
+  isConnectionFailure,
+  judgeVoiceServer,
+  spawnServerWorker,
+} from './voice-server.mjs';
 
 export const CHATTERBOX_PACKAGE = 'chatterbox-tts==0.1.7';
 export const CHATTERBOX_PYTHON_VERSION = '3.11';
@@ -29,6 +36,7 @@ const COMPUTE_SECONDS_PER_SPOKEN_SECOND = 5;
 const CHARACTERS_PER_REQUEST_AT_MOST = 300;
 const SAMPLE_HASH_LENGTH = 16;
 const STDERR_LINES_KEPT = 20;
+const MILLISECONDS_PER_SECOND = 1000;
 // LAME's variable-bitrate quality 4 keeps speech clear at about 165 kbit/s.
 const MP3_QUALITY = '4';
 
@@ -57,7 +65,7 @@ export const chatterboxProvider = {
     ];
   },
   describeVoice(voice) {
-    return `Chatterbox Turbo on this machine, ${voice.sample ? `cloned from ${basename(voice.sample)}` : 'in its stock voice'}`;
+    return `Chatterbox Turbo on ${describePlace(voice)}, ${voice.sample ? `cloned from ${basename(voice.sample)}` : 'in its stock voice'}`;
   },
   nameVoice(voice) {
     return voice.sample
@@ -73,13 +81,30 @@ export const chatterboxProvider = {
           reason: 'not installed on this machine: run ptah voice setup',
         };
   },
-  openVoicer(voice, machine) {
-    return openChatterboxVoicer(voice, describeChatterboxPaths(machine));
+  findServer: findVoiceServer,
+  judgeServer(server, voice, machine) {
+    return judgeVoiceServer({
+      server,
+      sampleHash: voice.sampleHash,
+      packageNeeded: CHATTERBOX_PACKAGE,
+      machine,
+    });
   },
-  describeCost({ spokenSeconds, computeSeconds }) {
-    return `Voiced on this machine: ${formatSeconds(spokenSeconds)} of speech in ${formatSeconds(computeSeconds)} of compute, costing nothing.`;
+  openVoicer(voice, machine) {
+    return openChatterboxVoicer(() =>
+      voice.server
+        ? startServerWorker(voice, machine)
+        : startLocalWorker(voice, describeChatterboxPaths(machine)),
+    );
+  },
+  describeCost({ voice, spokenSeconds, computeSeconds }) {
+    return `Voiced on ${describePlace(voice)}: ${formatSeconds(spokenSeconds)} of speech in ${formatSeconds(computeSeconds)}${voice.server ? ', loading the voice included' : ' of compute'}, costing nothing.`;
   },
 };
+
+function describePlace(voice) {
+  return voice.server ? 'the voice server' : 'this machine';
+}
 
 export function describeChatterboxPaths(machine) {
   const environmentDir = join(machine.dataDir, ENVIRONMENT_FOLDER);
@@ -98,20 +123,24 @@ export function splitForChatterbox(spokenText) {
 }
 
 // One worker voices every clip of a run, so the model loads once rather than once a clip.
-function openChatterboxVoicer(voice, paths) {
+function openChatterboxVoicer(startWorker) {
   let worker = null;
   return {
     async synthesize({ spokenText, outputFile }) {
-      worker ??= startWorker(voice, paths);
-      await worker.ready;
+      const isFirstClip = worker === null;
+      worker ??= startWorker();
+      const { waitedSeconds } = await worker.ready;
       const wavFile = `${outputFile}.wav`;
-      const answer = await worker.ask({
-        texts: splitForChatterbox(spokenText),
+      const { spokenSeconds } = await worker.voice(
+        splitForChatterbox(spokenText),
         wavFile,
-      });
+      );
       encodeMp3(wavFile, outputFile);
       rmSync(wavFile);
-      return { spokenSeconds: answer.spokenSeconds };
+      return {
+        spokenSeconds,
+        waitedSeconds: isFirstClip ? waitedSeconds : 0,
+      };
     },
     close() {
       worker?.stop();
@@ -119,28 +148,96 @@ function openChatterboxVoicer(voice, paths) {
   };
 }
 
-function startWorker(voice, paths) {
+function startLocalWorker(voice, paths) {
   const sampleArguments = voice.sample ? ['--sample', voice.sample] : [];
-  const child = spawn(paths.python, [CHATTERBOX_WORKER, ...sampleArguments], {
-    stdio: ['pipe', 'pipe', 'pipe'],
-  });
+  const worker = talkToWorker(
+    spawn(paths.python, [CHATTERBOX_WORKER, ...sampleArguments], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+    }),
+    describeLocalStop,
+  );
+  return {
+    ...worker,
+    voice: (texts, wavFile) => worker.ask({ texts, wavFile }),
+  };
+}
+
+function describeLocalStop({ stderrTail }) {
+  return `Chatterbox stopped before answering:\n${stderrTail.join('\n')}`;
+}
+
+function startServerWorker(voice, machine) {
+  const worker = talkToWorker(
+    spawnServerWorker({
+      server: voice.server,
+      machine,
+      workerFile: CHATTERBOX_WORKER,
+      sampleHash: voice.sampleHash,
+    }),
+    describeServerStop,
+  );
+  const ready = asServerError(worker.ready);
+  return {
+    ...worker,
+    ready,
+    async voice(texts, wavFile) {
+      const { wavBase64, spokenSeconds } = await asServerError(
+        worker.ask({ texts }),
+      );
+      writeFileSync(wavFile, Buffer.from(wavBase64, 'base64'));
+      return { spokenSeconds };
+    },
+  };
+}
+
+function describeServerStop({ exitCode, stderrTail }) {
+  return isConnectionFailure(exitCode)
+    ? 'the connection to the voice server was lost'
+    : `Chatterbox stopped on the voice server:\n${stderrTail.join('\n')}`;
+}
+
+async function asServerError(answer) {
+  try {
+    return await answer;
+  } catch (error) {
+    throw new VoiceServerError(error.message, { cause: error });
+  }
+}
+
+function talkToWorker(child, describeStop) {
   const stderrTail = keepStderrTail(child);
+  const exited = new Promise((resolve) => {
+    child.on('close', resolve);
+  });
+  // A worker that has gone is reported by its missing answer, not by the write that found it gone.
+  child.stdin.on('error', () => {});
   const answers = createInterface({ input: child.stdout })[
     Symbol.asyncIterator
   ]();
   async function readAnswer() {
     const { value, done } = await answers.next();
     if (done) {
-      throw new Error(
-        `Chatterbox stopped before answering:\n${stderrTail.join('\n')}`,
-      );
+      throw new Error(describeStop({ exitCode: await exited, stderrTail }));
     }
     const answer = JSON.parse(value);
     if (answer.error) throw new Error(`Chatterbox failed: ${answer.error}`);
     return answer;
   }
+  async function waitUntilReady() {
+    const answer = await readAnswer();
+    if (!answer.waiting) return { waitedSeconds: 0 };
+    console.log(
+      'Waiting for the voice server, which is voicing another narration',
+    );
+    const waitStartedAt = Date.now();
+    await readAnswer();
+    const waitedSeconds =
+      (Date.now() - waitStartedAt) / MILLISECONDS_PER_SECOND;
+    await readAnswer();
+    return { waitedSeconds };
+  }
   return {
-    ready: readAnswer(),
+    ready: waitUntilReady(),
     async ask(request) {
       child.stdin.write(`${JSON.stringify(request)}\n`);
       return readAnswer();

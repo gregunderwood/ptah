@@ -1,0 +1,44 @@
+{
+  "scenes": [
+    {
+      "id": "problem",
+      "narration": "A presentation is easier to follow when somebody talks you through it. On a laptop with no graphics card to help, a computer needs several minutes to speak two minutes of it."
+    },
+    {
+      "id": "change",
+      "narration": "Now the speaking can happen on another machine. You name a spare computer once, and every project on your laptop uses it from then on."
+    },
+    {
+      "id": "same-voice",
+      "narration": "It is the same voice, whichever machine speaks. So a slide that has already been spoken is never spoken twice, even if you switch from one machine to the other."
+    },
+    {
+      "id": "setting-up",
+      "narration": "Setting it up is one command. It installs what is needed on the spare machine, copies your voice sample there so that only you can read it, and remembers the machine for next time."
+    },
+    {
+      "id": "checking",
+      "narration": "A second command checks that it is ready. It says whether the machine answers, how much memory its graphics card has free, and whether it still has the right voice sample."
+    },
+    {
+      "id": "switched-off",
+      "narration": "Sometimes the spare machine will be switched off, or busy with something else. You are told which it is. Your laptop then does the speaking itself, if it has the memory and the time."
+    },
+    {
+      "id": "cut-off",
+      "narration": "If the connection is lost halfway through, the slides already spoken are kept. Only the rest are spoken again, so a poor connection costs you a little time and nothing more."
+    },
+    {
+      "id": "taking-turns",
+      "narration": "Two presentations can be started together. The graphics card has room for one at a time, so the second waits for the first, and says that it is waiting."
+    },
+    {
+      "id": "no-surprises",
+      "narration": "And it never reaches for the paid voice to get out of trouble. If no machine can speak, it stops and tells you why, and you decide what to do."
+    },
+    {
+      "id": "next",
+      "narration": "Nothing changes for anyone else. If they have no spare computer, their narration is spoken on their own machine, just as it was before."
+    }
+  ]
+}

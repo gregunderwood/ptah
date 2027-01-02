@@ -82,44 +82,119 @@ export function listNarrationVoices(narration, machine = readMachine()) {
 }
 
 // countSecondsToVoice(voice) resolves to the speech still to voice in that voice, leaving out the clips already voiced, here or published.
+// serverFailure says why the voice server stopped partway through this run, so the rest is voiced without it.
 export async function chooseVoice({
   narration,
   machine = readMachine(),
   countSecondsToVoice,
+  serverFailure = null,
 }) {
   const { name } = readProviderChoice(narration, machine);
-  if (name !== AUTO_PROVIDER) {
-    return {
-      voice: buildVoice(name, narration, machine),
-      canVoice: true,
-      reason: null,
-    };
-  }
-  return chooseFreeVoice(narration, machine, countSecondsToVoice);
+  const choose = name === AUTO_PROVIDER ? chooseFreeVoice : chooseNamedVoice;
+  return choose({
+    name,
+    narration,
+    machine,
+    countSecondsToVoice,
+    serverFailure,
+  });
 }
 
-async function chooseFreeVoice(narration, machine, countSecondsToVoice) {
+async function chooseNamedVoice({
+  name,
+  narration,
+  machine,
+  countSecondsToVoice,
+  serverFailure,
+}) {
+  const provider = findVoiceProvider(name);
+  const voice = buildVoice(name, narration, machine);
+  const server = provider.findServer?.(machine);
+  if (!server) return { voice, canVoice: true, reason: null };
+  const { judgement, ...place } = choosePlace({
+    provider,
+    voice,
+    server,
+    machine,
+    secondsToVoice: await countSecondsToVoice(voice),
+    serverFailure,
+  });
+  return {
+    ...place,
+    canVoice: judgement.canVoice,
+    reason: judgement.canVoice
+      ? null
+      : `${provider.title} cannot run on the voice server or here: ${place.serverRefusal}; ${provider.title} ${judgement.reason}`,
+  };
+}
+
+async function chooseFreeVoice({
+  narration,
+  machine,
+  countSecondsToVoice,
+  serverFailure,
+}) {
   const refusals = [];
   for (const provider of listFreeProviders()) {
     const voice = buildVoice(provider.name, narration, machine);
-    const judgement = judgeFreeProvider(
+    const { judgement, ...place } = choosePlace({
       provider,
+      voice,
+      server: provider.findServer?.(machine),
       machine,
-      await countSecondsToVoice(voice),
-    );
+      secondsToVoice: await countSecondsToVoice(voice),
+      serverFailure,
+    });
     if (judgement.canVoice) {
       return {
-        voice,
+        ...place,
         canVoice: true,
+        isAutomatic: true,
         reason: `${provider.title}, because ${judgement.reason}`,
       };
     }
-    refusals.push({ voice, reason: `${provider.title} ${judgement.reason}` });
+    const serverReason = place.serverRefusal ? `${place.serverRefusal}; ` : '';
+    refusals.push({
+      ...place,
+      reason: `${serverReason}${provider.title} ${judgement.reason}`,
+    });
   }
   return {
     voice: refusals[0].voice,
+    serverRefusal: refusals[0].serverRefusal,
     canVoice: false,
+    isAutomatic: true,
     reason: `no free voice can run here, and auto never picks a paid one: ${refusals.map((refusal) => refusal.reason).join('; ')}`,
+  };
+}
+
+// The voice server when there is one that can take the narration, and otherwise this machine, if it can.
+function choosePlace({
+  provider,
+  voice,
+  server,
+  machine,
+  secondsToVoice,
+  serverFailure,
+}) {
+  const judgeHere = () => judgeFreeProvider(provider, machine, secondsToVoice);
+  if (!server || secondsToVoice === 0) {
+    return { voice, serverRefusal: null, judgement: judgeHere() };
+  }
+  const serverJudgement = serverFailure
+    ? { canVoice: false, reason: serverFailure }
+    : provider.judgeServer(server, voice, machine);
+  if (serverJudgement.canVoice) {
+    return {
+      voice: { ...voice, server },
+      serverRefusal: null,
+      judgement: serverJudgement,
+    };
+  }
+  return {
+    voice,
+    serverRefusal: serverJudgement.reason,
+    judgement: judgeHere(),
   };
 }
 

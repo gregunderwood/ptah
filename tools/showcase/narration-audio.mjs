@@ -24,6 +24,7 @@ import { WORDS_SPOKEN_PER_SECOND } from './storyboard.mjs';
 import { readMachine } from './voices/machine.mjs';
 import { POLLY_VOICE } from './voices/polly-provider.mjs';
 import { chooseVoice, findVoiceProvider } from './voices/voice-providers.mjs';
+import { VoiceServerError } from './voices/voice-server.mjs';
 import { loadProjectConfig } from '../config/project-config.mjs';
 
 export const NARRATION_FOLDER = 'narration';
@@ -130,7 +131,19 @@ function rememberPublishedClips(fetchPublishedClip) {
 }
 
 // Voices in the voice ptah.config names, or the one auto picks, and says which and why.
-export async function voiceNarrationAsConfigured({
+export async function voiceNarrationAsConfigured(request) {
+  try {
+    return await voiceInChosenPlace(request);
+  } catch (error) {
+    if (!(error instanceof VoiceServerError)) throw error;
+    console.warn(
+      `warning: ${error.message}. The clips it finished are kept, and the rest are voiced without it.`,
+    );
+    return voiceInChosenPlace({ ...request, serverFailure: error.message });
+  }
+}
+
+async function voiceInChosenPlace({
   storyboard,
   deckDir,
   deckUrlBase = null,
@@ -138,11 +151,13 @@ export async function voiceNarrationAsConfigured({
   isSilenceAllowed,
   machine = readMachine(),
   fetchPublishedClip = fetchClip,
+  serverFailure = null,
 }) {
   const fetchOnce = rememberPublishedClips(fetchPublishedClip);
   const choice = await chooseVoice({
     narration,
     machine,
+    serverFailure,
     countSecondsToVoice: (voice) =>
       estimateSecondsToVoice({
         storyboard,
@@ -165,6 +180,8 @@ export async function voiceNarrationAsConfigured({
   return {
     ...outcome,
     choiceReason: choice.reason,
+    isChosenByAuto: choice.isAutomatic ?? false,
+    serverRefusal: choice.serverRefusal ?? null,
     isChoiceRefused: !choice.canVoice,
   };
 }
@@ -255,7 +272,8 @@ async function voiceEachScene({
         outputFile: clipFile,
       });
     } catch (error) {
-      if (!isSilenceAllowed) throw error;
+      const isServerLost = error instanceof VoiceServerError;
+      if (!isSilenceAllowed || isServerLost) throw error;
       console.warn(
         `warning: ${provider.title} could not voice ${narratedScene.sceneId}, so it and any line after it stay silent: ${error.message}`,
       );
@@ -266,7 +284,8 @@ async function voiceEachScene({
     outcome.characters += [...narratedScene.spokenText].length;
     outcome.spokenSeconds += voicing?.spokenSeconds ?? 0;
     outcome.computeSeconds +=
-      (Date.now() - startedAt) / MILLISECONDS_PER_SECOND;
+      (Date.now() - startedAt) / MILLISECONDS_PER_SECOND -
+      (voicing?.waitedSeconds ?? 0);
   }
   removeUnusedClips(deckDir, narratedScenes);
   return outcome;
@@ -292,11 +311,22 @@ export function describeVoicing(outcome) {
 }
 
 function describeChoice(outcome) {
+  const serverLines = outcome.serverRefusal
+    ? [`Voice server not used: ${outcome.serverRefusal}.`]
+    : [];
+  return [...serverLines, ...describeChoiceReason(outcome)];
+}
+
+function describeChoiceReason(outcome) {
   if (!outcome.choiceReason) return [];
-  if (outcome.isChoiceRefused) {
-    return [`Auto chose no voice: ${outcome.choiceReason}.`];
+  if (!outcome.isChoiceRefused) {
+    return [`Chosen by auto: ${outcome.choiceReason}.`];
   }
-  return [`Chosen by auto: ${outcome.choiceReason}.`];
+  return [
+    outcome.isChosenByAuto
+      ? `Auto chose no voice: ${outcome.choiceReason}.`
+      : `Nothing voiced: ${outcome.choiceReason}.`,
+  ];
 }
 
 function removeUnusedClips(deckDir, narratedScenes) {
